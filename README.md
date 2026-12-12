@@ -1,3 +1,54 @@
+# SYNQ | HACKSTAGE 2026 · Tema 3: Brand Partnerships
+
+**De la „cu cine să lucrăm?” la „ce le propunem?”.** SYNQ îi ajută pe organizatori, branduri, artiști și creatori să compare parteneriate, să vadă ce informații susțin o recomandare și să pregătească o ofertă înainte de primul mesaj.
+
+[Deschide demo-ul public](https://nibiru-sync-preview.vercel.app/?v=1bd6f32#discover) · [Codul aplicației la commitul de evaluat](https://github.com/raducanuandrei/Militari-HACK/tree/e1ea4143df505ef32772cac3a91df30e16dc09ed/nibiru-sync)
+
+## Ce problemă rezolvă
+
+Căutarea unui partener începe adesea în Google, comparația se mută în foi de calcul, iar propunerea se scrie într-un e-mail. Echipa pierde context la fiecare pas: de ce a ales un candidat, cât ar putea costa colaborarea și ce mai trebuie confirmat. Un concert anterior poate arăta că artistul se potrivește cu formatul, dar nu spune dacă este liber sau cât cere azi. SYNQ păstrează aceste diferențe vizibile când treci de la căutare la ofertă.
+
+## Cum funcționează
+
+1. **Pornești de la un obiectiv.** Alegi ce cauți și completezi contextul: domeniu, locație, perioadă, public și ce poți oferi. Proiectul poate fi o campanie, nu trebuie să fie un eveniment.
+2. **Compari strategii înainte să alegi nume.** Pentru același obiectiv poți compara, de exemplu, distribuția în magazine cu o activare la eveniment. Calculatorul de prag pornește de la ipotezele introduse de tine: la un cost de 1.200 € și o contribuție de 10 € per client, ai nevoie de 120 de clienți suplimentari pentru a acoperi costul. Nu e o predicție de vânzări.
+3. **Verifici potrivirile.** Explorezi cardurile pentru artiști, branduri sau creatori, apoi deschizi raportul pentru argumente pro și contra, o idee de colaborare, surse și ce rămâne neconfirmat.
+4. **Treci din raport în Connect.** Păstrezi partenerul selectat și o invitație editabilă. Poți simula oferta și vedea defalcarea costurilor fără să confunzi suma propusă cu una acceptată sau plătită.
+
+## Ce aduce nou
+
+SYNQ leagă în aceeași decizie **obiectivul, dovezile și termenii comerciali**. Dacă o strategie arată bine, dar nu poți justifica bugetul sau nu ai confirmarea disponibilității, vezi imediat ce întrebare să pui și ce altă abordare ai putea încerca. Iar dacă un artist are un profil de booking verificat și publicat în pilot, tariful și datele vin din acel profil, nu dintr-o estimare AI.
+
+## Worktree pentru evaluare
+
+Ramura de prezentare este [`feat/synq-brag-ready`](https://github.com/raducanuandrei/Militari-HACK/tree/feat/synq-brag-ready). Evaluează codul de la commitul fixat **`e1ea4143df505ef32772cac3a91df30e16dc09ed`**, din directorul **`nibiru-sync/`**, nu prototipul separat din rădăcina repo-ului. Worktree-ul se creează local, dintr-o clonă existentă:
+
+```bash
+git fetch origin feat/synq-brag-ready
+git worktree add --detach ../synq-review e1ea4143df505ef32772cac3a91df30e16dc09ed
+cd ../synq-review/nibiru-sync
+```
+
+**Traseu recomandat în demo:** Descoperă → Compară strategii → Caută artiști → deschide un raport → Simulează oferta sau deschide Contact → Connect. În Connect, **Campanii și clasamente → Încarcă exemplul** afișează un dashboard cu date fictive, marcate ca atare. Poți repeta traseul în EN și pe mobil.
+
+| Disponibil în demo-ul public | Implementat pentru pilotul autentificat, nu activ pe linkul public |
+| --- | --- |
+| Comparație de strategii, catalog cu surse, simulare de ofertă, invitații de editat și copiat, exemplu de dashboard, interfață RO/EN | Mesaje interne între profiluri eligibile, tarife și date publicate de artiști, Gmail cu confirmarea expeditorului, fluxuri private pentru oferte și contracte |
+
+Demo-ul public nu trimite mesaje, nu procesează plăți și nu rulează Gemini live. Nu introduce date confidențiale. Pentru instalare locală, consultă [ghidul B2B](nibiru-sync/docs/B2B.md). Pentru configurarea pilotului, vezi [Connect](nibiru-sync/docs/CONNECT-PILOT.md).
+
+## Video de prezentare
+
+Linkul către video va fi adăugat aici. Între timp, demo-ul de mai sus se poate încerca direct.
+
+## Tehnologii și transparență
+
+React, Vite, TypeScript, FastAPI și SQLite. Am folosit OpenAI Codex pentru asistență la implementare și testare, iar Gemini ca referință în etapa de design. Sursele catalogului apar în rapoarte; vezi [dependințele și folosirea AI](nibiru-sync/docs/AI_USAGE.md) și [creditele imaginilor](nibiru-sync/apps/web/public/partner-portraits/credits.html).
+
+
+<details>
+<summary>Documentația prototipului anterior: Deal Room</summary>
+
 # Militari-HACK · Deal Room
 
 HACKSTAGE 2026 (12–13 decembrie, București) · pista **Brand Partnerships** (nu JACKPOT).
@@ -55,3 +106,5 @@ cd apps/web; npx vitest run
 - Biblioteci open-source: da, cu licența respectată. Le trecem în `docs/AI_USAGE.md`, împreună cu instrumentele AI și ce a fost generat cu AI.
 - Toate datele din demo sunt fictive și marcate **[DATE DEMO FICTIVE]**. Fără muzică, logo-uri sau artiști reali fără drepturi.
 - Predarea (link repo + demo) se face până pe **13.12, ora 10:00**.
+
+</details>

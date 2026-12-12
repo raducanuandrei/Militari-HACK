@@ -1,4 +1,6 @@
-# Nibiru Sync
+# SYNQ
+
+**Pentru evaluare:** [descrierea produsului, demo-ul și worktree-ul](../README.md#worktree-pentru-evaluare). Secțiunile de mai jos păstrează și documentația istorică Nibiru Sync.
 
 **Fluxul B2B curent:** [ghid de pornire și limite](docs/B2B.md). În aplicația integrată, ruta implicită deschide fluxul pentru organizatori și branduri. Documentația de mai jos descrie versiunea anterioară și HTML-ul offline, păstrate separat.
 
