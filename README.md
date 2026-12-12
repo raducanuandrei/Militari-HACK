@@ -2,7 +2,7 @@
 
 **De la „cu cine să lucrăm?” la „ce le propunem?”.** SYNQ îi ajută pe organizatori, branduri, artiști și creatori să compare parteneriate, să vadă ce informații susțin o recomandare și să pregătească o ofertă înainte de primul mesaj.
 
-[Deschide demo-ul public](https://nibiru-sync-preview.vercel.app/?v=1bd6f32#discover) · [Codul aplicației la commitul de evaluat](https://github.com/raducanuandrei/Militari-HACK/tree/e1ea4143df505ef32772cac3a91df30e16dc09ed/nibiru-sync)
+**[Preview public: deschide aplicația SYNQ](https://nibiru-sync-preview.vercel.app/#discover)** · [Codul aplicației la commitul de evaluat](https://github.com/raducanuandrei/Militari-HACK/tree/e1ea4143df505ef32772cac3a91df30e16dc09ed/nibiru-sync)
 
 ## Ce problemă rezolvă
 
