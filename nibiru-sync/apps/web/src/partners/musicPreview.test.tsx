@@ -19,6 +19,17 @@ describe('Curated artist releases', () => {
     ['Q134310901', 'Ian', '6K5OO-9vs94'],
     ['Q28589212', 'Irina Rimes', 'O2JyOz2wFgk'],
     ['Q1377109', 'Delia Matache', 'EWvOMGj0OQY'],
+    ['Q123738761', 'Azteca', 'lajvVPPbNfs'],
+    ['Q5004286', 'byron', 'LIC2275QsCc'],
+    ['Q669865', 'DJ Project', 'EH3J02PxY38'],
+    ['Q104722897', 'Emy Alupei', 'skK5KIFeVt0'],
+    ['Q56547554', 'Exploit', 'JNZAVcyWYKg'],
+    ['Q6183160', 'JerryCo', 'Etpd-6X0bhc'],
+    ['Q22278954', 'Macanache', 'TMu71cAON8Y'],
+    ['Q18541788', 'MefX', '_QJhFqp_JKA'],
+    ['Q36995', 'Miss Platnum', 'jUL_Zx5ex2w'],
+    ['Q287410', 'Nicoleta Matei', 'ZNSLQKr0GS4'],
+    ['Q101835476', 'Olivia Addams', 'zpQbBvAPmvQ'],
     ['Q11011175', 'Smiley', 'rKjqZH4XQiY'],
   ])('links %s from the actual live report, without a player', (qid, name, video) => {
     const data = asDiscovery({ mode: 'live', partners: [{

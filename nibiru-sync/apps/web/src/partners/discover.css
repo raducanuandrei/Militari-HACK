@@ -338,3 +338,31 @@ body:has(.nb-report[open]) { overflow:hidden; }
   .nb-shell .nb-main > .nb-pages-banner { margin-bottom:6px; padding-block:6px; }
   .nb-fields .nb-row { min-height:56px; }
 }
+
+/* LIVE uses the same rail, depth and artwork before validated profiles arrive. */
+.nb-pending h1 { font-size:clamp(1.35rem,7.3vw,2.1rem); line-height:1.2; letter-spacing:-.04em; font-weight:820; margin-bottom:5px; }
+.nb-pending-rail { container-type:inline-size; min-width:0; pointer-events:none; }
+.nb-pending-rail .nb-shortlist { overflow:hidden; }
+.nb-pending-rail .nb-dots { gap:16px; }
+.nb-skeleton .nb-art { opacity:.63; }
+.nb-skeleton span { display:block; height:12px; width:70%; background:#dac5fd26; border-radius:12px; }
+.nb-skeleton .nb-partner-banner span:first-child { width:59%; height:clamp(26px,8cqw,38px); margin-bottom:12px; background:#eadbff42; }
+.nb-skeleton .nb-partner-banner span + span { width:35%; }
+.nb-skeleton .nb-partner-body > span + span { width:46%; }
+.nb-skeleton .nb-procontra { gap:11px; margin-block:8px; }
+.nb-skeleton .nb-procontra span { width:98%; height:24px; background:linear-gradient(90deg,#80ee672e 18%,transparent 18% 21%,#dac5fd26 21%); }
+.nb-skeleton .nb-procontra span + span { width:90%; background:linear-gradient(90deg,#ffd7932e 23%,transparent 23% 26%,#dac5fd26 26%); }
+.nb-skeleton-report { border-top:var(--nb-border); min-height:48px; display:flex; align-items:center; }
+.nb-skeleton-report span { width:38%; }
+@media (prefers-reduced-motion:no-preference) {
+  .nb-skeleton[data-current=true]::after {
+    content:""; position:absolute; inset:0;
+    background:linear-gradient(105deg,transparent 25%,#ebdfff10 50%,transparent 75%);
+    transform:translateX(-100%); animation:nb-sheen 1.5s ease-in-out 3;
+  }
+  @keyframes nb-sheen { to { transform:translateX(100%); } }
+}
+.nb-panel-contact .nb-site { display:flex; width:fit-content; }
+.nb-report .nb-procontra { margin-top:10px; }
+.nb-report .nb-reason p { display:block; overflow:visible; margin:0; }
+.nb-stage:has(.nb-pending) { min-height:calc(100dvh - 40px); }

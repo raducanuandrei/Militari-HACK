@@ -9,7 +9,8 @@ import type { Brief, Discovery, LiveMarket, Partner, TargetKind } from './discov
 import { WatchBrief } from './Watch'
 import { ConnectView, PartnerTabs, ProfileView } from './PartnerTabs'
 import type { PartnerProfile, PartnerTab } from './PartnerTabs'
-import { PartnerDialog, Scoreboard } from './PartnerReport'
+import { PartnerDialog, PartnerReasons, Scoreboard } from './PartnerReport'
+import { LiveLoading, PartnerArt } from './LiveLoading'
 import { BatchResearch, Research } from './Research'
 import { useResearch } from './useResearch'
 import { projectAsset, STATIC_PREVIEW } from './previewMode'
@@ -292,7 +293,7 @@ function DiscoveryForm({ profile, applyProfile, liveAvailable, live, source, mar
         <label><input type="checkbox" name="research" value="yes" disabled={pending} aria-describedby="nb-research-note" />Caută și cercetează pe web cu Gemini</label>
         <p id="nb-research-note">Opțional, 18+ · O singură cerere, cu posibile costuri API. Google poate păstra 30 de zile criteriile publice (tip, nișă, obiectiv, preferințe, oraș și piață: România). Rezultatul este separat de catalog.</p>
       </div>}
-      {error && <p className="nb-alert" role="alert"><CircleAlert size={18} aria-hidden="true" /> {error}</p>}
+      {error && <p className="nb-alert" role="alert" tabIndex={-1}><CircleAlert size={18} aria-hidden="true" /> {error}</p>}
       {error && live && !pending && <button className="nb-button" type="button" onClick={() => source(false)}>Revino la catalog</button>}
       {login
         ? <a className="nb-button nb-primary" href="/api/v1/login" onClick={rememberBrief}>Intră în cont <ArrowRight size={18} aria-hidden="true" /></a>
@@ -300,35 +301,6 @@ function DiscoveryForm({ profile, applyProfile, liveAvailable, live, source, mar
       <p className="nb-small" role="status">{pending ? 'Căutăm în ' + sourceLabel + '.' : 'Până la 5 propuneri din ' + sourceLabel + '.'}</p>
       </div>
     </form>
-  )
-}
-
-function PartnerArt({ category, index }: { category: string; index: number }) {
-  const visual = /sport|hidratar|fitness/i.test(category) ? 'flow'
-    : /financ|retail|banc/i.test(category) ? 'grid'
-    : ['rings', 'flow', 'grid'][index % 3]
-  return (
-    <svg viewBox="0 0 640 220" preserveAspectRatio="xMidYMid slice" className={`nb-art nb-art--${visual}`} aria-hidden="true">
-      {visual === 'rings' && <g fill="none" stroke="currentColor">
-        <circle cx="478" cy="85" r="118" strokeWidth="31" opacity=".31" />
-        <circle cx="528" cy="106" r="128" strokeWidth="1.5" opacity=".72" />
-        <circle cx="520" cy="96" r="98" strokeWidth="7" opacity=".42" />
-        <circle cx="550" cy="100" r="60" strokeWidth="1" opacity=".8" />
-        <path d="M75 41h93m-93 9h52M417 169h110m-82 10h111" strokeWidth="1" opacity=".37" />
-      </g>}
-      {visual === 'flow' && <g fill="none" stroke="currentColor">
-        <path d="M247 233C394 198 397 65 527 42s141 28 141 28" strokeWidth="36" opacity=".2" />
-        <path d="M234 228C410 176 414 47 548 32s139 38 139 38" strokeWidth="2" opacity=".83" />
-        <path d="M285 239C421 197 435 84 552 64s130 22 130 22" strokeWidth="6" opacity=".6" />
-        <path d="M346 240c130-55 130-139 231-152s109 16 109 16M341 260c155-58 150-135 246-150s99 20 99 20" strokeWidth="1" opacity=".63" />
-      </g>}
-      {visual === 'grid' && <g fill="none" stroke="currentColor" transform="rotate(-18 488 89)">
-        <rect x="376" y="-25" width="233" height="230" rx="44" strokeWidth="20" opacity=".18" />
-        <rect x="396" y="12" width="186" height="169" rx="28" strokeWidth="2" opacity=".88" />
-        <rect x="430" y="42" width="117" height="110" rx="22" strokeWidth="8" opacity=".5" />
-        <path d="M354 180h280M350 191h284M407 8v153M555 8v153" opacity=".3" />
-      </g>}
-    </svg>
   )
 }
 
@@ -451,10 +423,7 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
             </div>
             <div className="nb-partner-body">
               <Scoreboard partner={partner} kind={brief.targetKind} />
-              <div className="nb-procontra">
-                <div className="nb-reason"><h3>{partner.live ? 'IDEE' : 'PRO'}</h3><p>{partner.live ? partner.activation : partner.pros[1] || partner.pros[0] || partner.rationale}</p></div>
-                <div className="nb-reason"><h3>{partner.live ? 'ÎNTREABĂ' : 'CONTRA'}</h3><p>{partner.cons[0] || partner.concern || 'Interesul și disponibilitatea rămân de confirmat.'}</p></div>
-              </div>
+              <PartnerReasons partner={partner} />
               <button type="button" className="nb-detail" aria-haspopup="dialog" aria-label={`Raport pentru ${partner.name}`} disabled={busy || batch.pending} onClick={() => inspect(index, false)}>
                 {batch.pending ? 'Așteptăm cercetarea…' : 'Vezi raportul'} <ChevronRight size={17} aria-hidden="true" />
               </button>
@@ -478,67 +447,30 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
 
 // Exhausting a round is not consent for another billable request. Only appear
 // once every verified card (including reserves) has been explicitly skipped.
-function NextLiveRound({ excluded, brief, market, onResults }: {
-  excluded: Partner[]; brief: Brief; market: LiveMarket; onResults: (next: Discovery) => void
+function NextLiveRound({ excluded, market, submit }: {
+  excluded: Partner[]; market: LiveMarket; submit: (event: FormEvent<HTMLFormElement>) => void
 }) {
-  const request = useRef<AbortController | null>(null)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const [empty, setEmpty] = useState(false)
-  useEffect(() => () => request.current?.abort(), [])
-  const ids = [...new Set(excluded.map(partner => partner.id))]
-  if (!ids.length || ids.length > 100) return null
-  if (empty) return <p role="status">N-am găsit alte profiluri verificate. Încearcă altă piață sau alte filtre.</p>
-  async function next(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const checkbox = event.currentTarget.elements.namedItem('nextLive')
-    if (request.current || !(checkbox instanceof HTMLInputElement) || !checkbox.checked) return
-    checkbox.checked = false
-    const controller = new AbortController()
-    request.current = controller
-    setPending(true)
-    setError('')
-    try {
-      const response = await fetch('/api/v1/partners/live', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...livePayload(brief, market), excludeIds: ids }), cache: 'no-store',
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(55000)]),
-      })
-      if (controller.signal.aborted) return
-      if (!response.ok) {
-        setError(liveError(response.status))
-        return
-      }
-      const result = asDiscovery(await response.json(), excluded)
-      if (controller.signal.aborted) return
-      if (result.mode !== 'live') throw new Error()
-      if (result.partners.length) onResults({ ...result, skipped: excluded })
-      else setEmpty(true)
-    } catch {
-      if (!controller.signal.aborted) setError('Nu am putut verifica o rundă nouă. Nu am reluat căutarea automat.')
-    } finally {
-      if (!controller.signal.aborted) setPending(false)
-      request.current = null
-    }
-  }
-  return <form className="nb-batch-toggle" onSubmit={next} aria-busy={pending}>
-    <label><input type="checkbox" name="nextLive" required disabled={pending} />
+  if (!excluded.length || excluded.length > 100) return null
+  return <form className="nb-batch-toggle" onSubmit={submit}>
+    <label><input type="checkbox" name="nextLive" required />
       Accept o nouă căutare LIVE cu posibile costuri API
     </label>
     <p>Aceleași filtre și piață ({liveMarkets[market]}), fără profilurile deja văzute. Pentru profesioniști 18+.</p>
-    <button className="nb-button" type="submit" disabled={pending}>{pending ? 'Căutăm…' : 'Caută alte profiluri LIVE'}</button>
-    {error && <p className="nb-alert" role="alert">{error}</p>}
+    <button className="nb-button" type="submit">Caută alte profiluri LIVE</button>
   </form>
 }
 
 function liveError(status: number) {
   if (status === 401 || status === 403) return 'Contul nu are acces la căutarea LIVE.'
-  if (status === 429) return 'Ai atins limita de căutări LIVE. Încearcă mai târziu.'
+  if (status === 429) return 'Căutarea LIVE este ocupată sau limita a fost atinsă. Încearcă mai târziu.'
+  if (status === 502) return 'Răspuns incomplet de la Wikidata sau Gemini. Încearcă mai târziu.'
   if (status === 503) return 'Căutarea LIVE nu este disponibilă în această sesiune.'
   return 'Căutarea LIVE nu a returnat un răspuns verificabil.'
 }
 
-function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, onSelect, startedAt, onEdit, onChange }: {
+function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, onSelect, startedAt, onEdit, onChange, onNext, error }: {
+  onNext: (event: FormEvent<HTMLFormElement>) => void
+  error: string
   batch: ReturnType<typeof useResearch>
   preview: boolean
   liveAvailable: boolean
@@ -597,21 +529,25 @@ function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, on
   return (
     <section className="nb-result">
       <p className="nb-small nb-live-note">{discovery.mode === 'live'
-        ? 'Wikidata · ' + liveMarkets[market] + '. Idei de la Gemini. Skip nu pornește altă căutare.'
+        ? 'Wikidata · ' + liveMarkets[market] + (discovery.partners.length ? '. Idei de la Gemini. Skip nu pornește altă căutare.' : '')
         : 'Catalog local · România'}</p>
       <BatchResearch state={batch} />
       {discovery.partners.length
         ? <Carousel preview={preview} batch={batch} partners={discovery.partners} startedAt={startedAt} onSelect={onSelect} brief={brief} onSkip={skip} busy={busy} />
-        : <div className="nb-empty"><h1 tabIndex={-1} data-nb-focus>{discovery.mode === 'catalog' ? (discovery.skipped?.length ? 'Ai parcurs catalogul pentru aceste filtre' : 'Nicio potrivire în catalog') : (discovery.skipped?.length ? 'Ai parcurs această rundă' : 'Niciun partener în piața aleasă')}</h1><p>Încearcă o altă nișă sau modifică filtrele.</p><button className="nb-button nb-primary" type="button" onClick={onEdit}>Revino la brief</button></div>}
+        : <div className="nb-empty">
+          <h1 tabIndex={-1} data-nb-focus>{discovery.mode === 'catalog'
+            ? (discovery.skipped?.length ? 'Ai parcurs catalogul pentru aceste filtre' : 'Nicio potrivire în catalog')
+            : (discovery.skipped?.length ? 'Ai parcurs această rundă' : 'Nicio potrivire pentru aceste filtre')}</h1>
+          {error && <p className="nb-alert" role="alert" tabIndex={-1}><CircleAlert size={18} aria-hidden="true" /> {error}</p>}
+          {!error && <p>{!discovery.skipped?.length && discovery.notice ? discovery.notice : 'Încearcă o altă nișă sau modifică filtrele.'}</p>}
+          <button className="nb-button nb-primary" type="button" onClick={onEdit}>Revino la brief</button>
+        </div>}
       {!discovery.partners.length && discovery.mode === 'live' && liveAvailable && discovery.skipped?.length && !batch.pending
-        ? <NextLiveRound excluded={discovery.skipped} brief={brief} market={market} onResults={next => {
-          setStatus('Am găsit alte profiluri.'); onChange(next, 0)
-          if (window.location.hash === '#discover' || !window.location.hash) window.scrollTo(0, 0)
-        }} /> : null}
+        ? <NextLiveRound excluded={discovery.skipped} market={market} submit={onNext} /> : null}
       {status && discovery.partners.length > 0 && <p className="nb-small" role="status">{status}</p>}
       {discovery.partners.length > 0 && <button type="button" className="nb-button nb-back" onClick={onEdit}><ArrowLeft size={18} aria-hidden="true" /> Editează brief-ul</button>}
       <p className="nb-small nb-criteria">{[brief.title, targetLabels[brief.targetKind], brief.category, brief.genres.join(', '), brief.artistType && artistTypes.find(t => t.value === brief.artistType)?.label, brief.city, brief.eventDate.split('-').reverse().join('.'), brief.budgetEur && `Buget: ${brief.budgetEur} €`].filter(Boolean).join(' · ')}</p>
-      <p className="nb-small">{discovery.notice || (discovery.mode === 'live' ? 'Wikidata · date publice CC0. Cere confirmarea disponibilității direct de la partener.' : 'Exemplele nu confirmă interesul, bugetul sau disponibilitatea.')}</p>
+      {discovery.partners.length > 0 && <p className="nb-small">{discovery.notice || (discovery.mode === 'live' ? 'Wikidata · date publice CC0. Cere confirmarea disponibilității direct de la partener.' : 'Exemplele nu confirmă interesul, bugetul sau disponibilitatea.')}</p>}
       {liveAvailable && !batch.active && <Research onStart={() => {
         void batch.search(brief, undefined, discovery.mode === 'live' ? market : defaultLiveMarket)
         window.scrollTo(0, 0)
@@ -670,7 +606,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
   const liveAvailable = !STATIC_PREVIEW && !login && session?.mode === 'user' && session.preview !== true && session.liveResearchAvailable === true
   const live = liveAvailable && preferLive
   const request = useRef<AbortController | null>(null)
-  const stage = offer ? 'offer' : partner ? 'deal' : discovery ? 'shortlist' : 'brief'
+  const stage = pending && live ? 'pending' : offer ? 'offer' : partner ? 'deal' : discovery ? 'shortlist' : 'brief'
 
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
@@ -706,12 +642,18 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
     prev.current = view
     // Give the result card and its actions the available height. The masthead
     // and preview notice remain immediately above, reachable by scrolling up.
-    const top = view === 'shortlist' && stageRef.current
+    const alert = tab === 'discover' && stageRef.current?.querySelector<HTMLElement>('.nb-alert[tabindex]:not([hidden] *)')
+    if (alert) {
+      alert.scrollIntoView({ block: 'center', behavior: 'instant' })
+      alert.focus({ preventScroll: true })
+      return
+    }
+    const top = (view === 'shortlist' || view === 'pending') && stageRef.current
       ? window.scrollY + stageRef.current.getBoundingClientRect().top - 8 : 0
     window.scrollTo({ top, behavior: 'instant' })
     const target = Array.from(stageRef.current?.querySelectorAll<HTMLElement>('[data-nb-focus]') ?? []).find((item) => !item.closest('[hidden]')) ?? stageRef.current
     target?.focus({ preventScroll: true })
-  }, [view])
+  }, [view, tab])
 
   // Keep different filters for each tab without persisting the brief or sending hidden preferences.
   const filters = useRef<Partial<Record<TargetKind, Pick<Brief, 'genre' | 'genres' | 'artistType'>>>>({})
@@ -763,7 +705,10 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
       event.currentTarget.querySelector<HTMLInputElement>('.nb-genre-picker input')?.focus()
       return
     }
-    const checkbox = event.currentTarget.elements.namedItem(live ? 'live' : 'research')
+    const excluded = discovery?.skipped ?? []
+    const nextRound = Boolean(discovery)
+    if (nextRound && (!live || discovery?.mode !== 'live' || discovery.partners.length || !excluded.length || excluded.length > 100)) return
+    const checkbox = event.currentTarget.elements.namedItem(nextRound ? 'nextLive' : live ? 'live' : 'research')
     if (live && (!liveAvailable || !isLiveMarket(market) || !(checkbox instanceof HTMLInputElement) || !checkbox.checked)) {
       setError('Pentru căutarea LIVE, confirmă cererea sau revino la catalog.')
       return
@@ -791,7 +736,10 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
       const response = await fetch(live ? '/api/v1/partners/live' : '/api/v1/partners/discover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(live ? livePayload(brief, market) : payload),
+        body: JSON.stringify(live ? {
+          ...livePayload(brief, market),
+          ...(nextRound && { excludeIds: excluded.map(partner => partner.id) }),
+        } : payload),
         cache: 'no-store',
         signal: controller.signal,
       })
@@ -812,11 +760,12 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
         setError(response.status === 429 ? 'Sunt prea multe căutări acum. Încearcă din nou în câteva momente.' : 'Căutarea nu este disponibilă acum. Încearcă din nou.')
         return
       }
-      const data = asDiscovery(await response.json())
+      const data = asDiscovery(await response.json(), excluded)
       if ((data.mode === 'live') !== live) throw new Error('Unexpected discovery source')
       setSelectedIndex(0)
       setBrief(current => ({ ...current, genres: payload.genres, genre: '' }))
-      setDiscovery(data)
+      // Preserve exclusions for another paid round only if there are new cards.
+      setDiscovery(nextRound && data.partners.length ? { ...data, skipped: excluded } : data)
     } catch {
       if (!controller.signal.aborted || timedOut) setError(timedOut ? 'Căutarea a durat prea mult. Încearcă din nou.' : 'Nu am putut verifica rezultatele. Încearcă din nou.')
     } finally {
@@ -829,13 +778,14 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
   }
 
   const resume = offer ? 'Continuă oferta' : partner ? 'Continuă analiza'
-    : discovery ? 'Revino la rezultate' : brief.title ? 'Continuă căutarea' : 'Descoperă parteneri'
+    : pending && live ? 'Vezi căutarea în curs' : discovery ? 'Revino la rezultate' : brief.title ? 'Continuă căutarea' : 'Descoperă parteneri'
   return (
     <div className="nb-stage" ref={stageRef} tabIndex={-1}>
       <div hidden={tab !== 'discover' || welcome}>
         {partner && <div hidden={Boolean(offer)}><Deal readOnly={preview} brief={submittedBrief(brief)} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
         {offer && !preview && <OfferComposer draft={offer} onBack={() => setOffer(null)} />}
-        {!partner && (discovery ? <Shortlist liveAvailable={liveAvailable} preview={preview} batch={batch} discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={submittedBrief(brief)} market={market} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => { batch.reset(); setDiscovery(null) }} />
+        {!partner && (pending && live ? <LiveLoading kind={brief.targetKind} market={market} />
+          : discovery ? <Shortlist onNext={submit} error={error} liveAvailable={liveAvailable} preview={preview} batch={batch} discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={submittedBrief(brief)} market={market} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => { batch.reset(); setError(''); setDiscovery(null) }} />
           : <DiscoveryForm profile={profile} applyProfile={() => profile && applyProfile(profile)} liveAvailable={liveAvailable} live={live} source={source} market={market} selectMarket={selectMarket} brief={brief} update={update} submit={submit} pending={pending || batch.pending} error={error} login={login} rememberBrief={rememberBrief} />)}
         {!discovery && !pending && <BatchResearch state={batch} />}
       </div>

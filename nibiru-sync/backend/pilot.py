@@ -32,6 +32,7 @@ API = "/api/v1"
 SESSION_COOKIE = "__Host-nibiru-vercel-pilot"
 PILOT_HEALTH = API + "/pilot/health"
 PILOT_STATUS = API + "/pilot/status"
+EDGE_SUBJECT = "preview:vercel-protected"
 AUTH_TTL = 1800
 FLOW_TTL = 600
 HOSTNAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app")
@@ -138,8 +139,19 @@ def create_app(
     env: Mapping[str, str] | None = None,
     *, transport: httpx.AsyncBaseTransport | None = None, dist: Path | None = None,
 ) -> FastAPI:
-    settings = read_config(os.environ if env is None else env)
+    runtime_env = os.environ if env is None else env
+    settings = read_config(runtime_env)
+    # Optional only on a Preview whose exact alias and every dynamic URL are
+    # already protected by Vercel Deployment Protection. No caller-supplied
+    # identity is trusted and this scope can never open write-capable APIs.
+    edge_gate = bool(settings and runtime_env.get("NIBIRU_PILOT_EDGE_ONLY") == "1"
+                     and runtime_env.get("VERCEL_ENV") == "preview"
+                     and not settings.bootstrap)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    edge_started = 0
+
+    def viewer(request: Request) -> str | None:
+        return EDGE_SUBJECT if edge_gate else current_subject(request)
     has_dist = dist is not None and (dist / "index.html").is_file()
 
     @app.get(PILOT_HEALTH)
@@ -182,7 +194,7 @@ def create_app(
     )
 
     def require_catalog(request: Request) -> str:
-        identity = current_subject(request)
+        identity = viewer(request)
         if identity is None:
             raise HTTPException(401, "Autentificare Vercel necesară.")
         if request.headers.getlist("origin") != [settings.origin] or request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
@@ -192,15 +204,25 @@ def create_app(
             raise HTTPException(413, "Brief prea lung.")
         if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
             raise HTTPException(415, "Format JSON necesar.")
+        if edge_gate:
+            request.session["sub"] = EDGE_SUBJECT
         return identity
 
-    def require_research(identity: str = Depends(require_catalog)) -> None:
+    async def require_research(identity: str = Depends(require_catalog)) -> None:
+        nonlocal edge_started
         if not approved(identity):
-            raise HTTPException(403, "Acest cont nu are acces la cercetarea pilot.")
+            raise HTTPException(403, "Cercetarea nu este autorizată în acest pilot.")
+        if edge_gate:
+            # One owner behind Vercel's gate; no cross-process guarantee.
+            if not live_available(identity):
+                raise HTTPException(503, "Cercetarea pilot nu este activă.")
+            if edge_started >= 4:
+                raise HTTPException(429, "Au fost folosite încercările din această instanță a pilotului.")
+            edge_started += 1
 
     @app.get(API + "/session")
     def session(request: Request):
-        identity = current_subject(request)
+        identity = viewer(request)
         return plain({
             "configured": True, "mode": "user" if identity else "login",
             "name": "", "preview": not bool(identity and approved(identity)), "readOnly": True,
@@ -209,7 +231,7 @@ def create_app(
 
     @app.get(PILOT_STATUS)
     def status(request: Request):
-        identity = current_subject(request)
+        identity = viewer(request)
         data = {"configured": True, "authenticated": bool(identity),
                 "approved": approved(identity), "liveResearchAvailable": live_available(identity) if approved(identity) else False}
         if identity and settings.bootstrap:
@@ -218,6 +240,8 @@ def create_app(
 
     @app.get(API + "/login")
     async def login(request: Request):
+        if edge_gate:
+            return RedirectResponse("/", status_code=303)
         if request.headers.get("sec-fetch-site") == "cross-site":
             return plain({"detail": "Deschide Preview-ul pentru a te autentifica."}, 403)
         nonce, state = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
@@ -232,6 +256,8 @@ def create_app(
 
     @app.get(CALLBACK)
     async def callback(request: Request):
+        if edge_gate:
+            return plain({"detail": "Folosește adresa oficială a Preview-ului."}, 404)
         flow = request.session.get("oidc_flow")
         states = request.query_params.getlist("state")
         if (
@@ -302,7 +328,7 @@ def create_app(
     else:
         @app.get("/")
         def home(request: Request):
-            identity = current_subject(request)
+            identity = viewer(request)
             access = approved(identity)
             return page(configured=True, signed_in=bool(identity), allowed=access,
                         live_ready=access and live_available(identity))

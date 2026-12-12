@@ -38,6 +38,16 @@ export function Scoreboard({ partner, kind }: { partner: Partner; kind: TargetKi
   </>
 }
 
+export function PartnerReasons({ partner }: { partner: Partner }) {
+  // For LIVE results the first pro is a verified match; the proposal is an
+  // idea, not evidence. The first con is a question to resolve in negotiation.
+  const pro = partner.live ? partner.pros[0] || partner.category : partner.pros[1] || partner.pros[0]
+  return <div className="nb-procontra">
+    <div className="nb-reason"><h3>PRO</h3><p>{pro || partner.rationale}</p></div>
+    <div className="nb-reason"><h3>CONTRA</h3><p>{partner.cons[0] || partner.concern || 'Interesul și disponibilitatea rămân de confirmat.'}</p></div>
+  </div>
+}
+
 type DraftProps = { draft?: string; saveDraft?: (message: string) => void }
 
 function Contact({ brief, partner, preview, channel, draft, saveDraft }: DraftProps & { brief: Brief; partner: Partner; preview: boolean; channel: string }) {
@@ -79,9 +89,12 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
   const ref = useRef<HTMLDialogElement>(null)
   const contactRef = useRef<HTMLDetailsElement>(null)
   const [failed, setFailed] = useState(false)
-  const channel = partner.contactUrl || (brief.targetKind === 'brand' || partner.live ? partner.website : '')
+  const homepage = brief.targetKind === 'brand' || partner.live ? partner.website : ''
+  const channel = partner.contactUrl || homepage
   const media = partner.portrait?.commons
   const sample = musicPreview(brief.targetKind, partner)
+  const otherPros = partner.live ? partner.pros.slice(1) : partner.pros
+  const otherCons = partner.live ? partner.cons.slice(1) : partner.cons
   useLayoutEffect(() => {
     const modal = ref.current!
     modal.showModal()
@@ -113,7 +126,10 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
       <section className="nb-panel">
         <span className="nb-icon"><CheckCircle2 aria-hidden="true" /></span>
         <div><h2>{partner.live ? 'Analiză Gemini' : 'De ce s-ar potrivi'}</h2><p>{partner.rationale}</p>
-          {partner.live && <a className="nb-site" href={partner.evidence[0].url} target="_blank" rel="noopener noreferrer">Verifică profilul pe Wikidata <ArrowUpRight size={14} aria-hidden="true" /></a>}
+          {partner.live && <>
+            <PartnerReasons partner={partner} />
+            <a className="nb-site" href={partner.evidence[0].url} target="_blank" rel="noopener noreferrer">Verifică profilul pe Wikidata <ArrowUpRight size={14} aria-hidden="true" /></a>
+          </>}
         </div>
       </section>
       {brief.targetKind === 'artist' && sample && <section className="nb-panel">
@@ -133,7 +149,9 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
         <span className="nb-icon"><Send aria-hidden="true" /></span>
         <div>
           <h2>Contact · {partner.name}</h2>
-          {channel ? <a className="nb-site" href={channel} target="_blank" rel="noopener noreferrer"><UserRound size={17} aria-hidden="true" /> {partner.contactUrl ? 'Canal profesional' : 'Pagina oficială'} <ArrowUpRight size={14} aria-hidden="true" /></a> : <p>Canal profesional de verificat</p>}
+          {partner.contactUrl && <a className="nb-site" href={partner.contactUrl} target="_blank" rel="noopener noreferrer"><UserRound size={17} aria-hidden="true" /> Pagină profesională <ArrowUpRight size={14} aria-hidden="true" /></a>}
+          {homepage && homepage !== partner.contactUrl && <a className="nb-site" href={homepage} target="_blank" rel="noopener noreferrer">Site oficial <ArrowUpRight size={14} aria-hidden="true" /></a>}
+          {!channel && <p>Nu am găsit un canal profesional verificat. Confirmă destinatarul înainte de trimitere.</p>}
         </div>
         <details ref={contactRef}>
           <summary><FileText size={17} aria-hidden="true" />Editează invitația <ChevronRight size={15} aria-hidden="true" /></summary>
@@ -146,8 +164,8 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
           ? <p>Fișa Wikidata descrie profilul public. Ideile generate de Gemini nu sunt declarații ale partenerului. Nu estimăm un scor sau un tarif.</p>
           : <><h3>Cum interpretăm scorurile</h3>
             <p>Potrivirea indică asemănările cu exemplele din catalog. Riscul reflectă detaliile neconfirmate (tarif, dată, canal de contact) și lipsa precedentelor relevante, nu reputația sau probabilitatea de succes.</p></>}
-        {!partner.live && partner.pros.length > 0 && <><h3>Pro</h3>{partner.pros.map((text, i) => <p key={i}>{text}</p>)}</>}
-        {partner.cons.length > 0 && <><h3>{partner.live ? 'De clarificat' : 'Contra'}</h3>{partner.cons.map((text, i) => <p key={i}>{text}</p>)}</>}
+        {otherPros.length > 0 && <><h3>Pro</h3>{otherPros.map((text, i) => <p key={i}>{text}</p>)}</>}
+        {otherCons.length > 0 && <><h3>{partner.live ? 'De clarificat' : 'Contra'}</h3>{otherCons.map((text, i) => <p key={i}>{text}</p>)}</>}
         {!partner.live && <><h3>Idee pentru colaborare</h3><p>{partner.activation}</p></>}
         <h3>{partner.live ? 'Date publice · Wikidata CC0' : 'Precedente publice'}</h3>
         {partner.evidence.map(source => <div key={source.url}>

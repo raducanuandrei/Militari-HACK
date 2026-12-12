@@ -393,6 +393,7 @@ PROFESSIONAL_PAGES = {
 }
 PROFESSIONAL_PAGES.update({
     "INNA": "https://www.innaofficial.com/contact",
+    "Delia": "https://www.deliaofficial.ro/#booking",
     "Irina Rimes": "https://globaltalentunited.com/talents/irina-rimes/",
 })
 

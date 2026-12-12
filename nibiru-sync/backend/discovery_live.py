@@ -42,26 +42,50 @@ PORTRAITS = {
     "Q36995": "artist-miss-platnum", "Q56547554": "artist-exploit", "Q101835476": "artist-olivia-addams",
 }
 ALIASES = {"Q1377109": "delia matache", "Q328840": "visa inc"}
-# Only reviewed official sites. No ticketing pages, inferred URLs or guessed emails.
+# Professional links are reviewed independently of media. The contact URL
+# is the public agency/booking page, not a promise of availability or an
+# inferred email address. Never accept domains from the model or the client.
+# Some verified profiles have a booking page but no usable photograph.
+WITHOUT_PORTRAIT = {
+    "Q123738761": "artist-azteca", "Q104722897": "artist-emy-alupei",
+    "Q92321565": "creator-laura-giurcanu",
+}
 CONTACTS = {_id("artist", name): url for name, url in PROFESSIONAL_PAGES.items()}
-BRAND_SITES = {_id("brand", row.name): row.website for row in CATALOG
-               if row.name in {"Lidl România", "Banca Transilvania", "Orange România", "Carrefour România",
-                                "Mega Image", "Raiffeisen Bank România", "Wizz Air"}}
-BRAND_SITES.update({
+CONTACTS.update({
+    "artist-azteca": "https://www.azteca.ro/azteca-official-contact",
+    "artist-emy-alupei": "https://www.youtube.com/channel/UC37kQBCkSujVpLYFXVrbmrg",
+    "artist-miss-platnum": "https://www.missplatnum.com/?page_id=117",
+    "artist-olivia-addams": "https://globaltalentunited.com/talents/olivia-addams/",
+    "artist-smiley": "https://smiley.ro/contact/",
+})
+SITES = {_id("brand", row.name): row.website for row in CATALOG
+         if row.name in {"Lidl România", "Banca Transilvania", "Orange România", "Carrefour România",
+                         "Mega Image", "Raiffeisen Bank România", "Wizz Air"}}
+SITES.update({
     "brand-digi": "https://www.digi.ro/",
     "brand-vodafone-romania": "https://www.vodafone.ro/",
     "brand-focus-sat": "https://www.focussat.ro/",
+    "artist-azteca": "https://www.azteca.ro/",
+    "artist-inna": "https://www.innaofficial.com/",
+    "artist-smiley": "https://smiley.ro/",
+    "artist-miss-platnum": "https://www.missplatnum.com/",
+    "artist-nicoleta-matei": "https://umusic.ro/artist/nico/",
+    "creator-laura-giurcanu": "https://lauragiurcanu.com/",
 })
 
 
-def _portrait(qid: str, name: str, kind: str) -> str | None:
-    key = PORTRAITS.get(qid)
+def _identity(qid: str, name: str, kind: str) -> str | None:
+    key = PORTRAITS.get(qid) or WITHOUT_PORTRAIT.get(qid)
     if not key:
         return None
     target, slug = key.split("-", 1)
     if not (target == kind or kind == "creator" and qid in {"Q56547554", "Q101835476"}):
         return None
     return key if normalize(name) in {normalize(slug), ALIASES.get(qid)} else None
+
+
+def _portrait(qid: str, name: str, kind: str) -> str | None:
+    return _identity(qid, name, kind) if qid in PORTRAITS else None
 
 
 ROLES = {
@@ -331,6 +355,13 @@ def _result(payload: dict, facts: dict[str, Fact], brief: EventBrief) -> LiveRes
         raise ValueError
     partners = []
     seen = set()
+    filtered = bool(_tags(brief))
+    topic_label = {"artist": "Gen", "creator": "Format", "brand": "Domeniu"}[brief.targetKind]
+    terms = {
+        "artist": "Cere oferta pentru data aleasă, durata apariției și cerințele tehnice.",
+        "creator": "Clarifică tariful, formatele și dreptul de a refolosi materialele.",
+        "brand": "Stabilește contribuția, exclusivitatea și modul în care măsurați rezultatele.",
+    }
     for data in reports:
         try:
             proposal = Proposal.model_validate(data)
@@ -349,16 +380,32 @@ def _result(payload: dict, facts: dict[str, Fact], brief: EventBrief) -> LiveRes
         basis = "țară" if brief.targetKind == "brand" else (
             "țară de origine" if fact.artist_type == "band" else "cetățenie")
         evidence = f"{fact.role.capitalize()} · {fact.topic}" if fact.role != fact.topic else fact.role.capitalize()
+        identity = _identity(proposal.id, fact.name, brief.targetKind)
         portrait = _portrait(proposal.id, fact.name, brief.targetKind)
+        contact = CONTACTS.get(identity) if identity else None
+        website = SITES.get(identity, "") if identity else ""
+        market = f"{MARKETS[brief.market][1]} ({basis})"
+        # Distinguish a supported overlap from the model's proposal. Citizenship
+        # and a published contact page do not establish audience fit or intent.
+        if fact.tags and filtered:
+            match = topic_label + " relevant: " + fact.topic
+        else:
+            match = evidence
+        pros = [match, "Piața aleasă: " + market + "."]
+        if contact:
+            pros.append("Există o pagină profesională cu informații de contact.")
+        cons = [question, terms[brief.targetKind]]
+        if not contact:
+            cons.append("Canalul de colaborare trebuie confirmat.")
         partners.append(LivePartner(
             id="wd-"+proposal.id, name=fact.name, category=evidence,
             targetKind=brief.targetKind, artistType=fact.artist_type, portraitId=portrait,
-            website=BRAND_SITES.get(portrait, ""), contactUrl=CONTACTS.get(portrait),
-            rationale=evidence + ". Ipoteză de colaborare: " + idea,
-            activation=idea, pros=[evidence], cons=[question, "Costul și disponibilitatea nu sunt confirmate."],
+            website=website, contactUrl=contact,
+            rationale=f"{match}. Piața aleasă: {market}. Idee de colaborare: {idea}",
+            activation=idea, pros=pros, cons=cons,
             evidence=[Evidence(
                 title="Wikidata · " + fact.name, url="https://www.wikidata.org/wiki/"+proposal.id,
-                detail=f"{evidence}. {MARKETS[brief.market][1]} ({basis}). Date publice CC0, nu o confirmare din partea profilului.",
+                detail=f"{evidence}. {market}. Date publice CC0, nu o confirmare din partea profilului.",
             )],
         ))
     if not partners:

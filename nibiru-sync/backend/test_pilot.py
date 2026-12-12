@@ -225,6 +225,32 @@ class PilotTests(unittest.TestCase):
             self.assertEqual(local.json()["mode"], "catalog")
             brave.assert_not_awaited()
 
+    def test_edge_only_mode_requires_bound_preview_and_cap_and_never_opens_writes(self):
+        env = dict(ENV, NIBIRU_PILOT_EDGE_ONLY="1", NIBIRU_PILOT_BOOTSTRAP_SUB="0")
+        with patch.dict(os.environ, {"NIBIRU_GEMINI_SUBJECTS": pilot.EDGE_SUBJECT}), \
+                patch("backend.discovery.research_web", new_callable=AsyncMock) as provider, \
+                TestClient(pilot.create_app(env, transport=httpx.MockTransport(self.provider)),
+                           base_url=ORIGIN, follow_redirects=False) as client:
+            provider.return_value = ResearchResult(answer="Dovadă sintetică", sources=[], suggestionsHtml="")
+            self.assertTrue(client.get(pilot.API + "/session").json()["liveResearchAvailable"])
+            self.assertEqual(client.get(pilot.API + "/login").headers["Location"], "/")
+            self.assertEqual(client.get(pilot.CALLBACK).status_code, 404)
+            self.assertEqual(client.get(pilot.PILOT_STATUS, headers={"Host": "other.vercel.app"}).status_code, 404)
+            self.assertNotIn("subject", client.get(pilot.PILOT_STATUS).json())
+            self.assertEqual(client.post(pilot.RESEARCH, json=BRIEF).status_code, 403)
+            self.assertEqual(client.post(pilot.RESEARCH, json=BRIEF, headers={"origin": "https://other.invalid"}).status_code, 403)
+            self.assertEqual(client.post("/api/v1/partners/offers", json=BRIEF).status_code, 404)
+            self.assertEqual(client.post("/api/v1/partners/gmail/send", json=BRIEF).status_code, 404)
+            for _ in range(4):
+                self.assertEqual(self.search(browser=client).status_code, 200)
+                self.assertEqual(provider.call_args.kwargs["subject"], pilot.EDGE_SUBJECT)
+            self.assertEqual(self.search(browser=client).status_code, 429)
+            self.assertEqual(provider.await_count, 4)
+        self.assertFalse(self.provider_calls)
+        for override in ({"VERCEL_ENV": "production"}, {"NIBIRU_PILOT_BOOTSTRAP_SUB": "1"}):
+            with TestClient(pilot.create_app(dict(env, **override)), base_url=ORIGIN) as client:
+                self.assertFalse(client.get(pilot.API + "/session").json()["liveResearchAvailable"])
+
     def test_authenticated_research_is_grounded_contract_only(self):
         self.authenticated()
         self.assertTrue(self.browser.get(pilot.API + "/session").json()["liveResearchAvailable"])

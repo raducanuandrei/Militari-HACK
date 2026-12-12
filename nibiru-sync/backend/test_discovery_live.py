@@ -299,6 +299,51 @@ class LiveDiscoveryTest(unittest.TestCase):
         self.assertEqual(len(facts), 4)
         self.assertFalse(any(f.images for f in facts.values()))
 
+    def test_public_booking_channel_is_bound_even_if_a_portrait_is_unavailable(self):
+        for qid, name, url in (
+            ("Q123738761", "Azteca", "https://www.azteca.ro/azteca-official-contact"),
+            ("Q104722897", "Emy Alupei", "https://www.youtube.com/channel/UC37kQBCkSujVpLYFXVrbmrg"),
+        ):
+            self.rows = [row(qid, name)]
+            self.reply = response([{**IDEA, "id": qid}])
+            before = len(self.calls)
+            p, = self.client.post(PATH, headers=USER, json=BRIEF).json()["partners"]
+            self.assertEqual(len(self.calls) - before, 2)
+            self.assertEqual(p["contactUrl"], url)
+            self.assertIsNone(p["portraitId"])
+            self.assertIsNone(p["media"])
+            self.assertEqual(p["pros"][0], "Gen relevant: Trap")
+            self.assertIn("cetățenie", p["pros"][1])
+            self.assertIn("cerințele tehnice", p["cons"][1])
+            self.assertIn(p["activation"], p["rationale"])
+            self.assertNotIn(url, json.loads(self.calls[-1].content)["input"])
+
+    def test_contact_needs_exact_identity_and_role_never_model_or_client_links(self):
+        for qid, name in (("Q123738761", "Unrelated"), ("Q1", "Azteca")):
+            self.rows = [row(qid, name)]
+            self.reply = response([{**IDEA, "id": qid}])
+            p, = self.client.post(PATH, headers=USER, json={
+                **BRIEF, "contactUrl": "https://unverified.invalid/", "website": "https://unverified.invalid/",
+            }).json()["partners"]
+            self.assertIsNone(p["contactUrl"])
+            self.assertEqual(p["website"], "")
+            self.assertIn("trebuie confirmat", p["cons"][-1])
+        self.assertIsNone(live._identity("Q123738761", "Azteca", "brand"))
+        self.reply = response([{**IDEA, "id": "Q1", "contactUrl": "https://unverified.invalid/"}])
+        self.assertEqual(self.client.post(PATH, headers=USER, json=BRIEF).json()["partners"], [])
+
+    def test_creator_site_is_not_a_booking_channel(self):
+        self.rows = [row("Q92321565", "Laura Giurcanu", "YouTuber", "Q17125263")]
+        self.reply = response([{**IDEA, "id": "Q92321565", "topic": "Video"}])
+        p, = self.client.post(PATH, headers=USER, json={
+            **BRIEF, "targetKind": "creator", "genre": "Video", "artistType": "",
+        }).json()["partners"]
+        self.assertEqual(p["website"], "https://lauragiurcanu.com/")
+        self.assertIsNone(p["contactUrl"])
+        self.assertEqual(p["pros"][0], "Format relevant: Video")
+        self.assertIn("dreptul", p["cons"][1])
+        self.assertIn("trebuie confirmat", p["cons"][-1])
+
     def test_unique_eight_max_and_no_unknown_photo(self):
         self.rows = [row(q="Q"+str(i), name="Synthetic "+str(i)) for i in range(1, 9)]
         self.reply = response([dict(id="Q"+str(i), topic="Trap",
