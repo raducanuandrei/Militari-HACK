@@ -105,3 +105,22 @@
 }
 .nb-deal-assumptions > summary { cursor: pointer; min-height: 44px; align-content: center; }
 .nb-deal-assumptions .nb-deal-grid { margin-top: 12px; }
+
+.nb-deal.nb-booking { max-width: 1080px; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.nb-booking-columns { display: grid; align-items: start; gap: 16px; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.nb-booking .nb-deal-offer { grid-template-columns: minmax(0,1fr); }
+.nb-booking-columns > .nb-deal-surface { border: var(--nb-border); background: var(--nb-panel); border-radius: 24px; }
+.nb-booking .nb-input { font-weight: 450; text-overflow: ellipsis; font-size: 1rem; }
+.nb-booking .nb-deal-textfield textarea { field-sizing: content; min-height: 6rem; max-height: 20rem; }
+.nb-booking details > summary { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.nb-booking details > summary::after { content: ''; width: 8px; height: 8px; flex: none; margin-right: 4px; border: solid var(--text-muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.nb-booking details[open] > summary::after { transform: rotate(225deg); }
+.nb-booking-exclusive { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; font-size: .94rem; font-weight: 650; }
+.nb-booking-exclusive input { flex: none; width: 20px; height: 20px; accent-color: var(--violet-bright); }
+.nb-booking-quote { display: grid; gap: 5px; background: var(--inset); padding: 14px; border-radius: 16px; border: 1px solid var(--line); }
+.nb-booking .nb-deal-error { color: #ffb5a3; }
+.nb-booking-assumptions .nb-deal-offer { margin-block: 8px; }
+@media (max-width: 849px) {
+  .nb-deal.nb-booking { max-width: 580px; }
+  .nb-booking-columns { grid-template-columns: minmax(0,1fr); }
+}

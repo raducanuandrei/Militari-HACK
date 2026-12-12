@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, CalendarPlus, ChevronRight, KeyRound, Mail, RefreshCw } from 'lucide-react'
+import { ConnectDashboard } from './ConnectDashboard'
+import { latestNegotiations, reviewFollowUp } from './connectSummary'
 import { GmailOutreach } from './GmailOutreach'
 import { OwnerStatus } from './Offer'
 import { offerStatus, ownerKey, reminder, summaries, type OfferSummary } from './connectTools'
@@ -61,7 +63,7 @@ function Reminder({ item }: { item: OfferSummary }) {
   </details>
 }
 
-function Thread({ item, close }: { item: OfferSummary; close: () => void }) {
+function Thread({ item, asOf, close }: { item: OfferSummary; asOf: number; close: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const [mail, setMail] = useState(false)
   useEffect(() => { heading.current?.focus() }, [])
@@ -77,6 +79,7 @@ function Thread({ item, close }: { item: OfferSummary; close: () => void }) {
         <span>{item.status === 'pending' && 'Expiră pe '}<When date={item.expiresAt} /></span>}</li>
     </ol>
     {item.status === 'interested' && <p className="nb-small">Partenerul și-a exprimat interesul. Nu există un contract semnat.</p>}
+    {reviewFollowUp(item, asOf) && <p className="nb-review-cue">Au trecut cel puțin 48 de ore de la creare. Verifică dacă ai trimis invitația și dacă ai primit un răspuns pe e-mail înainte să revii.</p>}
     <PrivateOffer item={item} />
     {item.status !== 'declined' && <>
       <details className="nb-thread-fold" onToggle={event => { if (event.currentTarget.open) setMail(true) }}>
@@ -93,6 +96,7 @@ function Thread({ item, close }: { item: OfferSummary; close: () => void }) {
 
 export function ConnectInbox({ visible = true }: { visible?: boolean }) {
   const [offers, setOffers] = useState<OfferSummary[]>([])
+  const [asOf, setAsOf] = useState(0)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -114,9 +118,10 @@ export function ConnectInbox({ visible = true }: { visible?: boolean }) {
           signal: AbortSignal.any([request.signal, AbortSignal.timeout(10000)]),
         })
         if (!response.ok) throw new Error()
-        const entries = summaries(await response.json())
+        const entries = latestNegotiations(summaries(await response.json()))
         if (!request.signal.aborted) {
           setOffers(entries)
+          setAsOf(Date.now())
           setSelected(id => entries.some(item => item.id === id) ? id : '')
           setFailed(false)
         }
@@ -136,18 +141,20 @@ export function ConnectInbox({ visible = true }: { visible?: boolean }) {
     }
   }, [revision, visible])
   const active = offers.find(item => item.id === selected)
-  const filtered = offers.filter(item => (!filter || item.status === filter)
-    && (item.partnerName + ' ' + item.title).toLocaleLowerCase('ro').includes(query.trim().toLocaleLowerCase('ro')))
+  const term = query.trim().toLocaleLowerCase('ro')
+  const matching = offers.filter(item => (item.partnerName + ' ' + item.title).toLocaleLowerCase('ro').includes(term))
+  const filtered = matching.filter(item => !filter || item.status === filter)
   return <>
     {loading && <p role="status">Verificăm ofertele…</p>}
     {/* Hide during revalidation; keep a draft intact when returning from Google OAuth. */}
     <div className="nb-connect nb-thread-stack" hidden={loading || !visible}>
       {failed ? <p role="alert">Ofertele nu sunt disponibile. Verifică sesiunea sau încearcă din nou.</p>
         : !offers.length ? <p>Nu ai creat încă nicio ofertă. Alege un partener în Descoperă și deschide analiza colaborării.</p>
-          : active ? <Thread key={active.id} item={active} close={() => {
+          : active ? <Thread key={active.id} item={active} asOf={asOf} close={() => {
             setSelected('')
             requestAnimationFrame(() => controls.current?.focus())
           }} /> : <>
+            <ConnectDashboard items={matching} selected={filter} onFilter={setFilter} />
             <div className="nb-thread-filters">
               <input ref={controls} className="nb-input" type="search" aria-label="Caută în oferte" placeholder="Partener sau proiect"
                 autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} />
@@ -162,6 +169,7 @@ export function ConnectInbox({ visible = true }: { visible?: boolean }) {
                 <button type="button" onClick={() => setSelected(item.id)}>
                   <strong>{item.partnerName}<ChevronRight size={19} aria-hidden /></strong>
                   <span>{item.title}</span>
+                  {reviewFollowUp(item, asOf) && <span className="nb-review-cue">Fără răspuns aici · 48 h+</span>}
                   <small><When date={item.createdAt} /><b data-state={item.status}>{offerStatus[item.status]}</b></small>
                 </button>
               </li>)}
