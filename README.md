@@ -43,7 +43,7 @@ Linkul către video va fi adăugat aici. Între timp, demo-ul de mai sus se poat
 
 ## Tehnologii și transparență
 
-React, Vite, TypeScript, FastAPI și SQLite. Am folosit OpenAI Codex pentru asistență la implementare și testare, iar Gemini ca referință în etapa de design. Sursele catalogului apar în rapoarte; vezi [dependințele și folosirea AI](nibiru-sync/docs/AI_USAGE.md) și [creditele imaginilor](nibiru-sync/apps/web/public/partner-portraits/credits.html).
+React, Vite, TypeScript, FastAPI și SQLite. OpenAI Codex a asistat implementarea și testarea, Gemini a servit ca referință pentru machete, iar ImageGen a generat fundalul de festival. Istoricul Git creditează și Claude Opus 5.5 pentru [structura inițială și motorul determinist Deal Room](https://github.com/raducanuandrei/Militari-HACK/commit/e477ef49a3510ba1b69f394defbe555e38c74229). Catalogul conține precedente publice cu surse și imagini creditate; dashboardul demonstrativ folosește date fictive. Vezi [dependințele și folosirea AI](nibiru-sync/docs/AI_USAGE.md) și [creditele imaginilor](nibiru-sync/apps/web/public/partner-portraits/credits.html).
 
 
 <details>

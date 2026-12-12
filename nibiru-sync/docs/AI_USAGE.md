@@ -2,7 +2,7 @@
 
 ## Instrumente și contribuții
 
-OpenAI Codex a adaptat aplicația din main, folosind machetele și discuția Gemini din design drept referințe. A generat interfața de acces, profilul, clasamentul, grafica SVG, adaptări responsive și de export, testul pentru alcool, backendul, integrarea AI, randarea video, sunetul sintetizat și documentația de integrare. Codul motorului și ecranele de bază provin din acest repo. Nu au fost importate melodii, artiști sau sigle externe.
+OpenAI Codex a adaptat aplicația din main, folosind machetele și discuția Gemini din design drept referințe. A generat interfața de acces, profilul, clasamentul, grafica SVG, adaptări responsive și de export, testul pentru alcool, backendul, integrarea AI, randarea video, sunetul sintetizat și documentația de integrare. Codul motorului și ecranele de bază provin din acest repo. Commitul inițial al prototipului Deal Room creditează Claude Opus 5.5 pentru structura web și motorul determinist; această atribuire nu cuantifică partea reutilizată în SYNQ. În SYNQ, catalogul folosește precedente istorice din surse publice și [imagini ale unor terți, cu atribuire](../apps/web/public/partner-portraits/credits.html). Aceste precedente nu confirmă disponibilitatea, interesul sau existența unor conturi ale artiștilor în aplicație. Datele din dashboardul demonstrativ sunt fictive.
 
 În aplicație, modelul configurat de echipă extrage datele și motivele din brief și redactează conceptul propunerii la cerere. Prețurile, stările și clauzele inițiale sunt calculate local. Fără cheie, aplicația folosește exemplul salvat sau completarea manuală. Nu prezentați acest mod drept inferență AI live.
 
