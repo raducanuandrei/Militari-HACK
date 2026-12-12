@@ -1,0 +1,32 @@
+/* Paleta Nibiru Sync. Sursa adevărului: README.md, secțiunea „Paleta de culori”. */
+:root {
+  --bg: #040308;
+  --surface: #25034e;
+  --violet: #7303ef;
+  --violet-bright: #8c0dfc;
+  --acid: #2ffe00;
+  --sky: #78b3cf;
+
+  /* neutre derivate pentru lizibilitate */
+  --text: #f4f1ff;
+  --text-muted: #b8b0d6;
+
+  /* tonuri derivate pentru stilul „dark neumorphism” (amestec surface + bg) */
+  --panel: #0f0320;
+  --panel-hi: #160430;
+  --inset: #07020f;
+  --line: rgba(184, 176, 214, 0.14);
+  --line-strong: rgba(184, 176, 214, 0.38);
+
+  /* relief: lumină violet sus-stânga, umbră adâncă jos-dreapta */
+  --raise: -6px -6px 18px rgba(140, 13, 252, 0.07), 10px 12px 28px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --raise-sm: -3px -3px 8px rgba(140, 13, 252, 0.08), 5px 6px 12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --press: inset 4px 5px 10px rgba(0, 0, 0, 0.75), inset -2px -2px 6px rgba(140, 13, 252, 0.08);
+  --glow: 0 0 18px rgba(140, 13, 252, 0.55);
+
+  /* gradientul e permis doar în hero */
+  --hero-gradient: linear-gradient(135deg, var(--violet) 0%, var(--violet-bright) 60%, var(--sky) 120%);
+
+  --focus-ring: 0 0 0 3px var(--violet-bright);
+  --radius: 18px;
+}
