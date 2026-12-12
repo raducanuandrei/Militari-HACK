@@ -9,7 +9,7 @@ const releases: Record<string, Release> = {
   'artist-killa-fonic': { artist: 'Killa Fonic', title: 'Toshiro Mifune', video: '09Or-73pMXI', qid: 'Q42907726' },
   'artist-bvcovia': { artist: 'Bvcovia', title: 'Te Văd în Trecut (cu Ian)', video: 'AlkwRe0yFFc', qid: 'Q134310202' },
   'artist-ian': { artist: 'Ian', title: 'Rollie Rose Gold (cu Oscar)', video: '6K5OO-9vs94', qid: 'Q134310901' },
-  'artist-oscar': { artist: 'Oscar', title: 'Rollie Rose Gold (cu Ian)', video: '6K5OO-9vs94' },
+  'artist-oscar': { artist: 'Oscar', title: 'Toxic', video: 'HZaNEtdMVmY' },
   'artist-inna': { artist: 'Inna', title: 'Hot', video: '8N6PNgh3rBM', qid: 'Q12349' },
   'artist-irina-rimes': { artist: 'Irina Rimes', title: 'Nu știi tu să fii bărbat', video: 'O2JyOz2wFgk', qid: 'Q28589212' },
   'artist-delia': { artist: 'Delia', title: 'Scris în stele', video: 'EWvOMGj0OQY', qid: 'Q1377109' },

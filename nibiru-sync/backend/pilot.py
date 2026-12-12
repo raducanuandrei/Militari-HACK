@@ -181,7 +181,7 @@ def create_app(
         # identity/host headers from the request; use one configured HTTPS origin.
         request.scope["scheme"] = "https"
         response = await call_next(request)
-        if request.url.path.startswith("/api/"):
+        if request.url.path.startswith("/api/") or response.headers.get("content-type", "").startswith("text/html"):
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["X-Robots-Tag"] = "noindex, nofollow"

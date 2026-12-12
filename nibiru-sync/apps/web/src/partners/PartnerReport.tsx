@@ -5,9 +5,12 @@ import type { Brief, Partner, TargetKind } from './discoveryModel'
 import { BatchResearch } from './Research'
 import type { useResearch } from './useResearch'
 import { WatchFollowup } from './Watch'
+import { MusicCover } from './MusicCover'
+import { hasCover } from './clipMetadata'
 import { musicPreview } from './musicPreview'
 import { projectAsset } from './previewMode'
 import { GmailOutreach } from './GmailOutreach'
+import { ArtistFit } from './PartnerFit'
 
 function Score({ label, value, inverse = false }: { label: string; value: number | null; inverse?: boolean }) {
   if (value === null) return <p className="nb-small">{label} neevaluat{inverse ? '' : 'ă'}</p>
@@ -26,6 +29,7 @@ function Score({ label, value, inverse = false }: { label: string; value: number
 }
 
 export function Scoreboard({ partner, kind }: { partner: Partner; kind: TargetKind }) {
+  if (kind === 'artist') return null
   const title = kind === 'brand' ? 'Buget' : 'Onorariu'
   if (partner.live) return <div className="nb-live-evidence">
     <strong>Wikidata · fără scor estimat</strong>
@@ -38,7 +42,8 @@ export function Scoreboard({ partner, kind }: { partner: Partner; kind: TargetKi
   </>
 }
 
-export function PartnerReasons({ partner }: { partner: Partner }) {
+export function PartnerReasons({ partner, brief }: { partner: Partner; brief?: Brief }) {
+  if (brief?.targetKind === 'artist') return <ArtistFit partner={partner} brief={brief} />
   // For LIVE results the first pro is a verified match; the proposal is an
   // idea, not evidence. The first con is a question to resolve in negotiation.
   const pro = partner.live ? partner.pros[0] || partner.category : partner.pros[1] || partner.pros[0]
@@ -125,14 +130,16 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
       </div>
       <section className="nb-panel">
         <span className="nb-icon"><CheckCircle2 aria-hidden="true" /></span>
-        <div><h2>{partner.live ? 'Analiză Gemini' : 'De ce s-ar potrivi'}</h2><p>{partner.rationale}</p>
-          {partner.live && <>
-            <PartnerReasons partner={partner} />
-            <a className="nb-site" href={partner.evidence[0].url} target="_blank" rel="noopener noreferrer">Verifică profilul pe Wikidata <ArrowUpRight size={14} aria-hidden="true" /></a>
-          </>}
+        <div><h2>{partner.live ? 'Analiză Gemini' : 'De ce s-ar potrivi'}</h2>
+          {brief.targetKind === 'artist'
+            ? <ArtistFit partner={partner} brief={brief} report />
+            : <><p>{partner.rationale}</p>{partner.live && <PartnerReasons partner={partner} />}</>}
+          {partner.live && <a className="nb-site" href={partner.evidence[0].url} target="_blank" rel="noopener noreferrer">Verifică profilul pe Wikidata <ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>
       </section>
-      {brief.targetKind === 'artist' && sample && <section className="nb-panel">
+      {(!partner.portrait || failed) && hasCover(sample)
+        ? <MusicCover key={sample.url} clip={sample} />
+        : sample && <section className="nb-panel">
         <span className="nb-icon"><ArrowUpRight aria-hidden="true" /></span>
         <div><h2>Ascultă pe YouTube</h2><a className="nb-site" href={sample.url} target="_blank" rel="noopener noreferrer">{sample.title} <ArrowUpRight size={14} aria-hidden="true" /></a></div>
       </section>}
@@ -162,11 +169,13 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
         <summary><Info aria-hidden="true" /> Surse și criterii <ChevronRight size={20} aria-hidden="true" /></summary>
         {partner.live
           ? <p>Fișa Wikidata descrie profilul public. Ideile generate de Gemini nu sunt declarații ale partenerului. Nu estimăm un scor sau un tarif.</p>
-          : <><h3>Cum interpretăm scorurile</h3>
+          : brief.targetKind === 'artist'
+            ? <p>Un precedent public nu confirmă disponibilitatea, onorariul sau interesul artistului. Ideea de colaborare este o propunere.</p>
+            : <><h3>Cum interpretăm scorurile</h3>
             <p>Potrivirea indică asemănările cu exemplele din catalog. Riscul reflectă detaliile neconfirmate (tarif, dată, canal de contact) și lipsa precedentelor relevante, nu reputația sau probabilitatea de succes.</p></>}
         {otherPros.length > 0 && <><h3>Pro</h3>{otherPros.map((text, i) => <p key={i}>{text}</p>)}</>}
         {otherCons.length > 0 && <><h3>{partner.live ? 'De clarificat' : 'Contra'}</h3>{otherCons.map((text, i) => <p key={i}>{text}</p>)}</>}
-        {!partner.live && <><h3>Idee pentru colaborare</h3><p>{partner.activation}</p></>}
+        {!partner.live && brief.targetKind !== 'artist' && <><h3>Idee pentru colaborare</h3><p>{partner.activation}</p></>}
         <h3>{partner.live ? 'Date publice · Wikidata CC0' : 'Precedente publice'}</h3>
         {partner.evidence.map(source => <div key={source.url}>
           <a className="nb-site" href={source.url} target="_blank" rel="noopener noreferrer">{source.title} <ArrowUpRight size={15} aria-hidden="true" /></a>

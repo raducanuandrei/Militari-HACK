@@ -91,6 +91,8 @@ class LiveDiscoveryTest(unittest.TestCase):
             self.calls.append(request)
             if str(request.url).split("?")[0] == live.WDQS:
                 return self.early or httpx.Response(200, json={"results": {"bindings": self.rows}})
+            if str(request.url).split("?")[0] == live.WDQS_V1:
+                return httpx.Response(200, json={"results": {"bindings": self.rows}})
             if str(request.url).split("?")[0] == live.commons.COMMONS:
                 if isinstance(self.media, Exception):
                     raise self.media
@@ -108,6 +110,19 @@ class LiveDiscoveryTest(unittest.TestCase):
                         patch.object(live.commons, "_COOLDOWN", 0)):
             context.start()
             self.addCleanup(context.stop)
+
+    def test_one_official_backend_fallback_only_for_outage(self):
+        for upstream, expected in ((502, 200), (403, 502)):
+            self.calls.clear()
+            self.early = httpx.Response(upstream)
+            reply = self.client.post(PATH, headers=USER, json=BRIEF)
+            self.assertEqual(reply.status_code, expected, reply.text)
+            endpoints = [str(request.url).split("?")[0] for request in self.calls]
+            if upstream == 502:
+                self.assertEqual(endpoints, [live.WDQS, live.WDQS_V1, live.provider.API])
+                self.assertEqual(reply.json()["mode"], "live")
+            else:
+                self.assertEqual(endpoints, [live.WDQS])
 
     def test_explicit_and_private(self):
         self.assertTrue(live.live_available("synthetic-sub"))

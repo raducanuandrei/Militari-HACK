@@ -9,6 +9,7 @@ from datetime import date
 from email.utils import parsedate_to_datetime
 from time import time
 import json
+import logging
 import os
 import re
 from time import monotonic
@@ -26,8 +27,11 @@ from .discovery import (
 from .discovery_catalog import CATALOG, PROFESSIONAL_PAGES
 from .discovery_web import _host
 
+log = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/v1/partners", tags=["parteneri"])
-WDQS = "https://query.wikidata.org/sparql"
+WDQS = "https://query-next.wikidata.org/sparql"
+WDQS_V1 = "https://query.wikidata.org/sparql"
 ENTITY = re.compile(r"https?://www\.wikidata\.org/entity/(Q[1-9][0-9]{0,11})")
 # Exact identities only. Media rights and visible credits are handled by portraits.ts.
 PORTRAITS = {
@@ -329,11 +333,12 @@ def _body(brief: EventBrief, facts: dict[str, Fact]) -> dict:
             }, "required": ["id", "topic", "proposal", "question"],
         },
     }}, "required": ["reports"]}
+    model = os.getenv("NIBIRU_GEMINI_MODEL", "gemini-4-hydrogen").strip()
     return {
-        "model": os.getenv("NIBIRU_GEMINI_MODEL", "gemini-4-hydrogen").strip(),
+        "model": model,
         "input": prompt + json.dumps(allowed, ensure_ascii=False),
         "store": False,
-        "generation_config": {"max_output_tokens": 4096},
+        "generation_config": {"max_output_tokens": 2300, **({"thinking_level": "low"} if model == "gemini-4-hydrogen" else {})},
         "response_format": {"type": "text", "mime_type": "application/json", "schema": schema},
     }
 
@@ -443,6 +448,26 @@ async def _json(response: httpx.Response) -> dict:
 _client = httpx.AsyncClient
 
 
+async def _lookup_wikidata(client, brief: EventBrief, tags: dict[str, str], user_agent: str) -> dict[str, Fact]:
+    params = {"format": "json", "query": _query(brief, tags)}
+    headers = {"Accept": "application/sparql-results+json", "Accept-Encoding": "identity", "User-Agent": user_agent}
+    for endpoint, seconds in ((WDQS, 12), (WDQS_V1, 15)):
+        try:
+            async with asyncio.timeout(seconds):
+                async with client.stream("GET", endpoint, params=params, headers=headers) as source:
+                    return _facts(await _json(source), brief, tags)
+        except httpx.HTTPStatusError as failure:
+            # Retry a read only on the two official graphs, never to work
+            # around a quota, permissions denial, invalid query or malformed data.
+            if endpoint == WDQS_V1 or failure.response.status_code not in (502, 503, 504):
+                raise
+        except (TimeoutError, httpx.TransportError):
+            if endpoint == WDQS_V1:
+                raise
+        log.warning("Nibiru WDQS main backend unavailable; trying alternate official main backend once")
+    raise AssertionError("unreachable")
+
+
 @router.post("/live", response_model=LiveResult)
 async def live(brief: EventBrief, request: Request, response: Response) -> LiveResult:
     response.headers["Cache-Control"] = "private, no-store"
@@ -478,14 +503,10 @@ async def live(brief: EventBrief, request: Request, response: Response) -> LiveR
     deadline = monotonic() + 50
     try:
         async with _client(timeout=httpx.Timeout(30), follow_redirects=False) as client:
-            async with asyncio.timeout(28), client.stream(
-                "GET", WDQS, params={"format": "json", "query": _query(brief, tags)},
-                headers={"Accept": "application/sparql-results+json", "Accept-Encoding": "identity",
-                         "User-Agent": user_agent},
-            ) as source:
-                facts = _facts(await _json(source), brief, tags)
+            facts = await _lookup_wikidata(client, brief, tags, user_agent)
             if not facts:
                 return LiveResult(notice="Wikidata nu a returnat profiluri eligibile. Nu am cerut un raport Gemini.")
+            log.warning("Nibiru Wiki lookup complete in %d ms (%d eligible)", round((monotonic() - now) * 1000), len(facts))
             service = "Gemini"
             async with asyncio.timeout(min(28, deadline - monotonic())), client.stream(
                 "POST", provider.API, json=_body(brief, facts),
@@ -493,6 +514,7 @@ async def live(brief: EventBrief, request: Request, response: Response) -> LiveR
                          "Api-Revision": "2026-05-20", "Accept-Encoding": "identity"},
             ) as reply:
                 result = _result(await _json(reply), facts, brief)
+            log.warning("Nibiru rank complete in %d ms (%d cards)", round((monotonic() - now) * 1000), len(result.partners))
             # Do not let Gemini choose files. Only bind one unambiguous fact per
             # accepted QID and prefer the existing reviewed local portraits.
             winners = result.partners + result.reserve
@@ -511,7 +533,12 @@ async def live(brief: EventBrief, request: Request, response: Response) -> LiveR
                     if p.id in titles:
                         p.media = verified.get(titles[p.id])
             return result
-    except (TimeoutError, httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError, RecursionError):
+    except (TimeoutError, httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError, RecursionError) as failure:
+        status = failure.response.status_code if isinstance(failure, httpx.HTTPStatusError) else None
+        log.warning("Nibiru live lookup failed at %s in %d ms (%s, upstream=%s)",
+                    service, round((monotonic() - now) * 1000), type(failure).__name__, status)
+        if service == "Gemini" and status == 429:
+            raise HTTPException(429, "Gemini a atins momentan limita proiectului.") from None
         raise HTTPException(502, f"{service} nu a returnat un rezultat complet. Încearcă mai târziu.") from None
     finally:
         provider._busy = False

@@ -1,0 +1,15 @@
+.nb-artist-fit .nb-reason:nth-child(3) h3 { background:#9758ff38; color:#dabfff; }
+.nb-artist-terms { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:.78rem; color:#dccaea; line-height:1.35; }
+.nb-report .nb-artist-terms { margin-block:8px; }
+/* The tallest card sets the rail height. Let shorter portraits fill the
+   difference rather than leaving an empty block above the report button. */
+.nb-partner:has(.nb-artist-fit) .nb-partner-header:has(.nb-photo, .nb-art) { flex:1 0 auto; }
+.nb-partner-body:has(.nb-artist-fit) { gap:8px; flex-shrink:0; flex-basis:auto; }
+.nb-partner:has(.nb-photo, .nb-art) .nb-partner-body:has(.nb-artist-fit) { flex-grow:0; }
+.nb-partner-body .nb-artist-fit { gap:9px; }
+.nb-partner-body .nb-artist-fit .nb-reason:nth-child(2) p { -webkit-line-clamp:3; }
+@media (max-width:360px) {
+  .nb-partner-body .nb-artist-fit { gap:6px; }
+  .nb-artist-fit .nb-reason { gap:7px; }
+  .nb-artist-fit .nb-reason h3 { padding-inline:6px; }
+}

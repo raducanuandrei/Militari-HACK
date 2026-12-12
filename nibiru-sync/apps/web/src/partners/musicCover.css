@@ -1,0 +1,17 @@
+/* Sibling of the report action, not a clickable overlay over the video. */
+.nb-clip {
+  position:relative; z-index:2; display:grid; overflow-wrap:anywhere; min-width:0;
+  background:#0b0912; color:#f8f6ff; text-decoration:none; padding:10px 12px;
+  border:1px solid #ffffff26; border-radius:17px;
+}
+.nb-clip:not(:has(.nb-clip-cover))::before { content:""; height:clamp(132px, 42cqw, 223px); background:radial-gradient(ellipse at 38% 82%, #682eb2, transparent 70%), linear-gradient(132deg, #28123a, #3e2865); }
+.nb-clip-cover { display:block; margin-inline:auto; width:100%; height:clamp(132px, 42cqw, 223px); object-fit:contain; }
+.nb-clip-label { display:flex; gap:11px; align-items:center; min-height:46px; font-size:.75rem; color:#c8bfdc; }
+.nb-clip-label { padding-top:7px; }
+.nb-clip-label img, .nb-clip-label svg { flex:none; }
+.nb-clip-label svg { margin-left:auto; }
+.nb-clip-label strong { display:block; font-size:.86rem; line-height:1.26; color:white; }
+.nb-clip:hover strong { text-decoration:underline; }
+.nb-partner-header:has(.nb-clip) { align-content:end; padding-top:13px; }
+.nb-partner-header .nb-clip { margin-inline:6%; }
+.nb-partner-header:has(.nb-clip) .nb-partner-banner { padding-top:12px; }

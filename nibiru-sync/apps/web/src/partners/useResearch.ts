@@ -3,8 +3,8 @@ import { defaultLiveMarket, livePayload, secureUrl } from './discoveryModel'
 import type { Brief, LiveMarket } from './discoveryModel'
 
 export type ResearchData = { answer: string; sources: { url: string; title: string }[]; suggestions: DocumentFragment }
-const tags = new Set('style div span a svg path g circle rect'.split(' '))
-const attrs = new Set('class style dir role aria-label aria-hidden tabindex title xmlns focusable width height viewbox preserveaspectratio fill fill-rule clip-rule d transform x y cx cy r rx ry stroke stroke-width stroke-linecap stroke-linejoin opacity href target rel'.split(' '))
+const tags = new Set('style div span a svg path g circle rect title defs lineargradient stop mask polygon polyline'.split(' '))
+const attrs = new Set('class style dir role aria-label aria-hidden tabindex title xmlns focusable width height viewbox preserveaspectratio fill fill-rule clip-rule d transform x y cx cy r rx ry stroke stroke-width stroke-linecap stroke-linejoin opacity href target rel id offset stop-color stop-opacity x1 x2 y1 y2 points mask-type xml:space'.split(' '))
 
 // Validate inert nodes before moving them, never reparse or inject the result in
 // the app. A provider template change must fail closed for the whole answer.
@@ -15,7 +15,7 @@ function checkedSuggestions(html: unknown) {
   const root = template.content
   if (!root.querySelector('a[href]')) throw new Error()
   for (const element of root.querySelectorAll('*')) {
-    if (!tags.has(element.localName)) throw new Error()
+    if (!tags.has(element.localName.toLowerCase())) throw new Error()
     let css = element.localName === 'style' ? element.textContent : ''
     for (const { name, value } of element.attributes) {
       if (!attrs.has(name.toLowerCase())) throw new Error()
@@ -26,6 +26,7 @@ function checkedSuggestions(html: unknown) {
       if (name === 'target' && value !== '_blank' && value !== '_self') throw new Error()
       if (['style','fill','stroke'].includes(name)) css += ' ' + value
     }
+    css = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\(\s*#[A-Za-z0-9_-]+\s*\)/gi, '')
     if (/\\|@(?!media\b)|:host|::slotted|\/\*|\b(?:url|(?:-webkit-)?image-set|image|expression|src|paint)\s*\(|position\s*:\s*(fixed|sticky)/i.test(css)) throw new Error()
   }
   return root

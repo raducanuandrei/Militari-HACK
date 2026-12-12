@@ -10,6 +10,9 @@ import { WatchBrief } from './Watch'
 import { ConnectView, PartnerTabs, ProfileView } from './PartnerTabs'
 import type { PartnerProfile, PartnerTab } from './PartnerTabs'
 import { PartnerDialog, PartnerReasons, Scoreboard } from './PartnerReport'
+import { MusicCover } from './MusicCover'
+import { hasCover } from './clipMetadata'
+import { musicPreview } from './musicPreview'
 import { LiveLoading, PartnerArt } from './LiveLoading'
 import { BatchResearch, Research } from './Research'
 import { useResearch } from './useResearch'
@@ -304,7 +307,7 @@ function DiscoveryForm({ profile, applyProfile, liveAvailable, live, source, mar
   )
 }
 
-function PartnerImage({ partner, index }: { partner: Partner; index: number }) {
+function PartnerImage({ partner, index, kind }: { partner: Partner; index: number; kind: TargetKind }) {
   const [failed, setFailed] = useState(false)
   if (partner.portrait && !failed) return <>
     {partner.portrait.logo && <PartnerArt category={partner.category} index={index} />}
@@ -319,6 +322,8 @@ function PartnerImage({ partner, index }: { partner: Partner; index: number }) {
       </span>
       : <a className="nb-credit" href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer">{partner.portrait.credit}</a>}
   </>
+  const clip = musicPreview(kind, partner)
+  if (hasCover(clip)) return <MusicCover clip={clip} />
   return <PartnerArt category={partner.category} index={index} />
 }
 
@@ -337,7 +342,7 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
   const count = partners.length
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [panel, setPanel] = useState<{ index: number; contact: boolean } | null>(null)
-  const heading = partners[0].live ? targetLabels[brief.targetKind] + ' · LIVE' : { artist: 'Artiști potriviți', brand: 'Branduri potrivite', creator: 'Creatori potriviți' }[brief.targetKind]
+  const heading = partners[0].live ? targetLabels[brief.targetKind] + ' · LIVE' : { artist: 'Artiști din catalog', brand: 'Branduri potrivite', creator: 'Creatori potriviți' }[brief.targetKind]
   const current = partners[Math.min(active, count - 1)]
   const selected = panel && partners[panel.index]
   const draftKey = selected ? 'invitation:' + (selected.id || selected.name) : ''
@@ -416,14 +421,14 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
         {partners.map((partner, index) => (
           <article className="nb-partner" data-current={active === index} key={partner.name} aria-label={`Partenerul ${index + 1} din ${count}: ${partner.name}`}>
             <div className="nb-partner-header">
-              <PartnerImage key={partner.id || partner.name} partner={partner} index={index} />
+              <PartnerImage key={partner.id || partner.name} partner={partner} index={index} kind={brief.targetKind} />
               <div className="nb-partner-banner">
                 <h2>{partner.name}</h2><p>{partner.category}</p>
               </div>
             </div>
             <div className="nb-partner-body">
               <Scoreboard partner={partner} kind={brief.targetKind} />
-              <PartnerReasons partner={partner} />
+              <PartnerReasons partner={partner} brief={brief} />
               <button type="button" className="nb-detail" aria-haspopup="dialog" aria-label={`Raport pentru ${partner.name}`} disabled={busy || batch.pending} onClick={() => inspect(index, false)}>
                 {batch.pending ? 'Așteptăm cercetarea…' : 'Vezi raportul'} <ChevronRight size={17} aria-hidden="true" />
               </button>

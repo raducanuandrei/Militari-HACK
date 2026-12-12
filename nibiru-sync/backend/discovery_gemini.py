@@ -1,6 +1,7 @@
 """One private Google Search answer per explicit request. No ingestion into the leads pipeline."""
 import asyncio
 import json
+import logging
 import os
 import re
 from collections import deque
@@ -13,6 +14,7 @@ from pydantic import BaseModel
 
 from .discovery_web import _host
 
+log = logging.getLogger(__name__)
 API = "https://generativelanguage.googleapis.com/v1beta/interactions"
 MAX_BODY = 262_144
 _started: deque[tuple[float, str]] = deque()
@@ -30,14 +32,19 @@ class ResearchResult(BaseModel):
     suggestionsHtml: str
 
 
-class _Suggestion(HTMLParser):
-    """Reject, never rewrite, non-static HTML. The UI also checks a parsed DOM in a shadow root."""
+class ResearchResponseError(ValueError):
+    """Fixed identifiers only; never log report text, queries, markup or URLs."""
 
-    TAGS = set("style div span a svg path g circle rect".split())
+
+class _Suggestion(HTMLParser):
+    """Reject active markup and preserve the original suggestions HTML."""
+
+    TAGS = set("style div span a svg path g circle rect title defs lineargradient stop mask polygon polyline".split())
     ATTRS = set((
         "class style dir role aria-label aria-hidden tabindex title xmlns focusable width height viewbox "
         "preserveaspectratio fill fill-rule clip-rule d transform x y cx cy r rx ry stroke stroke-width "
-        "stroke-linecap stroke-linejoin opacity href target rel"
+        "stroke-linecap stroke-linejoin opacity href target rel id offset stop-color stop-opacity "
+        "x1 x2 y1 y2 points mask-type xml:space"
     ).split())
 
     def __init__(self):
@@ -46,61 +53,73 @@ class _Suggestion(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         if tag not in self.TAGS:
-            raise ValueError
+            raise ResearchResponseError("widget_tag")
         for key, value in attrs:
             if key not in self.ATTRS or not isinstance(value, str):
-                raise ValueError
+                raise ResearchResponseError("widget_attribute")
             if key == "href":
                 host = _host(value)
                 if tag != "a" or not (host == "google.com" or host.endswith(".google.com")):
-                    raise ValueError
+                    raise ResearchResponseError("widget_link")
                 self.link = True
             if key == "target" and value.lower() != "_blank":
-                raise ValueError
+                raise ResearchResponseError("widget_target")
             if key == "style":
                 _check_static(value)
 
     def handle_endtag(self, tag):
         if tag not in self.TAGS:
-            raise ValueError
+            raise ResearchResponseError("widget_tag")
 
 
 def _check_static(value: str):
-    if re.search(r"url\s*\(|@import|javascript:|position\s*:\s*fixed|\\|/\*", value, re.I):
-        raise ValueError
+    css = re.sub(r"/\*.*?\*/", "", value, flags=re.S)
+    # SVG local paint IDs are safe. Remote CSS resource fetches are not.
+    css = re.sub(r"url\(\s*#[A-Za-z0-9_-]+\s*\)", "", css, flags=re.I)
+    if re.search(r"url\s*\(|@import|javascript:|position\s*:\s*fixed|\\|/\*", css, re.I):
+        raise ResearchResponseError("widget_style")
 
 
 def _decode(payload: dict) -> ResearchResult:
-    if payload["status"] != "completed":
-        raise ValueError
+    if payload.get("status") != "completed":
+        raise ResearchResponseError("interaction_incomplete")
+    steps = payload.get("steps")
+    if not isinstance(steps, list):
+        raise ResearchResponseError("missing_steps")
     answers, sources, widgets = [], [], []
-    for step in payload["steps"]:
+    for step in steps:
         if step["type"] == "google_search_result":
-            for item in step["result"]:
-                snippet = item["search_suggestions"]
+            for item in step.get("result") or []:
+                snippet = item.get("search_suggestions")
                 if not isinstance(snippet, str):
-                    raise ValueError
+                    raise ResearchResponseError("widget_not_text")
                 _check_static(snippet)
                 parser = _Suggestion()
                 parser.feed(snippet)
                 parser.close()
                 if not parser.link:
-                    raise ValueError
-                widgets.append(snippet)
+                    raise ResearchResponseError("missing_widget_link")
+                if snippet not in widgets:
+                    widgets.append(snippet)
         elif step["type"] == "model_output":
             for block in step["content"]:
                 if block["type"] != "text" or not isinstance(block["text"], str):
-                    raise ValueError
+                    raise ResearchResponseError("answer_not_text")
                 answers.append(block["text"])
                 for annotation in block.get("annotations", ()):
-                    if annotation["type"] != "url_citation":
-                        raise ValueError
-                    url, title = annotation["url"], annotation["title"]
-                    if not isinstance(url, str) or not _host(url) or not isinstance(title, str) or not title.strip():
-                        raise ValueError
-                    sources.append(Source(url=url, title=title))
-    if not "".join(answers).strip() or not sources or not widgets:
-        raise ValueError
+                    if annotation.get("type") != "url_citation":
+                        continue
+                    url, title = annotation.get("url"), annotation.get("title")
+                    host = _host(url) if isinstance(url, str) else None
+                    if not host:
+                        raise ResearchResponseError("bad_citation")
+                    sources.append(Source(url=url, title=title if isinstance(title, str) and title.strip() else host))
+    if not "".join(answers).strip():
+        raise ResearchResponseError("missing_answer")
+    if not sources:
+        raise ResearchResponseError("missing_citations")
+    if not widgets:
+        raise ResearchResponseError("missing_suggestions")
     return ResearchResult(answer="".join(answers), sources=sources, suggestionsHtml="".join(widgets))
 
 
@@ -113,9 +132,9 @@ def _prompt(kind: str, niche: str, city: str, goal: str, genre: str, partner: st
         f"{focus} Nișa: {niche}. Zona evenimentului: {city}. Obiectivul: {goal}. "
         + (f"Limitează selecția la tipul: {artist_type}. " if artist_type else "")
         + (f"Caută cel puțin o potrivire după {'domeniile' if kind == 'brand' else 'genurile ori formatele'}: {genre}. " if genre else "")
-        + "Caută pe web, în surse oficiale ale organizatorilor, companiilor sau agențiilor. "
-        "În română, text simplu, indică pentru fiecare nume un precedent datat cu sursă, "
-        "ce s-ar potrivi și ce ar trebui confirmat. Distinge genul unui festival de cel al unui artist. "
+        + "Caută pe web în surse profesionale oficiale. Pornește de la o singură interogare cu țara, nișa și genul; "
+        "rafinează doar dacă lipsesc dovezi. Scrie în română, fără Markdown sau asteriscuri. Pentru fiecare propunere, maximum trei rânduri: "
+        "precedent datat cu sursă, de ce se potrivește, ce trebuie confirmat. "
         "Verifică identitatea profesională pentru nume similare. Dacă nu ai dovezi, spune asta. "
         "Menționează tarife doar dacă sunt publicate oficial, cu data, contextul și moneda, "
         "niciodată ca ofertă pentru evenimentul viitor. Nu presupune disponibilitate, audiență sau ROI. "
@@ -146,7 +165,7 @@ async def research_web(
     body = {
         "model": model, "input": _prompt(kind, niche, city, goal, genre, partner, artist_type, country),
         "tools": [{"type": "google_search"}], "store": False,
-        "generation_config": {"max_output_tokens": 4096},
+        "generation_config": {"max_output_tokens": 1800, **({"thinking_level": "low"} if model == "gemini-4-hydrogen" else {})},
     }
     _busy = True
     _started.append((now, subject))
@@ -164,12 +183,20 @@ async def research_web(
                     if len(raw) + len(chunk) > MAX_BODY:
                         raise ValueError
                     raw.extend(chunk)
-                return _decode(json.loads(raw))
+                result = _decode(json.loads(raw))
+                log.warning("Nibiru research complete in %d ms (%d sources)", round((monotonic() - now) * 1000), len(result.sources))
+                return result
     except httpx.HTTPStatusError as failure:
+        log.warning("Nibiru research rejected in %d ms (upstream HTTP %d)",
+                    round((monotonic() - now) * 1000), failure.response.status_code)
         if failure.response.status_code == 429:
             raise HTTPException(429, "Google a refuzat temporar căutarea. Verifică disponibilitatea modelului și cota proiectului.") from None
         raise HTTPException(502, "Google a refuzat cererea de cercetare.") from None
-    except (TimeoutError, httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError, RecursionError):
+    except ResearchResponseError as failure:
+        log.warning("Nibiru research rejected in %d ms (shape=%s)", round((monotonic() - now) * 1000), str(failure))
+        raise HTTPException(502, "Gemini nu a returnat un raport complet, cu surse și sugestii verificabile.") from None
+    except (TimeoutError, httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError, RecursionError) as failure:
+        log.warning("Nibiru research unavailable in %d ms (%s)", round((monotonic() - now) * 1000), type(failure).__name__)
         raise HTTPException(502, "Gemini nu a returnat un raport complet, cu surse și sugestii verificabile.") from None
     finally:
         _busy = False
