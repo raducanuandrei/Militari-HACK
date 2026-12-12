@@ -1,3 +1,4 @@
+import { InternalBookingInfo } from './InternalConnect'
 import { useId, useState } from 'react'
 import { ArrowDownUp, ArrowLeft, ArrowRight, Banknote, ExternalLink, Handshake, Info, Target } from 'lucide-react'
 import { calculateDeal, parseCustomers, parseEuroCents } from './economics'
@@ -12,6 +13,9 @@ import './deal.css'
 
 export type DealBrief = { title: string; category: string; city: string; audience: string; goal: string; contribution: string; targetKind?: 'brand' | 'artist' | 'creator'; eventDate?: string | null; budgetEur?: number | string | null }
 export type DealPartner = {
+  id?: string
+  catalogKey?: string
+  live?: true
   name: string
   category: string
   website: string
@@ -60,7 +64,8 @@ function SponsorshipDeal({ brief, partner, onBack, onOffer, readOnly }: DealProp
   const [activationCost, setActivationCost] = useState('')
   const [productCost, setProductCost] = useState('')
   const { margin, customers } = finance.inputs
-  const [activation, setActivation] = useState(partner.activation.slice(0, 1000))
+  const [editedActivation, setActivation] = useState<string>()
+  const activation = editedActivation ?? partner.activation.slice(0, 1000)
   const [deliverables, setDeliverables] = useState('')
   const note = useId()
   const cashCents = parseEuroCents(cash)
@@ -173,7 +178,8 @@ function BookingDeal({ brief, partner, onBack, onOffer, readOnly }: DealProps) {
   const { t, locale } = useLocale()
   const [fees, setFees] = useState(emptyBooking)
   const [format, setFormat] = useState('')
-  const [activation, setActivation] = useState(partner.activation.slice(0, 1000))
+  const [editedActivation, setActivation] = useState<string>()
+  const activation = editedActivation ?? partner.activation.slice(0, 1000)
   const [deliverables, setDeliverables] = useState('')
   const { totalCents, overLimit, invalid, knownCents, ...breakdown } = bookingPrice(fees)
   const { expenses } = finance.inputs
@@ -222,6 +228,7 @@ function BookingDeal({ brief, partner, onBack, onOffer, readOnly }: DealProps) {
       <div className="nb-deal-surface nb-deal-offer">
         <h2>{t('Cere un onorariu sau propune o sumă', 'Request a quote or propose a fee')}</h2>
         <p>{t('Organizatorul plătește. Tarifele, drepturile și disponibilitatea rămân de confirmat.', 'The organizer pays. Fees, rights and availability still need confirmation.')}</p>
+        {!readOnly && <InternalBookingInfo partner={partner} eventDate={brief.eventDate ?? undefined} apply={base => setFees({ ...fees, base })} />}
         <MoneyField label={t('Onorariu propus (opțional)', 'Proposed fee (optional)')} hint={t('Lasă gol pentru o cerere de preț. Scrie 0 doar când costul e zero.', 'Leave blank to request a quote. Enter 0 only if there is no fee.')} value={fees.base} onChange={base => setFees({ ...fees, base })} />
         {fees.usage !== 'none' && <MoneyField label={t('Supliment pentru drepturi', 'Additional rights fee')} hint={t('Scrie 0 dacă este inclus în onorariu.', 'Enter 0 if included in the fee.')} value={fees.rightsFee} onChange={rightsFee => setFees({ ...fees, rightsFee })} />}
         {fees.exclusive && <MoneyField label={t('Supliment pentru exclusivitate', 'Exclusivity fee')} hint={t('Scrie 0 dacă este inclus în onorariu.', 'Enter 0 if included in the fee.')} value={fees.exclusiveFee} onChange={exclusiveFee => setFees({ ...fees, exclusiveFee })} />}

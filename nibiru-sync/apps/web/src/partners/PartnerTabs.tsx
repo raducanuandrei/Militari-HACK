@@ -1,8 +1,10 @@
+import { ArtistBookingEditor, InternalContact, InternalInbox } from './InternalConnect'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronRight, Pencil } from 'lucide-react'
 import { useLocale } from '../i18n/locale'
 import { text } from '../i18n/messages'
 import { optionLabel } from '../i18n/options'
+import { ContactHandoff, type ContactDraft } from './ContactHandoff'
 import { ConnectInbox as Inbox } from './ConnectInbox'
 import { CampaignDashboard } from '../insights/CampaignDashboard'
 import { GmailConnection } from './GmailOutreach'
@@ -52,11 +54,14 @@ export function PartnerTabs({ current }: { current: PartnerTab }) {
   </nav>
 }
 
-export function ConnectView({ authenticated, resume, visible = true }: { authenticated: boolean; resume: string; visible?: boolean }) {
+export function ConnectView({ authenticated, contact, resume, visible = true }: { contact?: ContactDraft; authenticated: boolean; resume: string; visible?: boolean }) {
   const { locale, t } = useLocale()
   return <section className="nb-destination" aria-labelledby="nb-connect-title">
     <h1 id="nb-connect-title" tabIndex={-1} data-nb-focus>Connect</h1>
-    <div className="nb-destination-panel">
+    {contact && <ContactHandoff key={JSON.stringify([contact.partner.id, contact.partner.name, authenticated])} {...contact} authenticated={authenticated}>
+      {authenticated && <InternalContact partner={contact.partner} message={contact.message} eventDate={contact.brief.eventDate} />}
+    </ContactHandoff>}
+    {(authenticated || !contact) && <div className="nb-destination-panel">
       <div className="nb-destination-title"><TabIcon id="connect" />
         <h2>{authenticated ? t('Ofertele tale', 'Your offers') : t('Începe o colaborare', 'Start a partnership')}</h2>
       </div>
@@ -65,7 +70,8 @@ export function ConnectView({ authenticated, resume, visible = true }: { authent
         <p className="nb-small">{t('Ofertele private nu sunt disponibile în această sesiune. Nu se trimite niciun mesaj.', 'Private offers are unavailable in this session. No messages will be sent.')}</p>
       </>}
       <a className="nb-button nb-primary" href="#discover">{resume}</a>
-    </div>
+    </div>}
+    {authenticated && visible && <InternalInbox />}
     {visible && <CampaignDashboard key={authenticated ? 'owner' : 'preview'} preview={!authenticated} lang={locale} />}
     {authenticated && visible && <WatchInbox />}
   </section>
@@ -224,6 +230,7 @@ export function ProfileView({ profile, storageFailed, onSave, onSkip, welcome, s
     {editing && (profile ? <button className="nb-prompt-link" type="button" onClick={() => { setEditing(false); setDraft(profile) }}>{text(locale, 'shared.cancel')}</button>
       : welcome ? <button type="button" className="nb-prompt-link" onClick={onSkip}>{text(locale, 'profile.skip')}</button>
       : <a className="nb-prompt-link" href="#discover">{resume}</a>)}
+    {showMail && <ArtistBookingEditor />}
     {showMail && <GmailConnection />}
   </section>
 }

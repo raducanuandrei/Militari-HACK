@@ -9,6 +9,7 @@
   color: #faf8ff;
   overflow-wrap: anywhere;
 }
+.nb-shell ::selection { background:var(--violet); color:#fff; }
 .nb-top, .nb-shell .nb-main { max-width: 1200px; margin-inline: auto; padding: 0 var(--nb-pad); }
 .nb-top { display:flex; align-items:center; justify-content:space-between; padding-block: 13px 15px; }
 .nb-top:has(+ .nb-main :is(.nb-brief,.nb-result,.nb-destination)), .nb-brief,.nb-result,.nb-stage > .nb-watch { max-width:var(--nb-max); margin-inline:auto; }

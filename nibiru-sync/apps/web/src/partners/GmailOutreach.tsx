@@ -34,7 +34,7 @@ async function apiCall<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: u
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
-    referrerPolicy: 'no-referrer',
+    referrerPolicy: method === 'POST' ? 'same-origin' : 'no-referrer',
     signal,
   })
   return { ok: request.ok, data: await request.json() as T }
@@ -47,7 +47,7 @@ function mailLink({ recipient, subject, body }: Text) {
   return 'mailto:' + (domain ? encodeURIComponent(local) + '@' + domain : '') + '?' + query
 }
 
-type OutreachProps = { subject: string; invitation: string }
+type OutreachProps = { subject: string; invitation: string; onMessageChange?: (value: string) => void }
 
 export function GmailConnection() {
   const { t } = useLocale()
@@ -63,9 +63,14 @@ export function GmailOutreach(props: OutreachProps) {
   return <Mailbox {...props} accountOnly={false} />
 }
 
-function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { accountOnly: boolean }) {
+function Mailbox({ subject, invitation, accountOnly, onMessageChange }: OutreachProps & { accountOnly: boolean }) {
   const { t } = useLocale()
-  const [draft, setDraft] = useState<Text>({ recipient: '', subject: subject.slice(0, 180).replace(/[\r\n]/g, ' '), body: invitation })
+  const [edits, setDraft] = useState<Partial<Text>>({})
+  const draft: Text = {
+    recipient: edits.recipient ?? '',
+    subject: edits.subject ?? subject.slice(0, 180).replace(/[\r\n]/g, ' '),
+    body: onMessageChange ? invitation : edits.body ?? invitation,
+  }
   const [connection, setConnection] = useState<Connection>()
   const [review, setReview] = useState<Review>()
   const [confirmed, setConfirmed] = useState(false)
@@ -102,9 +107,12 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
       if (!panel.current?.closest('[hidden]') && document.visibilityState !== 'hidden') void refresh(controller.signal)
     }
     update()
-    const observed = panel.current?.closest('.nb-connect')
     const observer = new MutationObserver(update)
-    if (observed) observer.observe(observed, { attributes: true, attributeFilter: ['hidden'] })
+    // The pinned composer can mount in a previously visited, hidden Connect tab.
+    for (const selector of ['.nb-stage > div', '.nb-connect', '.nb-outreach-editor > div']) {
+      const observed = panel.current?.closest(selector)
+      if (observed) observer.observe(observed, { attributes: true, attributeFilter: ['hidden'] })
+    }
     window.addEventListener('focus', update)
     return () => { observer.disconnect(); controller.abort(); window.removeEventListener('focus', update) }
   }, [])
@@ -163,9 +171,19 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
   }
 
   const addr = draft.recipient.trim()
-  const valid = (!addr || (addr.length <= 254 && addr.split('@')[0].length <= 64 && email.test(addr) && !addr.includes('..') && !addr.startsWith('.') && !addr.includes('.@')))
+  const valid = ((!addr && !connection?.connected) || (addr.length <= 254 && addr.split('@')[0].length <= 64 && email.test(addr) && !addr.includes('..') && !addr.startsWith('.') && !addr.includes('.@')))
     && draft.subject.trim() && draft.body.trim()
   const maySend = Boolean(connection?.connected && addr)
+
+  // Editing the shared invitation from a report or SYNQ must invalidate an old review.
+  const changed = Boolean(onMessageChange && review && !result && (
+    review.body !== draft.body.replace(/\r\n?/g, '\n').trim() || review.subject !== draft.subject.trim()
+  ))
+  if (changed && !pending) {
+    setReview(undefined)
+    setConfirmed(false)
+    setNotice('')
+  }
 
   async function prepare(event: FormEvent) {
     event.preventDefault()
@@ -179,7 +197,8 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
     setPending(true)
     try {
       const reply = await apiCall<Review>('/draft', 'POST', shaped)
-      if (!reply.ok || !reply.data.confirmationId || !reply.data.from) throw new Error()
+      if (!reply.ok || !reply.data.confirmationId || !reply.data.from || reply.data.from !== connection?.email ||
+          reply.data.recipient !== shaped.recipient || reply.data.subject !== shaped.subject || reply.data.body !== shaped.body) throw new Error()
       setReview(reply.data)
     } catch {
       setNotice('fallback')
@@ -189,7 +208,7 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
   }
 
   async function send() {
-    if (!confirmed || !review?.confirmationId || locked.current || result) return
+    if (!canSend || !confirmed || !review?.confirmationId || locked.current || result) return
     locked.current = true
     setPending(true)
     setNotice('')
@@ -230,7 +249,7 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
     setResult(undefined)
   }
 
-  const canSend = Boolean(review?.confirmationId && connection?.connected && review.from === connection.email && result === undefined)
+  const canSend = Boolean(!changed && review?.confirmationId && connection?.connected && review.from === connection.email && result === undefined)
   return <>
     <div ref={panel} className="nib-offer-form">
       <p className="nib-offer-muted">
@@ -250,12 +269,12 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
       </div>}
       {accountOnly ? <small>{t('Trimiți din Connect doar după ce verifici mesajul. Răspunsurile prin e-mail rămân în Gmail.', 'Review your email before sending it from Connect. Replies stay in Gmail.')}</small> : !review ? <form className="nib-offer-form" onSubmit={event => void prepare(event)}>
         <label>{t('Destinatar', 'Recipient')}
-          <input type="email" placeholder={t('partener@exemplu.ro', 'partner@example.com')} inputMode="email" autoComplete="off" maxLength={254} value={draft.recipient}
-            onChange={event => setDraft({ ...draft, recipient: event.target.value })} />
+          <input type="email" required={Boolean(connection?.connected)} placeholder={t('partener@exemplu.ro', 'partner@example.com')} inputMode="email" autoComplete="off" maxLength={254} value={draft.recipient}
+            onChange={event => setDraft({ ...edits, recipient: event.target.value })} />
         </label>
-        <label>{t('Subiect', 'Subject')} <input required maxLength={180} value={draft.subject} onChange={event => setDraft({ ...draft, subject: event.target.value })} /></label>
+        <label>{t('Subiect', 'Subject')} <input required maxLength={180} value={draft.subject} onChange={event => setDraft({ ...edits, subject: event.target.value })} /></label>
         <label>{t('Text pentru partener', 'Message for partner')}
-          <textarea required maxLength={4000} rows={6} value={draft.body} onChange={event => setDraft({ ...draft, body: event.target.value })} />
+          <textarea required maxLength={4000} rows={6} value={draft.body} onChange={event => onMessageChange ? onMessageChange(event.target.value) : setDraft({ ...edits, body: event.target.value })} />
         </label>
         <div className="nib-offer-row nib-offer-actions">
           <button className="nib-offer-secondary" disabled={pending || !valid}>{pending ? t('Se pregătește…', 'Preparing…') : t('Previzualizează e-mailul', 'Preview email')}</button>

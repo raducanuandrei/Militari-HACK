@@ -19,6 +19,7 @@ from .video import render, MEDIA
 from .discovery import router as discovery_router
 from .discovery_live import live_available, router as live_router
 from .offers import can_open_public_reply, router as offers_router
+from .connect import router as connect_router
 from .finance import router as finance_router
 from .contracts import router as contracts_router
 from .watch import router as watch_router
@@ -224,6 +225,7 @@ def video(name: str):
 app.include_router(discovery_router)
 app.include_router(live_router)
 app.include_router(offers_router)
+app.include_router(connect_router)
 app.include_router(finance_router)
 app.include_router(contracts_router)
 app.include_router(watch_router)

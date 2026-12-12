@@ -1,8 +1,9 @@
+import { InternalBookingInfo } from './InternalConnect'
 import { useLocale } from '../i18n/locale'
 import { optionLabel } from '../i18n/options'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Calendar, CheckCircle2, ChevronRight, Coins, Copy, FileText, Info, Send, UserRound } from 'lucide-react'
-import { invitation, eventLabel, submittedBrief } from './discoveryModel'
+import { englishInvitation, invitation, eventLabel, submittedBrief } from './discoveryModel'
 import type { Brief, Partner, TargetKind } from './discoveryModel'
 import { BatchResearch } from './Research'
 import type { useResearch } from './useResearch'
@@ -11,7 +12,7 @@ import { MusicCover } from './MusicCover'
 import { hasCover } from './clipMetadata'
 import { musicPreview } from './musicPreview'
 import { projectAsset } from './previewMode'
-import { GmailOutreach } from './GmailOutreach'
+import { catalogDisplay, displayCredit } from './catalogDisplay'
 import { ArtistFit } from './PartnerFit'
 
 function Score({ label, value, inverse = false }: { label: string; value: number | null; inverse?: boolean }) {
@@ -47,36 +48,25 @@ export function Scoreboard({ partner, kind }: { partner: Partner; kind: TargetKi
 }
 
 export function PartnerReasons({ partner, brief }: { partner: Partner; brief?: Brief }) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   if (brief?.targetKind === 'artist') return <ArtistFit partner={partner} brief={brief} />
   // For LIVE results the first pro is a verified match; the proposal is an
   // idea, not evidence. The first con is a question to resolve in negotiation.
-  const pro = partner.live ? partner.pros[0] || partner.category : partner.pros[1] || partner.pros[0]
+  const info = catalogDisplay(partner, locale)
+  const pro = info.live ? info.pros[0] || info.category : info.pros[1] || info.pros[0]
   return <div className="nb-procontra">
-    <div className="nb-reason"><h3>PRO</h3><p>{pro || partner.rationale}</p></div>
-    <div className="nb-reason"><h3>{t('CONTRA', 'CON')}</h3><p>{partner.cons[0] || partner.concern || t('Interesul și disponibilitatea rămân de confirmat.', 'Interest and availability must be confirmed.')}</p></div>
+    <div className="nb-reason"><h3>PRO</h3><p>{pro || info.rationale}</p></div>
+    <div className="nb-reason"><h3>{t('CONTRA', 'CON')}</h3><p>{info.cons[0] || info.concern || t('Interesul și disponibilitatea rămân de confirmat.', 'Interest and availability must be confirmed.')}</p></div>
   </div>
 }
 
-type DraftProps = { draft?: string; saveDraft?: (message: string) => void }
-
-// Only draft from public project details, never internal budget, audience or notes.
-function englishInvitation(brief: Brief, partner: Partner) {
-  const details = eventLabel(brief)
-  const request = brief.targetKind === 'brand'
-    ? 'Could we discuss a brand activation and what each team would contribute?'
-    : brief.targetKind === 'creator'
-      ? 'Could you suggest a content format, your fee and the channels where we could publish it?'
-      : 'Could you confirm your availability, fee and technical requirements for a live performance?'
-  return `Hello ${partner.name} team,\n\nWe’d like to work with you${details ? ':\n' + details : '.'}\n\n${request}\n\nThank you${brief.title ? ',\nThe team behind ' + brief.title : '!'}`
-}
+type DraftProps = { openContact?: () => void; draft?: string; saveDraft?: (message: string) => void }
 
 function Contact({ brief, partner, preview, channel, draft, saveDraft }: DraftProps & { brief: Brief; partner: Partner; preview: boolean; channel: string }) {
   const { t } = useLocale()
   const [localMessage, setLocalMessage] = useState<string>()
   const message = draft ?? localMessage ?? t(invitation(brief, partner), englishInvitation(brief, partner))
   const [notice, setNotice] = useState('')
-  const [showEmail, setShowEmail] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   async function copy() {
     try {
@@ -93,17 +83,13 @@ function Contact({ brief, partner, preview, channel, draft, saveDraft }: DraftPr
     </label>
     <button className="nb-button" type="button" disabled={!message.trim()} onClick={copy}><Copy size={17} aria-hidden="true" /> {t('Copiază mesajul', 'Copy message')}</button>
     <p className="nb-small" role="status">{notice || (channel ? t('Poți modifica textul înainte să îl copiezi. Tu alegi când îl trimiți.', 'Edit before copying. You decide when to send it.') : t('Verifică unde primește partenerul propuneri înainte de a trimite mesajul.', 'Check where the partner accepts proposals before sending.'))}</p>
-    {!preview && <button className="nb-button" type="button" disabled={!message.trim()} aria-expanded={showEmail} onClick={() => setShowEmail(open => !open)}>
-      <Send size={17} aria-hidden="true" />{showEmail ? t('Închide editorul de e-mail', 'Close email editor') : t('Pregătește e-mailul', 'Prepare email')}
-    </button>}
-    {showEmail && !preview && <GmailOutreach subject={t('Propunere pentru ', 'Proposal for ') + partner.name} invitation={message} />}
     {preview
       ? <p className="nb-small nb-preview-notice">{t('În versiunea de test poți copia invitația, dar nu poți seta un memento.', 'You can copy the invitation in this preview, but reminders are unavailable.')}</p>
       : <WatchFollowup brief={submittedBrief(brief, t('Proiect fără nume', 'Untitled project'))} partnerName={partner.name} />}
   </div>
 }
 
-export function PartnerDialog({ preview, batch, brief, partner, contact, onClose, onAnalyze, draft, saveDraft }: DraftProps & {
+export function PartnerDialog({ preview, batch, brief, partner, contact, onClose, onAnalyze, draft, saveDraft, openContact }: DraftProps & {
   preview: boolean
   batch: ReturnType<typeof useResearch>
   brief: Brief; partner: Partner; contact: boolean; onClose: () => void; onAnalyze: () => void
@@ -117,8 +103,9 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
   const channel = partner.contactUrl || homepage
   const media = partner.portrait?.commons
   const sample = musicPreview(brief.targetKind, partner)
-  const otherPros = partner.live ? partner.pros.slice(1) : partner.pros
-  const otherCons = partner.live ? partner.cons.slice(1) : partner.cons
+  const info = catalogDisplay(partner, locale)
+  const otherPros = info.live ? info.pros.slice(1) : info.pros
+  const otherCons = info.live ? info.cons.slice(1) : info.cons
   useLayoutEffect(() => {
     const modal = ref.current!
     modal.showModal()
@@ -135,9 +122,9 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
       <div className="nb-brand"><img width="34" height="34" src={projectAsset('nibiru-mark.svg')} alt="" />SYNQ <span className="nb-kicker">{partner.live ? 'LIVE · Wikidata' : 'Catalog'}</span></div>
       <header className="nb-identity">
         {partner.portrait && !failed
-          ? <a href={partner.portrait.creditUrl} aria-label={media ? t('Imaginea pe Wikimedia Commons: ', 'Image on Wikimedia Commons: ') + media.title : undefined} target="_blank" rel="noopener noreferrer"><img data-logo={partner.portrait.logo} referrerPolicy="no-referrer" src={partner.portrait.url} alt={media ? "" : partner.portrait.credit} onError={() => setFailed(true)} /></a>
+          ? <a href={partner.portrait.creditUrl} aria-label={media ? t('Imaginea pe Wikimedia Commons: ', 'Image on Wikimedia Commons: ') + media.title : undefined} target="_blank" rel="noopener noreferrer"><img data-logo={partner.portrait.logo} referrerPolicy="no-referrer" src={partner.portrait.url} alt={media ? "" : displayCredit(partner.portrait.credit, locale)} onError={() => setFailed(true)} /></a>
           : <span aria-hidden="true">{partner.name.slice(0, 2)}</span>}
-        <div><span className="nb-label">{partner.live ? t('Profil public', 'Public profile') : t('Raport din catalog', 'Catalog report')}</span><h1 tabIndex={-1} id="nb-report-name">{partner.name}</h1><p>{partner.category}</p></div>
+        <div><span className="nb-label">{partner.live ? t('Profil public', 'Public profile') : t('Raport din catalog', 'Catalog report')}</span><h1 tabIndex={-1} id="nb-report-name">{partner.name}</h1><p>{info.category}</p></div>
       </header>
       {media && !failed && <div className="nb-image-attribution">
         <a href={partner.portrait?.creditUrl} target="_blank" rel="noopener noreferrer">{media.artist}</a>
@@ -147,12 +134,13 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
         {eventLabel(brief) && <p>{t('Proiect:', 'Project:')} <strong>{eventLabel(brief)}</strong></p>}
         <p>{optionLabel(locale, brief.category)} · {t('Obiectiv', 'Goal')}: {optionLabel(locale, brief.goal)}</p>
       </div>
+      {!preview && <InternalBookingInfo partner={partner} eventDate={brief.eventDate} />}
       <section className="nb-panel">
         <span className="nb-icon"><CheckCircle2 aria-hidden="true" /></span>
         <div><h2>{partner.live ? t('Analiză Gemini', 'Gemini analysis') : t('De ce s-ar potrivi', 'Why this could work')}</h2>
           {brief.targetKind === 'artist'
             ? <ArtistFit partner={partner} brief={brief} report />
-            : <><p>{partner.rationale}</p>{partner.live && <PartnerReasons partner={partner} />}</>}
+            : <><p>{info.rationale}</p>{partner.live && <PartnerReasons partner={partner} />}</>}
           {partner.live && <a className="nb-site" href={partner.evidence[0].url} target="_blank" rel="noopener noreferrer">{t('Verifică profilul pe Wikidata', 'Check the Wikidata profile')} <ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>
       </section>
@@ -179,6 +167,9 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
           {homepage && homepage !== partner.contactUrl && <a className="nb-site" href={homepage} target="_blank" rel="noopener noreferrer">{t('Site oficial', 'Official site')} <ArrowUpRight size={14} aria-hidden="true" /></a>}
           {!channel && <p>{t('Nu am găsit un canal profesional verificat. Confirmă destinatarul înainte de trimitere.', 'No verified professional contact found. Confirm the recipient before sending.')}</p>}
         </div>
+        {openContact && <button className="nb-button nb-primary nb-connect-open" type="button" onClick={openContact}>
+          <Send size={17} aria-hidden /> {t('Deschide în Connect', 'Open in Connect')}
+        </button>}
         <details ref={contactRef}>
           <summary><FileText size={17} aria-hidden="true" />{t('Editează invitația', 'Edit invitation')} <ChevronRight size={15} aria-hidden="true" /></summary>
           <Contact draft={draft} saveDraft={saveDraft} brief={brief} partner={partner} preview={preview} channel={channel} />
@@ -194,9 +185,9 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
             <p>{t('Potrivirea indică asemănările cu exemplele din catalog. Riscul reflectă detaliile neconfirmate (tarif, dată, canal de contact) și lipsa precedentelor relevante, nu reputația sau probabilitatea de succes.', 'Match reflects similarities to catalog examples. Risk reflects unknown fees, dates, contact details or missing precedents, not reputation or likelihood of success.')}</p></>}
         {otherPros.length > 0 && <><h3>Pro</h3>{otherPros.map((text, i) => <p key={i}>{text}</p>)}</>}
         {otherCons.length > 0 && <><h3>{partner.live ? t('De clarificat', 'Needs clarification') : t('Contra', 'Cons')}</h3>{otherCons.map((text, i) => <p key={i}>{text}</p>)}</>}
-        {!partner.live && brief.targetKind !== 'artist' && <><h3>{t('Idee pentru colaborare', 'Collaboration idea')}</h3><p>{partner.activation}</p></>}
+        {!partner.live && brief.targetKind !== 'artist' && <><h3>{t('Idee pentru colaborare', 'Collaboration idea')}</h3><p>{info.activation}</p></>}
         <h3>{partner.live ? t('Date publice · Wikidata CC0', 'Public data · Wikidata CC0') : t('Precedente publice', 'Public examples')}</h3>
-        {partner.evidence.map(source => <div key={source.url}>
+        {info.evidence.map(source => <div key={source.url}>
           <a className="nb-site" href={source.url} target="_blank" rel="noopener noreferrer">{source.title} <ArrowUpRight size={15} aria-hidden="true" /></a>
           <p>{source.detail}</p>
         </div>)}
@@ -206,7 +197,7 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
           <p>{t('Autor:', 'Author:')} {media.artist} · <a href={media.licenseUrl} target="_blank" rel="noopener noreferrer">{media.license}</a></p>
           <p>{partner.portrait?.logo ? t('Siglă afișată integral.', 'Full logo shown.') : t('Imagine reîncadrată pe ecran.', 'Image cropped to fit.')} {t('Doar pentru identificare. Nu indică un acord cu organizatorul.', 'Identification only. This does not imply an agreement with the organizer.')}</p>
         </> : partner.portrait
-          ? <a className="nb-site" href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer">{partner.portrait.credit}</a>
+          ? <a className="nb-site" href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer">{displayCredit(partner.portrait.credit, locale)}</a>
           : <p><a className="nb-site" href={`https://commons.wikimedia.org/w/index.php?title=Special%3AMediaSearch&type=image&search=${encodeURIComponent(partner.name)}`} target="_blank" rel="noopener noreferrer">{t('Caută o fotografie pe Wikimedia Commons', 'Find a photo on Wikimedia Commons')} <ArrowUpRight size={14} aria-hidden="true" /></a></p>}
         <p>{brief.targetKind === 'brand'
           ? t('În ofertă propui o contribuție din partea sponsorului.', 'The offer proposes a contribution from the sponsor.')

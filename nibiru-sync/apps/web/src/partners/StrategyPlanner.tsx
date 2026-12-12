@@ -5,6 +5,7 @@ import { parseEuroCents } from './economics'
 import { PartnerArt } from './LiveLoading'
 import { projectAsset, STATIC_PREVIEW } from './previewMode'
 import { breakEven, catalogCriteria, compareStrategies, initialPlan, resources, windows, type Plan, type Strategy } from './strategy'
+import { catalogDisplay } from './catalogDisplay'
 import { useLocale } from '../i18n/locale'
 import { optionLabel } from '../i18n/options'
 import './strategy.css'
@@ -194,7 +195,8 @@ function Examples({ plan, route, interest, edit }: { plan: Plan; route: Strategy
     </form>
     {error && <p className="nb-alert" role="alert">{t('Catalogul nu este disponibil acum. Reîncearcă sau revino la comparație.', 'The catalog is unavailable. Try again or return to the comparison.')}</p>}
     {examples && <p role="status">{examples.length ? t('Exemple cu surse: ', 'Examples with sources: ') + examples.length : t('Nu avem exemple pentru aceste filtre. Încearcă alt domeniu sau revino la strategii.', 'No examples match these filters. Try another sector or go back to strategies.')}</p>}
-    {examples?.map(partner => {
+    {examples?.map(item => {
+      const partner = catalogDisplay(item, locale)
       const fact = partner.evidence[0]
       return <article className="nb-plan-example" key={partner.id || partner.name}>
         <h2>{partner.name}</h2>

@@ -1,0 +1,150 @@
+/* One shared canvas across Discover, Connect and Profile. Keep the compact
+   layout (and its touch rail) intact until there is room for two columns. */
+@media (min-width:960px) {
+  .nb-shell {
+    --nb-canvas:min(94%, 1720px);
+    --nb-space:clamp(20px,2vw,36px);
+  }
+  .nb-shell > .nb-top:has(+ .nb-main .nb-stage > div:not([hidden])),
+  .nb-shell > .nb-main { max-width:var(--nb-canvas); }
+  .nb-shell > .nb-main:has(.nb-stage) { padding-bottom:0; }
+  .nb-shell > .nb-main:has(.nb-stage > div:not([hidden]) :is(.nb-brief,.nb-compare,.nb-destination,.nb-plan)) > .nb-pages-banner,
+  .nb-stage .nb-destination { max-width:none; }
+  .nb-stage .nb-brief { padding-block:clamp(10px,2dvh,28px); }
+  .nb-intro .nb-hero { max-height:min(41dvh,430px); }
+  .nb-compare > .nb-shortlist { --card:min(44cqw,614px); }
+
+  /* Give every role equal visual weight, with space for long translations. */
+  .nb-profile {
+    min-height:calc(100dvh - var(--nb-dock) - 154px);
+    align-content:center;
+    gap:var(--nb-space);
+  }
+  .nb-profile > div:first-child { font-size:clamp(1rem,1.4vw,1.25rem); }
+  .nb-profile h1 { font-size:clamp(2.9rem,4.6vw,4.5rem); margin-bottom:14px; }
+  .nb-profile:has(> .nb-role-list) > div:first-child { text-align:center; }
+  .nb-profile:has(> .nb-role-list) .nb-kicker { margin-inline:auto; }
+  .nb-role-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--nb-space); }
+  .nb-role-list .nb-role-tile {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-content:space-between;
+    min-height:clamp(212px,31dvh,340px);
+    padding:clamp(20px,2.1vw,38px);
+    border-radius:28px;
+  }
+  .nb-role-list .nb-role-art { width:clamp(76px,7vw,116px); }
+  .nb-role-list .nb-role-photo { mask-image:linear-gradient(black,transparent 90%); }
+  .nb-role-list .nb-role-tile > span { grid-area:2/1; }
+  .nb-role-list .nb-role-tile > svg:last-child { grid-area:2/2; }
+  .nb-role-list strong { font-size:clamp(1.6rem,2.25vw,2.4rem); }
+  .nb-role-list small { font-size:clamp(.94rem,1.2vw,1.15rem); }
+  .nb-stage .nb-profile:not(:has(> .nb-role-list)) {
+    max-width:1360px;
+    grid-template-columns:minmax(0,1fr) minmax(460px,1.1fr);
+    column-gap:clamp(36px,6vw,108px);
+  }
+  .nb-profile:not(:has(> .nb-role-list)) > div:first-child { align-self:end; }
+  /* The booking editor and mail connection are also destination panels.
+     Position only the role form/summary explicitly so they never overlap. */
+  .nb-profile > .nb-destination-panel:has(> .nb-role-tile) { grid-area:1/2/3/3; }
+  .nb-profile > section.nb-destination-panel { align-self:start; min-width:0; }
+  .nb-profile:not(:has(> .nb-role-list)) > :is(.nb-prompt-link,.nb-button) {
+    margin:0;
+    place-self:start;
+  }
+
+  /* The plan form uses the same width as the comparison that follows. */
+  .nb-stage .nb-plan { max-width:1360px; gap:16px; }
+  .nb-plan-fields:has(> .nb-segments),
+  .nb-plan-compare:not([hidden]) {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    column-gap:var(--nb-space);
+    align-items:start;
+  }
+  .nb-plan-fields > .nb-segments {
+    grid-column:1/-1;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+  .nb-plan-fields > :is(.nb-plan-online,.nb-small) { align-self:center; }
+  .nb-plan-compare > p { grid-column:1/-1; }
+  .nb-plan-rail .nb-shortlist { margin-inline:0; padding-inline:calc((100cqw - var(--card)) / 2); }
+  .nb-plan-details { margin-top:54px; }
+  .nb-plan-compact:only-of-type { grid-column:1/-1; }
+  .nb-plan:has(> .nb-plan-example) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .nb-plan:has(> .nb-plan-example) > :not(.nb-plan-example) { grid-column:1/-1; }
+  .nb-plan-fields:not(:has(> .nb-segments)) {
+    grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;
+    align-items:center;
+  }
+
+  /* Keep the authenticated inbox's existing two / three-pane layout. */
+  .nb-destination:has(> #nb-connect-title):not(:has(.nb-connect,.nb-outreach)) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);
+    column-gap:var(--nb-space);
+    align-items:start;
+  }
+  #nb-connect-title { grid-column:1/-1; }
+  .nb-destination:not(:has(.nb-connect,.nb-outreach)) > .insights { margin-block:0; }
+
+  /* The report keeps its native modal, one scrolling surface and pinned
+     actions. The invitation expands below the decision context. */
+  .nb-report {
+    width:min(92%,1250px);
+    height:min(93dvh,1000px);
+  }
+  .nb-report-view {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    align-content:start;
+    gap:14px;
+    padding:18px var(--nb-space);
+  }
+  .nb-report-view > * { min-width:0; }
+  .nb-report-view > * + * { margin-top:0; }
+  .nb-report-view .nb-image-attribution { grid-area:1/2; margin:0; justify-self:end; align-self:center; }
+  .nb-report-view .nb-identity { grid-area:2/1; }
+  .nb-report-view .nb-brief-context { grid-area:2/2; align-self:center; }
+  .nb-identity > :is(a,span) { width:clamp(78px,8vw,106px); }
+  .nb-report-view:has(> .nb-clip-frame, > section:nth-of-type(3):not(.nb-panel-contact)) > section:first-of-type {
+    grid-row:span 2;
+  }
+  .nb-report-view > :is(.nb-panel-contact,details) { grid-column:1/-1; }
+  .nb-report-view > .nb-panel-contact:has(> .nb-connect-open) {
+    grid-template-columns:auto minmax(0,1fr) minmax(0,.72fr);
+  }
+  .nb-panel-contact > .nb-connect-open { grid-column:3; }
+  .nb-panel-contact > details { min-width:0; }
+  .nb-panel-contact > details > .nb-contact {
+    display:grid;
+    grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
+    gap:10px var(--nb-space);
+    margin-top:12px;
+    align-content:start;
+  }
+  .nb-panel-contact .nb-contact > label:first-child { grid-row:1/5; }
+  .nb-panel-contact .nb-contact > :not(label) { grid-column:2; margin-top:0; }
+  .nb-report footer { padding-inline:var(--nb-space); }
+}
+
+/* On shorter laptops leave room for the bottom dock, without shrinking
+   the hit targets or imposing a second scroll pane on the page. */
+@media (min-width:960px) and (max-height:820px) {
+  .nb-shell > .nb-top { padding-block:6px; }
+  .nb-stage .nb-brief { padding-block:4px; }
+  .nb-intro { gap:14px; }
+  .nb-intro h1 { font-size:clamp(2.55rem,4vw,3.8rem); }
+  .nb-intro .nb-hero { max-height:36dvh; }
+  .nb-stage:has(.nb-tabs) .nb-fields { gap:5px; padding-block:12px; }
+  .nb-fields .nb-row { padding-block:4px; min-height:54px; }
+  .nb-stage .nb-plan { gap:8px; }
+  .nb-plan-fields:has(> .nb-segments) { row-gap:8px; padding-block:14px; }
+  .nb-plan-fields .nb-input { margin-top:3px; min-height:44px; }
+  .nb-plan-compare:not([hidden]) { row-gap:6px; }
+  .nb-report-view { padding-block:12px; gap:10px; }
+  .nb-report-view > .nb-brand { min-height:34px; }
+  .nb-report-view > .nb-panel { padding-block:10px; }
+  .nb-report-view > .nb-sources { padding-block:5px; }
+  .nb-identity > :is(a,span) { width:80px; }
+}

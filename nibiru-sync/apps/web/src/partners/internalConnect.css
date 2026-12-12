@@ -1,0 +1,11 @@
+.synq-direct { display: grid; gap: .75rem; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.synq-direct label { display: grid; gap: .4rem; min-width: 0; }
+.synq-direct summary { cursor: pointer; min-height: 44px; padding-block: .7rem; font-weight: 650; }
+.synq-direct small { color: #d7d0e7; line-height: 1.45; }
+.synq-terms { padding: .9rem; border-radius: 20px; border: 1px solid #78f27e57; background: #254c3538; color: #f0fff2; }
+.synq-terms strong { color: #bcffad; }
+.synq-date-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.synq-date-actions > .nb-button { flex: 1; width: auto; }
+.synq-message { background: #87809e29; padding: .8rem 1rem; border-radius: 18px; }
+.synq-message[data-mine=true] { background: #7123e44d; }
+.synq-message p, .synq-terms p { white-space: pre-wrap; overflow-wrap: anywhere; }

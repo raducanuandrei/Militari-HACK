@@ -1,3 +1,4 @@
+import { ConnectDirectory } from './InternalConnect'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Calendar, ChevronRight, CircleAlert, Coins, Globe, LoaderCircle, MapPin, Mic, SlidersHorizontal, UsersRound, X, Plus, Store, Video } from 'lucide-react'
@@ -8,6 +9,7 @@ import { localizedOptions, optionLabel } from '../i18n/options'
 import type { DealOfferDraft } from './Deal'
 import Deal from './Deal'
 import { OfferComposer, OfferOwner, OfferRecipient } from './Offer'
+import { invitation, englishInvitation } from './discoveryModel'
 import { artistTypes, genreKey, interestsByKind, maxGenres, mergedGenres, asDiscovery, blankBrief, briefPayload, livePayload, categories, goals, routeFromHash, skipPartner, submittedBrief, tidyBrief, defaultLiveMarket, isLiveMarket, liveMarkets } from './discoveryModel'
 import type { Brief, Discovery, LiveMarket, Partner, TargetKind } from './discoveryModel'
 import { advanceRound, nextStep, shownProfiles } from './discoveryRounds'
@@ -18,6 +20,7 @@ import { readProfile, skippedProfile, skipProfile, storeProfile, type PartnerPro
 import { PartnerDialog, PartnerReasons, Scoreboard } from './PartnerReport'
 import { ArtistPhoto } from './ArtistPhoto'
 import { MusicCover } from './MusicCover'
+import { catalogDisplay, displayCredit } from './catalogDisplay'
 import { hasCover } from './clipMetadata'
 import { musicPreview } from './musicPreview'
 import { LiveLoading, PartnerArt } from './LiveLoading'
@@ -54,10 +57,7 @@ function Frame({ children, privateMode = false, pilot = false }: { children: Rea
           <img width="40" height="40" src={projectAsset('nibiru-mark.svg')} alt="" />
           SYNQ
         </a>
-        <div className="nb-language-info">
-          <span className="nb-kicker">{STATIC_PREVIEW ? t('PREVIEW PUBLIC', 'PUBLIC PREVIEW') : pilot ? t('PILOT PRIVAT', 'PRIVATE PILOT') : privateMode ? t('Ofertă privată', 'Private offer') : 'B2B'}</span>
-          {locale === 'en' && <small lang="en" role="note">Some text is in Romanian</small>}
-        </div>
+        {privateMode && <span className="nb-kicker">{t('Ofertă privată', 'Private offer')}</span>}
         <LanguageSwitch locale={locale} onChange={setLocale} />
       </header>
       <main className="nb-main">
@@ -348,6 +348,7 @@ function DiscoveryForm({ compare, profile, applyProfile, liveAvailable, live, so
 }
 
 function PartnerImage({ partner, index, kind }: { partner: Partner; index: number; kind: TargetKind }) {
+  const { locale } = useLocale()
   const [failed, setFailed] = useState(false)
   if (partner.portrait && !failed) return <>
     {partner.portrait.logo && <PartnerArt category={partner.category} index={index} />}
@@ -360,7 +361,7 @@ function PartnerImage({ partner, index, kind }: { partner: Partner; index: numbe
         </a>
         <a href={partner.portrait.commons.licenseUrl} target="_blank" rel="noopener noreferrer">{partner.portrait.commons.license}</a>
       </span>
-      : <a className="nb-credit" href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer">{partner.portrait.credit}</a>}
+      : <a className="nb-credit" href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer">{displayCredit(partner.portrait.credit, locale)}</a>}
   </>
   const clip = musicPreview(kind, partner)
   if (hasCover(clip)) return <MusicCover clip={clip} />
@@ -371,15 +372,27 @@ function PartnerImage({ partner, index, kind }: { partner: Partner; index: numbe
 // Only in memory, scoped to this brief. Keep invitations through a deal,
 // a failed request, or another page of results; never send them to search.
 function useInvitations() {
+  const { t } = useLocale()
   const [values, set] = useState<Record<string, string>>({})
+  const [target, setTarget] = useState<{ partner: Partner; brief: Brief }>()
+  function open(partner: Partner, brief: Brief) {
+    setTarget({ partner, brief })
+    window.location.hash = '#connect'
+  }
   function forPartner(partner: Partner) {
-    const key = 'invitation:' + (partner.id || partner.name)
+    const key = JSON.stringify([partner.live === true, partner.id, partner.name])
     return {
       draft: values[key],
       saveDraft: (message: string) => set(previous => ({ ...previous, [key]: message })),
     }
   }
-  return { forPartner, reset: () => set({}) }
+  const contact = target && {
+    ...target,
+    message: forPartner(target.partner).draft ?? t(invitation(target.brief, target.partner), englishInvitation(target.brief, target.partner)),
+    saveDraft: forPartner(target.partner).saveDraft,
+    close: () => setTarget(undefined),
+  }
+  return { forPartner, open, contact, reset: () => { set({}); setTarget(undefined) } }
 }
 
 type Invitations = ReturnType<typeof useInvitations>
@@ -394,7 +407,7 @@ export function DiscoverySnapshot({ partner, brief, preview, disabled, onAnalyze
   onAnalyze: () => void
 }) {
   const { t, locale } = useLocale()
-  const source = partner.evidence[0]
+  const source = catalogDisplay(partner, locale).evidence[0]
   const terms = brief.targetKind === 'brand'
     ? t('Contribuție', 'Contribution')
     : t('Onorariu', 'Fee')
@@ -531,7 +544,7 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
             <div className="nb-partner-header">
               <PartnerImage key={partner.id || partner.name} partner={partner} index={index} kind={brief.targetKind} />
               <div className="nb-partner-banner">
-                <h2>{partner.name}</h2><p>{partner.category}</p>
+                <h2>{partner.name}</h2><p>{catalogDisplay(partner, locale).category}</p>
               </div>
             </div>
             <div className="nb-partner-body">
@@ -551,11 +564,11 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
         <DiscoverySnapshot partner={current} brief={brief} preview={preview} disabled={busy || batch.pending}
           onAnalyze={() => onSelect(current, active)} />
         <button type="button" className="nb-button" disabled={busy} onClick={() => onSkip(active)}>Skip</button>
-        <button type="button" className="nb-button nb-primary" disabled={busy || batch.pending} aria-haspopup="dialog" onClick={() => inspect(active, true)}>{t('Contactează', 'Contact')}</button>
+        <button type="button" className="nb-button nb-primary" disabled={busy || batch.pending} onClick={() => invitations.open(current, brief)}>{t('Contactează', 'Contact')}</button>
       </div>
       <p className="sr-only" aria-live="polite">{current.name} · {active + 1} {t('din', 'of')} {count}</p>
       {panel && selected && <PartnerDialog preview={preview} batch={batch} partner={selected} brief={brief}
-        {...invitations.forPartner(selected)} contact={panel.contact} onClose={() => setPanel(null)} onAnalyze={() => onSelect(selected, panel.index)} />}
+        {...invitations.forPartner(selected)} openContact={() => { setPanel(null); invitations.open(selected, brief) }} contact={panel.contact} onClose={() => setPanel(null)} onAnalyze={() => onSelect(selected, panel.index)} />}
     </div>
   )
 }
@@ -603,6 +616,8 @@ function liveError(status: number): Copy {
 function discoveryNotice(locale: Locale, notice: string) {
   if (locale === 'ro') return notice
   switch (notice) {
+    case 'Catalog documentat. Nu confirmă tarifele, disponibilitatea ori interesul. Gemini nu este activ pe linkul public.':
+      return 'Catalog examples do not confirm fees, availability or interest. Gemini is not enabled on the public link.'
     case 'Rezultate din catalogul public. Nu confirmă interesul, disponibilitatea sau câștigurile unei colaborări noi.':
       return 'Public catalog results do not confirm interest, availability or the returns from a new partnership.'
     case 'Selecție din catalog, pe baza nișei și a filtrelor alese. Orașul și publicul ajută la ordonarea rezultatelor. Nu confirmă interesul, disponibilitatea sau câștigurile unei colaborări noi.':
@@ -734,7 +749,7 @@ function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, on
           <ChevronRight size={17} aria-hidden="true" /></button>)}
       </details>}
       {previous && <PartnerDialog preview={preview} batch={batch} partner={previous} brief={brief}
-        {...invitations.forPartner(previous)} contact={false} onClose={() => setPrevious(null)} onAnalyze={() => onSelect(previous, startedAt)} />}
+        {...invitations.forPartner(previous)} openContact={() => { setPrevious(null); invitations.open(previous, brief) }} contact={false} onClose={() => setPrevious(null)} onAnalyze={() => onSelect(previous, startedAt)} />}
       {!filtersOnly && <button type="button" disabled={busy} className="nb-button nb-back" onClick={onEdit}><ArrowLeft size={18} aria-hidden="true" /> {t('Editează brief-ul', 'Edit brief')}</button>}
       <p className="nb-small nb-criteria">{[
         brief.title, targets[locale][brief.targetKind], optionLabel(locale, brief.category),
@@ -795,7 +810,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
   const [partner, setPartner] = useState<Partner | null>(null)
   const [offer, setOffer] = useState<DealOfferDraft | null>(null)
   const [pending, setPending] = useState(false)
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const [errorCopy, setError] = useState<Copy | null>(null)
   const error = errorCopy ? t(...errorCopy) : ''
   const [preferLive, setLive] = useState(true)
@@ -993,7 +1008,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
     <div className="nb-stage" ref={stageRef} tabIndex={-1}>
       <div hidden={tab !== 'discover' || welcome}>
         {storageFailed && !discovery && <p role="status" className="nb-alert">{t('Profilul nu s-a putut salva în browser. Schimbarea e valabilă doar până reîncarci pagina.', 'Could not save your profile in this browser. Changes will be lost on reload.')}</p>}
-        {partner && <div hidden={Boolean(offer)}><Deal readOnly={preview} brief={tidyBrief(brief)} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
+        {partner && <div hidden={Boolean(offer)}><Deal readOnly={preview} brief={tidyBrief(brief)} partner={catalogDisplay(partner, locale)} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
         {offer && !preview && <OfferComposer draft={offer} onBack={() => setOffer(null)} />}
         {planning !== null && <div hidden={!planning}>
           <StrategyPlanner brief={brief} market={market} close={() => setPlanning(false)} />
@@ -1004,7 +1019,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
         {!planning && !discovery && !pending && <BatchResearch state={batch} />}
       </div>
       {visitedConnect && <div hidden={tab !== 'connect'}>
-        <ConnectView visible={tab === 'connect'} authenticated={session?.mode === 'user' && !login && !preview} resume={resume} />
+        <ConnectView contact={invitations.contact} visible={tab === 'connect'} authenticated={session?.mode === 'user' && !login && !preview} resume={resume} />
       </div>}
       <div hidden={tab !== 'profile' && !welcome}>
         <ProfileView profile={profile} storageFailed={storageFailed} welcome={welcome} onSkip={dismissWelcome} onSave={saveProfile}
@@ -1053,5 +1068,5 @@ export default function Discover() {
     if (legacy) return <Suspense fallback={<p role="status">{t('Se deschide versiunea anterioară…', 'Opening the previous version…')}</p>}><Legacy /></Suspense>
   }
   const tab = hash === '#connect' ? 'connect' : hash === '#profile' ? 'profile' : 'discover'
-  return <Frame pilot={pilot}><Workflow visitedConnect={visitedConnect} session={session} tab={tab} landing={!hash || hash === '#discover'} /></Frame>
+  return <Frame pilot={pilot}><ConnectDirectory enabled={!STATIC_PREVIEW && session?.mode === 'user' && !session.preview && !pilot}><Workflow visitedConnect={visitedConnect} session={session} tab={tab} landing={!hash || hash === '#discover'} /></ConnectDirectory></Frame>
 }

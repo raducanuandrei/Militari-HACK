@@ -24,6 +24,7 @@ export type Portrait = {
   commons?: { title: string; artist: string; license: string; licenseUrl: string }
 }
 export type Partner = {
+  catalogKey?: string
   live?: true
   id: string
   fit: number | null
@@ -141,6 +142,7 @@ export function asDiscovery(value: unknown, exclude: Partner[] = []): Discovery 
     const portraitId = live ? displayText(row.portraitId, 120) : data.mode === 'catalog' ? id : ''
     partners.push({
       ...(live ? { live: true } as const : {}),
+      ...(data.mode === 'catalog' && id ? { catalogKey: id } : {}),
       id, fit: live ? null : score(row.fit), risk: live ? null : score(row.risk),
       pros: reasons(row.pros), cons: reasons(row.cons),
       contactUrl: secureUrl(row.contactUrl),
@@ -286,4 +288,15 @@ export function invitation(brief: Brief, partner: Partner) {
       ? 'Ne-ar plăcea să realizăm împreună un material despre proiect. Ne puteți spune ce format ați propune, care ar fi onorariul și unde am putea publica materialul?'
       : `Ne-ar plăcea să includem în program ${brief.artistType === 'dj' ? 'un set DJ' : brief.artistType === 'comedian' ? 'un moment de stand-up' : 'o apariție live'}. Ne puteți confirma disponibilitatea, onorariul și cerințele tehnice?`
   return `Bună, echipa ${partner.name}!\n\nNe-ar interesa o colaborare${details ? ':\n' + details : '.'}\n\n${proposal}\n\nMulțumim${brief.title ? ',\nEchipa ' + brief.title : '!'}`
+}
+
+// Only draft from public project details, never internal budget, audience or notes.
+export function englishInvitation(brief: Brief, partner: Partner) {
+  const details = eventLabel(brief)
+  const request = brief.targetKind === 'brand'
+    ? 'Could we discuss a brand activation and what each team would contribute?'
+    : brief.targetKind === 'creator'
+      ? 'Could you suggest a content format, your fee and the channels where we could publish it?'
+      : 'Could you confirm your availability, fee and technical requirements for a live performance?'
+  return `Hello ${partner.name} team,\n\nWe’d like to work with you${details ? ':\n' + details : '.'}\n\n${request}\n\nThank you${brief.title ? ',\nThe team behind ' + brief.title : '!'}`
 }
