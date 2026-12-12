@@ -1,3 +1,4 @@
+import { LocaleProvider } from '../i18n/locale'
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { blankBrief, categories, goals } from './discoveryModel'
@@ -63,5 +64,38 @@ describe('Strategies are hypotheses, never paid searches, forecasts or offers', 
     expect(html).toContain('Ce vrei să obții?')
     expect(html).toContain('Compară variantele')
     expect(html).not.toMatch(/href=|LIVE|searchTerms|Confidențial|Trap/)
+  })
+})
+
+describe('Strategy planner language', () => {
+  it('renders English while preserving Romanian catalog values and user text', () => {
+    const html = renderToStaticMarkup(<LocaleProvider initialLocale="en">
+      <StrategyPlanner brief={draft} market="RO" close={() => {}}/>
+    </LocaleProvider>)
+    expect(html).toContain('What do you want to achieve?')
+    expect(html).toContain('Compare options')
+    expect(html).toContain('In-store distribution')
+    expect(html).toContain('value="Sport și fitness">Sports &amp; fitness')
+    expect(html).toContain('value="Produse sau mostre">Products or samples')
+    expect(html).toContain('Grup privat')
+    expect(html).not.toMatch(/Compară variantele|Marjă pe client|Câți clienți|Verifică|Scenariu propus|Costul depășește/)
+  })
+  it('translates generated text without changing order, eligibility or the search payload', () => {
+    for (const goal of goals) for (const category of categories) for (const onlineOnly of [true, false]) {
+      const current = { ...plan, goal, category, onlineOnly }
+      const ro = compareStrategies(current)
+      const en = compareStrategies(current, (_, english) => english)
+      expect(en.kpi).not.toEqual(ro.kpi)
+      expect(en.sales).toBe(ro.sales)
+      expect(en.routes.map(route => route.id)).toEqual(ro.routes.map(route => route.id))
+      en.routes.forEach((route, index) => {
+        const original = ro.routes[index]
+        for (const key of ['title','action','give','get','why','risk','proof'] as const) {
+          expect(route[key]).not.toEqual(original[key])
+        }
+        if (original.constraint) expect(route.constraint).toContain('online only')
+        expect(catalogCriteria(current, route, route.interest ?? '')).toEqual(catalogCriteria(current, original, original.interest ?? ''))
+      })
+    }
   })
 })

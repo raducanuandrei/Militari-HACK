@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
+import { useLocale } from '../i18n/locale'
 import { projectAsset } from './previewMode'
 import './musicCover.css'
 
@@ -8,9 +9,10 @@ import type { Clip, Cover } from './clipMetadata'
 
 // Separate decorative asset, never a photo of the artist or a video thumbnail.
 export function FestivalArt() {
+  const { t } = useLocale()
   return <span className="nb-festival-art">
     <img alt="" src={projectAsset('festival.webp')} decoding="async" />
-    <span>Imagine ilustrativă</span>
+    <span>{t('Imagine ilustrativă', 'Illustrative image')}</span>
   </span>
 }
 
@@ -18,6 +20,7 @@ export function FestivalArt() {
 // Wait until the link enters the viewport. Never load a player, share the brief,
 // fetch for hidden tabs or store media/metadata outside this component.
 export function MusicCover({ clip }: { clip: Clip }) {
+  const { t } = useLocale()
   const link = useRef<HTMLAnchorElement>(null)
   const [cover, setCover] = useState<Cover>()
   const [loaded, setLoaded] = useState<string>()
@@ -56,14 +59,19 @@ export function MusicCover({ clip }: { clip: Clip }) {
   if (!videoId(url)) return null
   const shown = cover?.url === url ? cover : undefined
   const ready = shown && loaded === shown.thumbnail
+  const label = clip.interview
+    ? t('Interviu pe YouTube', 'YouTube interview')
+    : t('Videoclip pe YouTube', 'YouTube video')
+  const title = shown?.title ?? clip.title
   return <div className="nb-clip-frame">
     {!ready && <FestivalArt />}
-    <a ref={link} className="nb-clip" href={url} target="_blank" rel="noopener noreferrer">
+    <a ref={link} className="nb-clip" href={url} target="_blank" rel="noopener noreferrer"
+      aria-label={label + ': ' + title + t(' (se deschide într-o filă nouă)', ' (opens in a new tab)')}>
       {shown && <img className="nb-clip-cover" hidden={!ready} onLoad={() => setLoaded(shown.thumbnail)} width="480" height="360" decoding="async" referrerPolicy="no-referrer"
         alt="" src={shown.thumbnail} onError={() => setCover(undefined)} />}
       <span className="nb-clip-label">
         <img width="31" height="22" src={projectAsset('youtube-icon.svg')} alt="" />
-        <span>{clip.interview ? 'Interviu pe YouTube' : 'Videoclip pe YouTube'} <strong>{shown?.title ?? clip.title}</strong></span>
+        <span>{label} <strong>{title}</strong></span>
         <ArrowUpRight size={17} aria-hidden="true" />
       </span>
     </a>

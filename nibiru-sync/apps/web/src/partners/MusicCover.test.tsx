@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { LocaleProvider } from '../i18n/locale'
 import { checkedCover, initialCover, hasCover } from './clipMetadata'
 import { MusicCover } from './MusicCover'
 import { musicPreview } from './musicPreview'
@@ -40,6 +41,25 @@ describe('Separate YouTube cover, not a portrait or a ranking signal', () => {
       { thumbnail_url: raw.thumbnail_url + '?extra' }, { type: 'photo' }, { provider_name: 'Other' }]) {
       expect(checkedCover(clip.url, { ...raw, ...invalid })).toBeUndefined()
     }
+  })
+  it.each([
+    ['MGK666', 'YouTube video', 'Videoclip pe YouTube'],
+    ['Tataee', 'YouTube interview', 'Interviu pe YouTube'],
+  ])('localizes the %s link and fallback without translating the authored title', (name, en, ro) => {
+    const clip = musicPreview('artist', { name, id: 'artist-' + name.toLowerCase(), evidence: [] })
+    if (!clip) throw new Error('Missing clip')
+    const render = (locale: 'en' | 'ro') => renderToStaticMarkup(<LocaleProvider initialLocale={locale}>
+      <MusicCover clip={{ ...clip, title: 'Zi de vară' }} />
+    </LocaleProvider>)
+    const english = render('en')
+    expect(english).toContain('Illustrative image')
+    expect(english).toContain('aria-label="' + en + ': Zi de vară (opens in a new tab)"')
+    expect(english).toContain(en + ' <strong>Zi de vară</strong>')
+    expect(english).not.toMatch(/Interviu pe YouTube|Videoclip pe YouTube|Imagine ilustrativă/)
+    const romanian = render('ro')
+    expect(romanian).toContain('Imagine ilustrativă')
+    expect(romanian).toContain('aria-label="' + ro + ': Zi de vară (se deschide într-o filă nouă)"')
+    expect(romanian).toContain(ro + ' <strong>Zi de vară</strong>')
   })
   it('only accepts explicitly approved full video links', () => {
     for (const url of ['https://www.youtube.com/watch?v=abcdefghijk', 'https://bad.invalid/watch?v=Q0mJyXbMJaE', 'javascript:noop()']) {
