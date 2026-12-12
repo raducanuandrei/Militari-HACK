@@ -17,6 +17,15 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .video import render, MEDIA
 from .connect import routes
+from .account_profile import router as account_profile_router
+from .contracts import router as contracts_router
+from .discovery import router as discovery_router
+from .discovery_live import live_available, router as live_router
+from .finance import router as finance_router
+from .gmail import forget_session as forget_gmail, router as gmail_router
+from .member_connect import router as member_connect_router
+from .offers import can_open_public_reply, router as offers_router
+from .watch import router as watch_router
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
@@ -35,11 +44,16 @@ if not demo:
 @app.middleware("http")
 async def access(request: Request, call_next):
     path = request.url.path
-    if not demo and path.startswith(("/api/", "/media/")) and path not in {
+    public_reply = can_open_public_reply(request.method, path)
+    if not demo and not public_reply and path.startswith(("/api/", "/media/")) and path not in {
         api + "/session", api + "/login", api + "/callback"
-    } and not request.session.get("user"):
-        return PlainTextResponse("Autentificare necesară", 401)
-    return await call_next(request)
+    } and not request.session.get("sub"):
+        return PlainTextResponse("Autentificare necesară", 401, headers={"Cache-Control": "no-store, private"})
+    response = await call_next(request)
+    if path == api + "/session" or path == api + "/connect" or path.startswith(api + "/connect/"):
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers.append("Vary", "Cookie")
+    return response
 
 
 app.add_middleware(SessionMiddleware, secret_key=secrets.token_hex(32) if demo else os.environ["SESSION_SECRET"],
@@ -48,8 +62,13 @@ app.add_middleware(SessionMiddleware, secret_key=secrets.token_hex(32) if demo e
 
 @app.get(api + "/session")
 def session(request: Request):
-    name = request.session.get("user", "")
-    return {"mode": "demo" if demo else "user" if name else "login", "name": name}
+    subject = request.session.get("sub")
+    return {
+        "mode": "demo" if demo else "user" if subject else "login",
+        "name": request.session.get("user", "") if subject else "",
+        "accountProfiles": not demo,
+        "liveResearchAvailable": live_available(subject),
+    }
 
 
 @app.get(api + "/login")
@@ -63,13 +82,18 @@ async def login(request: Request):
 async def callback(request: Request):
     if not demo:
         token = await oauth.auth0.authorize_access_token(request)
-        request.session["sub"] = token["userinfo"]["sub"]
-        request.session["user"] = token["userinfo"].get("nickname") or "Partener"
+        identity = token.get("userinfo") or {}
+        subject = identity.get("sub")
+        if not isinstance(subject, str) or not subject.strip():
+            raise HTTPException(401, "Identitatea nu a putut fi confirmată")
+        request.session["sub"] = subject
+        request.session["user"] = identity.get("nickname") or "Partener"
     return RedirectResponse("/")
 
 
 @app.get(api + "/logout")
 def logout(request: Request):
+    forget_gmail(request)
     request.session.clear()
     return RedirectResponse("/")
 
@@ -205,5 +229,14 @@ def video(name: str):
 
 
 app.include_router(routes(Brief, generate, demo))
+app.include_router(account_profile_router)
+app.include_router(contracts_router)
+app.include_router(discovery_router)
+app.include_router(live_router)
+app.include_router(finance_router)
+app.include_router(gmail_router)
+app.include_router(member_connect_router)
+app.include_router(offers_router)
+app.include_router(watch_router)
 
 app.mount("/", StaticFiles(directory=ROOT.parent / "apps/web/dist", html=True, check_dir=False))

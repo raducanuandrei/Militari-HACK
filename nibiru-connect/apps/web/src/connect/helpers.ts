@@ -16,8 +16,8 @@ export function template(t: Thread, i: number, j: number) {
       context +
       ', putem revedea drepturile (' +
       p.rightsLabel +
-      ') în limita bugetului de ' +
-      formatEur(t.c.brief.budgetEur) +
+      ') pornind de la oferta de ' +
+      formatEur(p.totalEur) +
       '?',
     'Revin asupra discuției despre ' + context + '. Ați avut timp să analizați condițiile?',
     'Când aveți 20 de minute pentru o discuție despre ' + context + '?',

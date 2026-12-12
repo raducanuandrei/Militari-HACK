@@ -170,7 +170,7 @@ export function Connect({ h }: { h: Hub }) {
             <small>
               {t.c.brief.dateFrom} → {t.c.brief.dateTo}
             </small>
-            <p>Buget · {eur(t.c.brief.budgetEur)}</p>
+            {t.mine && Number.isFinite(t.c.brief.budgetEur) && <p>Buget intern · {eur(t.c.brief.budgetEur)}</p>}
             <h3>Condiții comerciale</h3>
             <Terms p={p} />
             <small>{p.exclusivity.enabled ? 'Exclusivitate · ' + p.brand.category : 'Fără exclusivitate'}</small>

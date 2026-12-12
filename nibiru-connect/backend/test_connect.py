@@ -36,7 +36,7 @@ class ConnectTests(unittest.IsolatedAsyncioTestCase):
         env = patch.dict(
             os.environ,
             {
-                "CONNECT_DB": tmp.name + "/db",
+                "NIBIRU_OFFERS_DB": tmp.name + "/db",
                 "SMTP_HOST": "",
                 "CONNECT_DIRECTORY": json.dumps(
                     {"Nordic Spark": "a", "Vlad Noir": "b"}
@@ -77,6 +77,9 @@ class ConnectTests(unittest.IsolatedAsyncioTestCase):
         data = (await self.client.get(base)).json()[0]
         self.assertFalse(data["mine"])
         self.assertEqual(data["c"]["text"], "")
+        self.assertNotIn("budgetEur", data["c"]["brief"])
+        self.assertNotIn("notes", data["c"]["brief"])
+        self.assertNotIn("tone", data["c"]["brief"])
         self.assertEqual(data["c"]["proposal"]["sections"], [])
         self.assertEqual(data["log"][0]["text"], "Salut")
         self.assertEqual(data["phase"], "Contacted")

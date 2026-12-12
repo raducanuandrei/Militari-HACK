@@ -3,7 +3,6 @@
 import json
 import os
 import smtplib
-import sqlite3
 import ssl
 import subprocess
 import uuid
@@ -22,6 +21,8 @@ from pydantic import (
     model_validator,
 )
 
+from . import offers
+
 ROOT = Path(__file__).parent
 
 
@@ -34,19 +35,14 @@ def identity(request: Request):
 
 @contextmanager
 def database():
-    db = sqlite3.connect(
-        os.getenv("CONNECT_DB", str(ROOT / "connect.sqlite3")), timeout=10
-    )
-    db.row_factory = sqlite3.Row
-    try:
-        with db:
-            db.execute("""CREATE TABLE IF NOT EXISTS threads(
-                id TEXT PRIMARY KEY, owner TEXT, peer TEXT, campaign TEXT,
-                data TEXT, UNIQUE(owner,campaign))""")
-            db.execute("BEGIN IMMEDIATE")
-            yield db
-    finally:
-        db.close()
+    # Use the same state file as profiles, private offers and member deals.
+    # Legacy data must be migrated explicitly; never open a parallel default DB.
+    with offers._db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("""CREATE TABLE IF NOT EXISTS threads(
+            id TEXT PRIMARY KEY, owner TEXT, peer TEXT, campaign TEXT,
+            data TEXT, UNIQUE(owner,campaign))""")
+        yield db
 
 
 def member(db, key, user):
@@ -66,7 +62,10 @@ def view(t, owner):
     # Local campaign IDs are scoped to their creator. Never coalesce incoming
     # campaigns with a recipient's own drafts or share the raw source brief.
     if not owner:
-        c = dict(t["c"], id="incoming-" + t["id"], text="")
+        brief = {key: value for key, value in t["c"]["brief"].items()
+                 if key in {"brandName", "category", "dateFrom", "dateTo", "city",
+                            "adultOnlyProduct", "rights", "wantsExclusivity"}}
+        c = dict(t["c"], id="incoming-" + t["id"], text="", brief=brief)
         if not any(e.get("offer") for e in t["log"]):
             c["proposal"] = dict(c["proposal"], sections=[])
         t = dict(t, c=c)

@@ -1,0 +1,91 @@
+const { chromium } = require('playwright-core');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+// Manual QA runner. Test sessions must belong to a disposable, loopback-only backend.
+const origin = process.env.SYNQ_TEST_ORIGIN;
+const root = process.env.SYNQ_TEST_SESSION_DIR;
+if (!origin || !/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !root || !process.env.CHROMIUM) {
+  throw new Error('Set loopback SYNQ_TEST_ORIGIN, disposable SYNQ_TEST_SESSION_DIR and CHROMIUM.');
+}
+(async () => {
+  const b = await chromium.launch({executablePath:process.env.CHROMIUM, args:['--no-sandbox','--disable-dev-shm-usage']});
+  try {
+    const make = async(role) => {
+      const c = await b.newContext({viewport:{width:1440,height:1000},ignoreHTTPSErrors:true});
+      await c.addCookies([{name:'session',value:fs.readFileSync(root+'/'+role,'utf8'),url:origin,secure:true}]);
+      await c.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+      const p=await c.newPage(); p.setDefaultTimeout(7500); p.on('pageerror', e=>console.error('page error',e.message));
+      return {c,p};
+    };
+    const brand=await make('brand'), artist=await make('artist'), other=await make('wrong-account');
+    const login = async ({p}, role) => {
+      await p.goto(origin);
+      if(role) await p.getByRole('button',{name:role,exact:true}).click();
+      await p.getByRole('button',{name:'Intră în SYNQ'}).click();
+      if(await p.getByRole('button',{name:'EN',exact:true}).isVisible()) await p.getByRole('button',{name:'EN',exact:true}).click();
+    };
+    await login(artist,'Artist');
+    const profile=artist.p.getByRole('form',{name:'Private profile'});
+    await profile.getByLabel('Private name').fill('QA Private Artist');
+    await profile.getByLabel('Industry').selectOption({index:1});
+    await profile.getByLabel('Goal').selectOption({index:1});
+    await profile.getByRole('button',{name:'Save private profile'}).click();
+    await profile.getByText('A private profile is saved.').waitFor();
+    const listing=artist.p.getByRole('form',{name:'SYNQ listing'});
+    await listing.locator('input').nth(0).fill('Mara Demo');
+    await listing.locator('select').selectOption('artist');
+    await listing.locator('input,textarea').nth(1).fill('Acoustic set');
+    await listing.locator('input,textarea').nth(2).fill('1500');
+    await listing.getByRole('checkbox').check();
+    await listing.getByRole('button',{name:/publish/i}).click();
+    await artist.p.getByRole('button',{name:/unlist profile/i}).waitFor();
+    await login(brand);
+    await brand.p.getByRole('link',{name:'Discover',exact:true}).click();
+    await brand.p.getByLabel('Name or alias').fill('Mara Demo');
+    await brand.p.getByRole('button',{name:'Search by name'}).click();
+    await brand.p.getByRole('button',{name:/Mara Demo/}).click();
+    await brand.p.screenshot({path:'SYNQ-Discover-desktop.png'});
+    await brand.p.getByLabel('Message for partner').fill('QA: Are you available for our summer event?');
+    await brand.p.getByRole('button',{name:'Send in Connect'}).click();
+    const api = '/api/v1/partners/connect';
+    const inbox = await brand.c.request.get(origin+api+'/inbox');
+    assert.equal(inbox.status(),200);
+    const snapshot = await inbox.json();
+    const tid=snapshot.threads[0].threadId;
+    await brand.p.getByRole('button',{name:'Propose offer',exact:true}).click();
+    const dealForm = brand.p.locator('.synq-c-editor');
+    await dealForm.getByLabel(/Service/).fill('Acoustic set');
+    await dealForm.getByLabel('Offer amount (EUR)').fill('1300');
+    await dealForm.getByLabel('Deadline').fill('2027-07-14');
+    await dealForm.getByLabel(/Deliverables/).fill('45-min set + soundcheck');
+    await dealForm.getByLabel(/rights/i).fill('Organic use for 30 days');
+    await dealForm.getByRole('button',{name:'Send offer',exact:true}).click();
+    await brand.p.getByText('Latest version · v1', {exact:false}).first().waitFor();
+    await artist.p.getByRole('link',{name:'Connect',exact:true}).click();
+    await artist.p.getByText('Latest version · v1', {exact:false}).first().waitFor();
+    await artist.p.getByRole('button',{name:'Counteroffer',exact:true}).click();
+    await artist.p.getByLabel('Offer amount (EUR)').fill('1450');
+    await artist.p.getByRole('button',{name:'Send counteroffer',exact:true}).click();
+    await artist.p.getByText('Latest version · v2', {exact:false}).first().waitFor();
+    await brand.p.getByRole('button',{name:'Refresh messages',exact:true}).click();
+    await brand.p.getByRole('button',{name:/Accept offer v2/}).click();
+    await brand.p.getByRole('button',{name:'Confirm acceptance'}).click();
+    await brand.p.getByText('Terms agreed · v2', {exact:false}).first().waitFor();
+    await brand.p.screenshot({path:'SYNQ-Connect-desktop.png'});
+    await brand.p.getByRole('link',{name:'Campaigns',exact:true}).click();
+    await brand.p.getByText('Terms agreed, not signed · v2').waitFor();
+    await brand.p.getByRole('button',{name:'Finance',exact:true}).click();
+    await brand.p.getByLabel('Estimated margin per customer (EUR)').fill('50');
+    await brand.p.getByText('Break-even customers: 29').waitFor();
+    await brand.p.screenshot({path:'SYNQ-Dosar-desktop.png'});
+    await brand.p.reload();
+    await brand.p.getByRole('button',{name:'Intră în SYNQ'}).click();
+    await brand.p.getByText('Terms agreed, not signed · v2').waitFor();
+    const accepted=await brand.c.request.get(origin+api+'/deals/'+tid+'/dossier');
+    const archive=await accepted.json();
+    assert.equal(archive.acceptedVersion,2); assert.equal(archive.terms.feeCents,145000);
+    const unassociated=await other.c.request.get(origin+api+'/dossiers'); assert.deepEqual((await unassociated.json()).dossiers,[]);
+    const artistArchive=await artist.c.request.get(origin+api+'/dossiers'); assert.equal((await artistArchive.json()).dossiers[0].id,archive.id);
+    console.log('PASS browser: profile + listing, search and chat, propose and counter, agree and reload dossier, Finance, uninvolved account isolation');
+  } finally { await b.close(); }
+})().catch(err=>{console.error(err); process.exitCode=1;});

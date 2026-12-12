@@ -4,6 +4,7 @@ import { Connect } from './connect/Connect'
 import { campaign } from './connect/model'
 import { ArrowLeft, Check } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { ConnectedWorkspace } from './ConnectedWorkspace'
 import { Portal, type Profile } from './Portal'
 import { profiles, type Role } from './data/demo/profiles'
 import { Header } from './hub/Header'
@@ -41,6 +42,7 @@ export default function App() {
         }}
       />
     )
+  if (profile.auth) return <ConnectedWorkspace profile={profile} />
   return (
     <Workspace
       profile={profile}

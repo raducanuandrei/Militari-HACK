@@ -24,7 +24,7 @@ const names = roles.map((role) => profiles[role].name)
 
 const info: Record<string, string> = {
   Despre:
-    'Nibiru Sync ajută brandurile, artiștii și festivalurile să compare oportunități de colaborare și să pregătească o propunere.',
+    'SYNQ ajută brandurile, artiștii și festivalurile să compare oportunități de colaborare și să pregătească o propunere.',
   Festivaluri: events.join(' · '),
   Parteneri: ranking('emv', '', 0, '')
     .map((r) => r.name)
@@ -44,10 +44,15 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
   const [auth, setAuth] = useState({ mode: portable ? 'demo' : 'loading', name: '' })
   useEffect(() => {
     if (portable) return
-    fetch('/api/v1/session')
-      .then((r) => r.json())
+    fetch('/api/v1/session', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async r => {
+        if (!r.ok) throw new Error('Session unavailable')
+        const result = await r.json()
+        if (!['demo', 'login', 'user'].includes(result.mode)) throw new Error('Invalid session')
+        return result
+      })
       .then(setAuth)
-      .catch(() => setAuth({ mode: import.meta.env.DEV ? 'demo' : 'error', name: '' }))
+      .catch(() => setAuth({ mode: 'error', name: '' }))
   }, [])
   const [about, setAbout] = useState('')
   return (
@@ -60,7 +65,7 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
       )}
       <header className="topbar__inner">
         <span className="logo">
-          <AudioLines /> Nibiru Sync
+          <AudioLines /> SYNQ
         </span>
         <div className="login-nav">
           {Object.keys(info).map((k) => (
@@ -100,7 +105,7 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
         </div>
         <section className="access stack">
           <p className="kicker">
-            <AudioLines size={22} /> Nibiru Sync
+            <AudioLines size={22} /> SYNQ
           </p>
           <h2>{auth.mode === 'demo' ? 'Alege un profil' : 'Acces în cont'}</h2>
           <div className="roles">
@@ -143,7 +148,7 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
               ? 'Continuă cu Auth0'
               : auth.mode === 'error'
                 ? 'Reîncearcă'
-                : 'Intră în Nibiru Sync'}
+                : 'Intră în SYNQ'}
             <ArrowRight size={20} />
           </button>
           {auth.mode === 'login' && (

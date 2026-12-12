@@ -1,4 +1,6 @@
-# Nibiru Sync
+# SYNQ
+
+**Integrarea web:** [Ghidul curent pentru echipă](docs/SYNQ-WEB.md). Secțiunile de mai jos descriu demo-ul original, cu date fictive.
 
 **[DATE DEMO FICTIVE]**
 
@@ -6,7 +8,7 @@
 
 Deschide [NibiruSync.html](./NibiruSync.html) pe GitHub, descarcă fișierul cu **Download raw file** și deschide copia locală în browser. Include imaginile și cele două teasere demonstrative. Profilurile Brand, Artist și Festival funcționează fără instalare. Pentru AI, Auth0, import PDF și randare video dinamică folosește instrucțiunile din secțiunea „Aplicația integrată”.
 
-Pentru dezvoltare, pornește din directorul `nibiru-sync/`. Proiectul de aici este independent de aplicația echipei din rădăcina repository-ului.
+Pentru dezvoltare, pornește din directorul `nibiru-connect/`. Proiectul de aici este independent de aplicația echipei din rădăcina repository-ului.
 
 HACKSTAGE 2026 (12–13 decembrie, București) · pista **Brand Partnerships** (nu JACKPOT).
 
@@ -78,7 +80,7 @@ if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 backend/.venv/Scripts/python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Deschide http://127.0.0.1:8000. Folosește doar date fictive. Modul demonstrativ rulează local. Brand compară întregul portofoliu. Artist pregătește oferta lui Vlad Noir, iar Festival caută sponsorizări pentru Nocturne Sessions. Profilurile demo personalizează textul, câmpurile, selecția momentelor și indicațiile pentru AI. Nu acordă permisiuni distincte. În demo, profilul, echipa, setările și campaniile se salvează în localStorage separat pentru fiecare rol. În modul Auth0 rămân doar în memoria sesiunii deschise. Nu introduce date reale.
+Deschide http://127.0.0.1:8000. Folosește doar date fictive. Modul demonstrativ rulează local. Brand compară întregul portofoliu. Artist pregătește oferta lui Vlad Noir, iar Festival caută sponsorizări pentru Nocturne Sessions. Profilurile demo personalizează textul, câmpurile, selecția momentelor și indicațiile pentru AI. Nu acordă permisiuni distincte. În demo, profilul, echipa, setările și campaniile se salvează în localStorage separat pentru fiecare rol. Funcțiile demo nu trebuie folosite cu date reale. Modul conectat actual este descris în ghidul SYNQ Web.
 
 Pentru test, intră cu profilul Brand, citește exemplul Nordic Spark și continuă la momente. Coboară bugetul la minim, revino la 5.000 €, apoi creează propunerea și generează teaserul. Fișierul MP4 poate fi descărcat separat. PDF-ul se obține din dialogul de imprimare. Importul acceptă PDF cu text până la 5 MB, 20 pagini și 30.000 caractere.
 
@@ -113,7 +115,7 @@ Pentru a testa acțiunile destinatarului, deschide conversația inițială cu Io
 
 1. Rulează `npm --prefix apps/web ci` și `npm --prefix apps/web run build`. Comanda compilează și motorul TypeScript în `backend/generated`. La instalare păstrează acest director lângă server și Node 24 în PATH. Recompilează după modificări ale regulilor. Pentru dezvoltare poți rula separat `npm --prefix apps/web run connect`.
 2. Configurează Auth0, HTTPS, SESSION_SECRET și `AUTH_DISABLED=false` conform secțiunii de mai sus. Reautentifică sesiunile anterioare pentru a obține identificatorul stabil Auth0. Completează `CONNECT_DIRECTORY` cu un obiect JSON care asociază fiecare nume aprobat de brand, talent sau eveniment cu valoarea sa Auth0 `sub`. Administratorul verifică aceste asocieri. Numele de afișare din browser nu acordă acces. Fără asociere, accesul la crearea conversației este refuzat.
-3. Setează `CONNECT_DB` la o cale SQLite privată persistentă. Implicit se folosește `backend/connect.sqlite3`. Serverul salvează instantaneul campaniei și jurnalul conversației între cei doi membri. Restul contului păstrează comportamentul anterior. Destinatarul vede conversația după prima acțiune trimisă și primește datele comerciale ale campaniei, inclusiv bugetul. Sursa brută a brief-ului și textul propunerii netrimise rămân private. Interfața sincronizează mesajele la 10 secunde.
+3. Setează `CONNECT_DB` la o cale SQLite privată persistentă. Implicit se folosește `backend/connect.sqlite3`. Serverul salvează instantaneul campaniei și jurnalul conversației între cei doi membri. Restul contului păstrează comportamentul anterior. Destinatarul vede conversația după prima acțiune trimisă și primește doar termenii comerciali partajabili, fără plafonul intern al brandului. Sursa brută a brief-ului și textul propunerii netrimise rămân private. Interfața sincronizează mesajele la 10 secunde.
 4. Pentru SMTP cu TLS implicit, setează SMTP_HOST, SMTP_PORT (implicit 465), SMTP_FROM și, dacă sunt necesare, SMTP_USER și SMTP_PASSWORD în mediul serverului. Adresa profesională este introdusă manual și confirmată de utilizator după verificare. Aplicația verifică formatul, fără validarea externă a căsuței. Confirmă separat trimiterea. SMTP poate include oferta JSON. Acceptarea de către serverul SMTP nu confirmă livrarea. Dacă SMTP lipsește, clientul pregătește un mailto și descarcă oferta selectată pentru atașare manuală. Nu există sincronizare cu inboxul extern.
 
 Rutele sunt sub `/api/v1/connect`. GET listează conversațiile proprii, POST creează sau redeschide o conversație. POST pe `/{id}/actions`, `/{id}/draft` și `/{id}/email` verifică apartenența. Trimiterea externă este rezervată proprietarului canalului extern. SQLite și rularea Node pe acțiune sunt destinate unui singur server cu trafic redus.
