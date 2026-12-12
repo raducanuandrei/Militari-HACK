@@ -2,6 +2,16 @@
 
 **Bază Git:** Radu, `feature/connect-hub-isolated`, `24d7af1`. Aplicația integrată este în `nibiru-connect/`. Donor pentru profiluri, acces și module: `release/synq-v1`. Nu porni și vechiul `nibiru-sync/` pentru acest test. `NibiruSync.html` rămâne demo-ul arhivat, nu este buildul autentificat.
 
+## Login și Discover
+
+Pe web, utilizatorul alege rolul, obiectivul și, opțional, nișa și orașul. Rezumatul arată destinația din Discover. După autentificare poate porni căutarea din Potriviri sau din catalogul de festivaluri. Orașul preferat influențează ordinea precedentelor documentate. Preferințele se pot modifica în Discover și Profil. Pentru un cont cu preferințe deja salvate, autentificarea le păstrează.
+
+Auth0 Universal Login primește ecranul dorit și limba aplicației. Activează româna și engleza în tenantul de staging pentru aceleași limbi și pe ecranul găzduit. Verifică separat crearea contului și recuperarea parolei pe conexiunea Auth0 folosită de staging.
+
+## Abonamente
+
+SYNQ Free și SYNQ Pro sunt disponibile în pagina Abonament după autentificare. Pentru prețuri, staging, webhooks, Customer Portal și lansarea live, vezi [configurarea Stripe pentru SYNQ](SYNQ-STRIPE.md).
+
 ## Fluxul de probă
 
 1. **Artist:** intră în cont, salvează profilul privat, apoi publică separat un alias, serviciul și tariful. Profilul privat nu intră în căutare.
@@ -46,8 +56,26 @@ Ciorna se salvează în baza de date privată a contului, independent de profil 
 
 ### Test automat cu browser local
 
-Testul `qa/browser-flow.example.cjs` cere Chromium, pachetul `playwright-core` și o instanță locală pornită cu `qa/test-server.py`. Fixture-ul generează trei sesiuni fictive, pornește numai pe loopback și nu contactează furnizori externi. Folosește `SYNQ_TEST_ORIGIN=https://127.0.0.1:38714`, un director temporar gol în `SYNQ_TEST_SESSION_DIR`, o pereche TLS strict locală în `SYNQ_TEST_TLS_KEY` și `SYNQ_TEST_TLS_CERT`, plus `CHROMIUM` către executabil. Rulează buildul web, pornește fixture-ul, apoi rulează testul într-un director temporar pentru capturi. Nu folosi fixture-ul pe un server accesibil de pe internet.
+Testul `qa/browser-flow.example.cjs` cere Chromium, pachetul `playwright-core` și o instanță locală pornită cu `qa/test-server.py`. Fixture-ul generează sesiuni fictive, pornește numai pe loopback și nu contactează furnizori externi. Folosește `SYNQ_TEST_ORIGIN=https://127.0.0.1:38714`, un director temporar gol în `SYNQ_TEST_SESSION_DIR`, o pereche TLS strict locală în `SYNQ_TEST_TLS_KEY` și `SYNQ_TEST_TLS_CERT`, plus `CHROMIUM` către executabil. Rulează buildul web, pornește fixture-ul, apoi rulează testul într-un director temporar pentru capturi. Rulează și `qa/onboarding-flow.example.cjs` pentru traseele RO/EN, preferințe și catalogul de festivaluri. Nu folosi fixture-ul pe un server accesibil de pe internet.
 
 `node qa/listing-and-matches.example.cjs` folosește aceeași configurare, dar verifică invitația pentru conturi noi prin două sesiuni fictive suplimentare, ciorna de listare în Profil și faptul că nu apare în căutarea altui cont. Verifică și justificările și ciornele editabile de e-mail din Potriviri în RO pe 390 px și în EN pe desktop. Testul nu inițiază trimiterea vreunui mesaj.
 
 Pentru fluxul demonstrativ fără autentificare, pornește fixture-ul cu `SYNQ_TEST_DEMO=1` și rulează `node qa/demo-outreach.example.cjs` cu aceeași variabilă. Acesta verifică accesul la ciorna de colaborare din brief-ul demo fără Gmail sau servicii AI.
+
+### Vercel preview
+
+- Keep the existing public alias on the old deployment until this candidate
+  passes authentication and data persistence checks. Use `nibiru-connect/`
+  as the deployment root; run the Vite build before serving the Python app.
+- Scope `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`,
+  `AUTH0_CALLBACK`, `SESSION_SECRET`, `TURSO_DATABASE_URL`,
+  `TURSO_AUTH_TOKEN` to the intended Vercel environment. Keep secrets server-side.
+  Register the exact tested HTTPS callback in Auth0, never wildcard callbacks.
+  Leave demo mode and Gemini disabled.
+- Use an empty, isolated test database. The Vercel runtime does not fall back
+  to local disk when remote storage is missing. The SQLite configuration above
+  is only for local or persistent single-instance environments.
+- Before moving the public alias, verify actual Auth0 registration/sign-in,
+  two consenting test accounts through profile/listing/chat/accepted offer,
+  isolation from unrelated accounts, and retention across an independent
+  deployment. Do not copy production data into preview.

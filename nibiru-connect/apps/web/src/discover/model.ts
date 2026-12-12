@@ -14,7 +14,7 @@ export const goals: Pair[] = [['Expunere', 'Awareness'], ['Clienți noi', 'New c
 export type ListingDraft = { name: string; role: MemberRole; service?: string; feeCents?: number | null }
 export type Member = ListingDraft & { partnerId: string; revision: string }
 export type Directory = { viewer: string; member: Member | null }
-export type PrivateProfile = { name: string; role: MemberRole; category: string; goal: string }
+export type PrivateProfile = { name: string; role: MemberRole | 'festival'; category: string; goal: string }
 export type ProfileData = { viewer: string; revision: string | null; profile: (PrivateProfile & { details?: Record<string, string> }) | null }
 export function parseFee(input: string): number | null | undefined {
   const clean = input.trim()
@@ -37,8 +37,8 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
   return response.json()
 }
 export type Precedent = {
-  id: string; name: string; role: MemberRole; category: Pair; why: Pair; check: Pair
-  source: string; image: string; credit: string; creditUrl: string
+  id: string; name: string; role: MemberRole | 'festival'; category: Pair; why: Pair; check: Pair
+  source: string; city?: string; image?: string; credit?: string; creditUrl?: string
 }
 export const precedents: Precedent[] = [
   {

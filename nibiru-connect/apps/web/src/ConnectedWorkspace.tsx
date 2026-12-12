@@ -1,53 +1,96 @@
-import { useEffect, useState } from 'react'
-import { BriefcaseBusiness, Compass, MessagesSquare, UserRound } from 'lucide-react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { BriefcaseBusiness, Compass, CreditCard, MessagesSquare, UserRound } from 'lucide-react'
 import { SynqMark } from './components/SynqMark'
+import { SavedSearches } from './billing/SavedSearches'
+import type { Preset } from './billing/api'
 import { ConnectedHub } from './connect/ConnectedHub'
 import { ConnectedDossiers } from './ConnectedDossiers'
 import { MemberDiscover, MemberProfile } from './discover/MemberDiscover'
 import { ListingInvitation } from './discover/ListingInvitation'
+import { PreferenceEditor } from './personalization/PreferenceEditor'
+import { PreferenceSummary } from './personalization/PreferenceFields'
+import { LanguageSwitch } from './personalization/language'
+import { useLanguage } from './personalization/useLanguage'
+import { usePreferences } from './personalization/usePreferences'
+import type { Preferences } from './personalization/model'
 import type { Profile } from './Portal'
 import './styles/editorial.css'
 import './styles/connectedWorkspace.css'
 
-type Lang = 'ro' | 'en'
-type View = 'discover' | 'connect' | 'campaigns' | 'profile'
+const BillingPage = lazy(async () => ({ default: (await import('./billing/BillingPage')).BillingPage }))
+
+type View = 'discover' | 'connect' | 'campaigns' | 'profile' | 'billing'
 type Route = View | 'profile/listing'
-const views = ['discover', 'connect', 'campaigns', 'profile'] as const
+const views = ['discover', 'connect', 'campaigns', 'profile', 'billing'] as const
 const labels = {
-  ro: { discover: 'Descoperă', connect: 'Connect', campaigns: 'Campanii', profile: 'Profil' },
-  en: { discover: 'Discover', connect: 'Connect', campaigns: 'Campaigns', profile: 'Profile' },
+  ro: { discover: 'Descoperă', connect: 'Connect', campaigns: 'Campanii', profile: 'Profil', billing: 'Abonament' },
+  en: { discover: 'Discover', connect: 'Connect', campaigns: 'Campaigns', profile: 'Profile', billing: 'Subscription' },
 }
-const icons = { discover: Compass, connect: MessagesSquare, campaigns: BriefcaseBusiness, profile: UserRound }
+const icons = { discover: Compass, connect: MessagesSquare, campaigns: BriefcaseBusiness, profile: UserRound, billing: CreditCard }
 const viewFromURL = (): Route => {
   const part = location.hash.slice(1)
   if (part === 'profile/listing') return part
   return views.find(key => key === part) ?? 'discover'
 }
-function storedLang(): Lang {
-  try { return localStorage.getItem('synq:language') === 'en' ? 'en' : 'ro' }
-  catch { return 'ro' }
-}
 
 export function ConnectedWorkspace({ profile }: { profile: Profile }) {
-  const [language, setLanguage] = useState<Lang>(storedLang)
+  const [language, setLanguage] = useLanguage()
   const [route, setRoute] = useState<Route>(viewFromURL)
   const view = route === 'profile/listing' ? 'profile' : route
   const [activeThreadId, setActiveThreadId] = useState<string>()
+  const [editing, setEditing] = useState(false)
+  const [notice, setNotice] = useState(false)
+  const [filterVersion, setFilterVersion] = useState(0)
+  const [activePreset, setActivePreset] = useState<Preset>()
+  const { data, failed, save, retry } = usePreferences()
+  const preferences = activePreset?.preferences ?? data?.preferences ?? null
   const t = (romanian: string, english: string) => language === 'ro' ? romanian : english
+
   useEffect(() => {
-    const update = () => setRoute(viewFromURL())
+    const update = () => { setRoute(viewFromURL()); setEditing(false); setNotice(false) }
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
-  useEffect(() => {
-    document.documentElement.lang = language
-    try { localStorage.setItem('synq:language', language) } catch { /* preference is optional */ }
-  }, [language])
 
   function navigate(next: Route) {
+    if (next !== route) { setEditing(false); setNotice(false) }
     setRoute(next)
     if (location.hash !== '#' + next) location.hash = next
   }
+
+  async function saveAsDefault(value: Preferences | null) {
+    await save(value)
+    setActivePreset(undefined)
+  }
+
+  async function savePreferences(value: Preferences | null) {
+    await saveAsDefault(value)
+    setEditing(false)
+    setNotice(true)
+    setFilterVersion(version => version + 1)
+  }
+
+  const preferencePanel = (view === 'discover' || view === 'profile') && <section className="sd sd-panel synq-pref-panel" aria-labelledby="synq-pref-heading">
+    <h2 id="synq-pref-heading">{view === 'profile' ? t('Preferințe Discover', 'Discover preferences') : t('Obiectivul tău', 'Your goal')}</h2>
+    {!data && !failed && <p role="status">{t('Se încarcă preferințele…', 'Loading preferences…')}</p>}
+    {failed && <>
+      <p role="alert">{t('Preferințele nu sunt disponibile momentan.', 'Your preferences are temporarily unavailable.')}</p>
+      <button type="button" className="sd-action" onClick={retry}>{t('Reîncearcă', 'Try again')}</button>
+    </>}
+    {data && (editing ? <PreferenceEditor language={language} initial={preferences} save={savePreferences} cancel={() => setEditing(false)} /> : <>
+      {preferences && <PreferenceSummary language={language} preferences={preferences} />}
+      <div className="synq-pref-actions">
+        <button type="button" className="sd-action" onClick={() => { setNotice(false); setEditing(true) }}>
+          {preferences ? t('Editează preferințele', 'Edit preferences') : t('Alege un obiectiv', 'Choose a goal')}
+        </button>
+        {activePreset && <button type="button" className="sd-action" onClick={() => {
+          setActivePreset(undefined)
+          setFilterVersion(version => version + 1)
+        }}>{t('Revino la filtrele implicite', 'Restore default filters')}</button>}
+      </div>
+    </>)}
+    {notice && <p role="status">{t('Preferințe actualizate.', 'Preferences updated.')}</p>}
+  </section>
 
   return <div className="synq-workspace">
     <aside className="synq-rail">
@@ -66,18 +109,25 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
     <div className="synq-content">
       <header className="synq-masthead">
         <div><p className="synq-masthead-context"><span>SYNQ</span> / {t('Spațiu de lucru', 'Workspace')}</p><h1>{labels[language][view]}</h1></div>
-        <div className="synq-lang" role="group" aria-label={t('Limba aplicației','App language')}>
-          {(['ro','en'] as const).map(key => <button key={key} type="button" lang={key}
-            aria-pressed={language === key} onClick={() => setLanguage(key)}>{key.toUpperCase()}</button>)}
-        </div>
+        <LanguageSwitch language={language} change={setLanguage} />
       </header>
       <main className="synq-workspace-main" aria-label={labels[language][view]}>
-        {view === 'discover' && <MemberDiscover auth lang={language} onConversation={threadId => {
-          setActiveThreadId(threadId)
-          navigate('connect')
-        }} />}
-        {view === 'connect' && <ConnectedHub language={language} activeThreadId={activeThreadId} goToDossiers={() => navigate('campaigns')} />}
-        {view === 'profile' && <MemberProfile auth lang={language} initialRole={profile.role} focusListing={route === 'profile/listing'} />}
+        {preferencePanel}
+        {view === 'billing' && <Suspense fallback={<p role="status">{t('Se încarcă abonamentele…', 'Loading subscriptions…')}</p>}>
+          <BillingPage language={language} />
+        </Suspense>}
+        {view === 'discover' && data && <SavedSearches language={language} preferences={preferences}
+          goToBilling={() => navigate('billing')} apply={preset => {
+            setActivePreset(preset)
+            setFilterVersion(version => version + 1)
+          }} />}
+        {view === 'discover' && (data || failed) && <MemberDiscover key={filterVersion + ':' + (preferences?.intent ?? '')}
+          auth lang={language} preferences={preferences} savePreferences={saveAsDefault} onConversation={threadId => {
+            setActiveThreadId(threadId)
+            navigate('connect')
+          }} />}
+        {view === 'connect' && <ConnectedHub language={language} activeThreadId={activeThreadId} preferences={preferences} goToDossiers={() => navigate('campaigns')} />}
+        {view === 'profile' && (data || failed) && <MemberProfile auth lang={language} initialRole={data?.preferences?.role} focusListing={route === 'profile/listing'} />}
         {view === 'campaigns' && <ConnectedDossiers language={language} onOpenThread={threadId => {
           setActiveThreadId(threadId)
           navigate('connect')

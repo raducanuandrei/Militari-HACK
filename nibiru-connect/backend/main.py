@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
+from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.starlette_client import OAuth
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -22,6 +23,7 @@ from .connect import routes
 from .account_profile import (
     invitation_pending, register_listing_invitation, signed_up_during_login, router as account_profile_router,
 )
+from .billing import WEBHOOK_PATH, router as billing_router, webhook_router as stripe_webhook_router
 from .contracts import router as contracts_router
 from .discovery import router as discovery_router
 from .discovery_live import live_available, router as live_router
@@ -48,8 +50,8 @@ if not demo:
 @app.middleware("http")
 async def access(request: Request, call_next):
     path = request.url.path
-    public_reply = can_open_public_reply(request.method, path)
-    if not demo and not public_reply and path.startswith(("/api/", "/media/")) and path not in {
+    public_api = can_open_public_reply(request.method, path) or (request.method == "POST" and path == WEBHOOK_PATH)
+    if not demo and not public_api and path.startswith(("/api/", "/media/")) and path not in {
         api + "/session", api + "/login", api + "/callback"
     } and not request.session.get("sub"):
         return PlainTextResponse("Autentificare necesară", 401, headers={"Cache-Control": "no-store, private"})
@@ -77,17 +79,25 @@ def session(request: Request):
 
 
 @app.get(api + "/login")
-async def login(request: Request):
+async def login(request: Request, mode: Literal["login", "signup"] = "login",
+                lang: Literal["ro", "en"] = "ro"):
     if demo:
         return RedirectResponse("/")
     request.session["login_started_at"] = time.time()
-    return await oauth.auth0.authorize_redirect(request, os.environ["AUTH0_CALLBACK"])
+    options = {"ui_locales": lang}
+    if mode == "signup":
+        options["screen_hint"] = "signup"
+    return await oauth.auth0.authorize_redirect(request, os.environ["AUTH0_CALLBACK"], **options)
 
 
 @app.get(api + "/callback")
 async def callback(request: Request):
     if not demo:
-        token = await oauth.auth0.authorize_access_token(request)
+        try:
+            token = await oauth.auth0.authorize_access_token(request)
+        except OAuthError:
+            request.session.pop("login_started_at", None)
+            return RedirectResponse("/?auth=failed", headers={"Cache-Control": "no-store"})
         identity = token.get("userinfo") or {}
         subject = identity.get("sub")
         if not isinstance(subject, str) or not subject.strip():
@@ -95,7 +105,8 @@ async def callback(request: Request):
         if signed_up_during_login(identity, request.session.pop("login_started_at", None), time.time()):
             await run_in_threadpool(register_listing_invitation, subject)
         request.session["sub"] = subject
-        request.session["user"] = identity.get("nickname") or "Partener"
+        request.session["user"] = identity.get("nickname") or "SYNQ"
+        return RedirectResponse("/?auth=complete#discover", headers={"Cache-Control": "no-store"})
     return RedirectResponse("/")
 
 
@@ -238,6 +249,8 @@ def video(name: str):
 
 app.include_router(routes(Brief, generate, demo))
 app.include_router(account_profile_router)
+app.include_router(billing_router)
+app.include_router(stripe_webhook_router)
 app.include_router(contracts_router)
 app.include_router(discovery_router)
 app.include_router(live_router)

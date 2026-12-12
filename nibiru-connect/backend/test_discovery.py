@@ -58,6 +58,12 @@ class DiscoveryCoreTest(unittest.TestCase):
         assert catalog_partners(EventBrief(title="Maraton", category="Medicină submarină")) == []
 
 
+    def test_onboarding_city_can_rank_an_unrestricted_industry(self):
+        local = catalog_partners(EventBrief(title="SYNQ", category="Oricare", city="București"))
+        english = catalog_partners(EventBrief(title="SYNQ", category="Oricare", city="Bucharest"))
+        assert len(local) == 3 and local == english
+        assert "precedent în orașul ales" in local[0].rationale.lower()
+
     def test_never_suggests_brief_title_brand_and_form_controls_ranking(self):
         others = catalog_partners(EventBrief(title="Cursa Decathlon", category="Sport și fitness", city="București"))
         assert all(p.name != "Decathlon" for p in others)

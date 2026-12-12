@@ -3,10 +3,13 @@ import { ArrowDown, ArrowRight, ArrowUpRight, CircleAlert, Layers, MessageCircle
 import { categories, feeLabel, goals, normalize, parseFee, pick, precedents, request, roles } from './model'
 import type { Directory, Language, ListingDraft, Member, MemberRole, Pair, Precedent, ProfileData } from './model'
 import { Matches } from './Matches'
+import { festivals } from './festivals'
+import { SaveFilterDefaults } from '../personalization/PreferenceEditor'
+import { accountRoles, cityLimit, messageStarter, objectives, type AccountRole, type Preferences } from '../personalization/model'
 import './discover.css'
 
 type Shared = { auth: boolean; lang: Language }
-type DiscoverProps = Shared & { onConversation: (threadId: string) => void; onProfile?: () => void }
+type DiscoverProps = Shared & { onConversation: (threadId: string) => void; onProfile?: () => void; preferences?: Preferences | null; savePreferences?: (value: Preferences) => Promise<void> }
 const t = pick
 const names = Object.keys(roles) as MemberRole[]
 const clean = (name: string) => name.trim().replace(/\s+/gu, ' ')
@@ -15,9 +18,13 @@ const displayCode = (id: string) => '#' + id.slice(-8)
 export function MemberDiscover(props: DiscoverProps) {
   return <Discover key={String(props.auth)} {...props} />
 }
-function Discover({ auth, lang, onConversation, onProfile }: DiscoverProps) {
-  const [mode, setMode] = useState<'catalog' | 'members' | 'matches'>(() => auth ? 'members' : 'catalog')
-  const [role, setRole] = useState<MemberRole | ''>('')
+function Discover({ auth, lang, onConversation, onProfile, preferences, savePreferences }: DiscoverProps) {
+  const wantsFestivals = preferences && objectives[preferences.intent].target === 'festival'
+  const [mode, setMode] = useState<'catalog' | 'members' | 'matches'>(() => wantsFestivals || !auth ? 'catalog' : preferences ? 'matches' : 'members')
+  const [role, setRole] = useState<AccountRole | ''>(wantsFestivals ? 'festival' : '')
+  const [city, setCity] = useState(wantsFestivals ? preferences.city : '')
+  const [industry, setIndustry] = useState(wantsFestivals ? preferences.category : '')
+  const [catalogSubmitted, setCatalogSubmitted] = useState(false)
   const [query, setQuery] = useState('')
   const [records, setRecords] = useState<Member[]>()
   const [selectedMember, setSelectedMember] = useState<Member>()
@@ -33,11 +40,18 @@ function Discover({ auth, lang, onConversation, onProfile }: DiscoverProps) {
     if (drawer) report.current?.querySelector<HTMLButtonElement>('.sd-drawer-close')?.focus()
   }, [drawer])
   const requestId = useRef(0)
-  const filtered = precedents.filter(entry => (!role || entry.role === role)
+  const searchingFestivals = mode === 'catalog' && role === 'festival'
+  const selectedCity = normalize(city)
+  const festivalMatches = searchingFestivals && catalogSubmitted
+    ? festivals.filter(entry => (!industry || entry.industries.includes(industry))
+      && normalize(entry.name + ' ' + entry.category.join(' ')).includes(normalize(query)))
+      .sort((a, b) => Number(b.cityKeys.includes(selectedCity)) - Number(a.cityKeys.includes(selectedCity)))
+    : []
+  const filtered = searchingFestivals ? festivalMatches : precedents.filter(entry => (!role || entry.role === role)
     && normalize(entry.name + ' ' + entry.category.join(' ')).includes(normalize(query)))
   const selectedCatalog = filtered.find(entry => entry.id === selection) ?? filtered[0]
   const comparisons = filtered.filter(entry => compare.includes(entry.id))
-  const reset = () => { requestId.current++; setDrawer(false); setRecords(undefined); setSelectedMember(undefined); setError(''); setBusy(false); setCompare([]); setSelection('') }
+  const reset = () => { setCatalogSubmitted(false); requestId.current++; setDrawer(false); setRecords(undefined); setSelectedMember(undefined); setError(''); setBusy(false); setCompare([]); setSelection('') }
   function goToReport(source: HTMLElement) {
     drawerSource.current = source
     if (window.matchMedia('(min-width:731px) and (max-width:1180px)').matches) {
@@ -53,7 +67,8 @@ function Discover({ auth, lang, onConversation, onProfile }: DiscoverProps) {
   }
   async function search(event: FormEvent) {
     event.preventDefault()
-    if (mode !== 'members' || !auth || busy || clean(query).length < 2) return
+    if (searchingFestivals && auth) { setCatalogSubmitted(true); return }
+    if (mode !== 'members' || !auth || busy || role === 'festival' || clean(query).length < 2) return
     const id = ++requestId.current
     setBusy(true); setError(''); setRecords(undefined); setSelectedMember(undefined)
     try {
@@ -72,28 +87,43 @@ function Discover({ auth, lang, onConversation, onProfile }: DiscoverProps) {
       <p>{t(lang, ['Găsește un membru sau documentează o colaborare înainte să deschizi discuția.', 'Find a member or explore documented precedents before you start a conversation.'])}</p>
     </div>{onProfile && auth && <button className="sd-action" onClick={onProfile}><UserRound size={17} />{t(lang, ['Profilul meu', 'My profile'])}</button>}</header>
     <div className="sd-modes" aria-label={t(lang, ['Sursa rezultatelor', 'Results source'])}>
-      {(['members', 'matches', 'catalog'] as const).map(value => <button key={value} aria-pressed={mode === value} onClick={() => { if (value !== mode) { reset(); setMode(value); setQuery(''); setRole('') } }}>
+      {(['members', 'matches', 'catalog'] as const).map(value => <button key={value} aria-pressed={mode === value} onClick={() => { if (value !== mode) { reset(); setMode(value); setQuery(''); setRole(value === 'catalog' && wantsFestivals ? 'festival' : '') } }}>
         {value === 'members' ? t(lang, ['Membri SYNQ', 'SYNQ members']) : value === 'matches' ? t(lang, ['Potriviri', 'Matches']) : t(lang, ['Catalog documentat', 'Documented catalog'])}</button>)}
     </div>
-    {mode === 'matches' ? <Matches auth={auth} lang={lang} /> : <div className="sd-grid">
+    {mode === 'matches' ? <Matches auth={auth} lang={lang} preferences={wantsFestivals ? null : preferences} savePreferences={savePreferences} /> : <div className="sd-grid">
       <aside className="sd-panel sd-filters">
         <h2><SlidersHorizontal size={17} aria-hidden />{t(lang, ['Filtre', 'Filters'])}</h2>
         <form className="sd-stack" onSubmit={search}>
-          <label>{t(lang, ['Nume sau alias', 'Name or alias'])}
-            <input type="search" value={query} disabled={mode === 'members' && !auth} maxLength={70} onChange={event => { reset(); setQuery(event.target.value) }} placeholder={t(lang, ['Ex. numele artistului', 'E.g. an artist’s name'])} /></label>
+          <label>{searchingFestivals ? t(lang, ['Numele festivalului', 'Festival name']) : t(lang, ['Nume sau alias', 'Name or alias'])}
+            <input type="search" value={query} disabled={mode === 'members' && !auth} maxLength={70} onChange={event => { reset(); setQuery(event.target.value) }}
+              placeholder={searchingFestivals ? 'Electric Castle' : t(lang, ['Ex. numele artistului', 'E.g. an artist’s name'])} /></label>
           <label>{t(lang, ['Rolul partenerului', 'Partner role'])}
-            <select value={role} onChange={event => { reset(); setRole(event.target.value as MemberRole | '') }}>
+            <select value={role} onChange={event => { reset(); setRole(event.target.value as AccountRole | '') }}>
               <option value="">{t(lang, ['Toate rolurile', 'All roles'])}</option>
-              {names.map(value => <option key={value} value={value}>{t(lang, roles[value])}</option>)}</select></label>
+              {names.map(value => <option key={value} value={value}>{t(lang, roles[value])}</option>)}
+              {mode === 'catalog' && auth && <option value="festival">{t(lang, accountRoles.festival)}</option>}</select></label>
+          {searchingFestivals && <>
+            <label>{t(lang, ['Nișă', 'Industry'])}<select value={industry} onChange={event => { reset(); setIndustry(event.target.value) }}>
+              <option value="">{t(lang, ['Oricare', 'Any'])}</option>
+              {categories.map(pair => <option key={pair[0]} value={pair[0]}>{t(lang, pair)}</option>)}
+            </select></label>
+            <label>{t(lang, ['Oraș preferat', 'Preferred city'])}<input maxLength={cityLimit} value={city}
+              onChange={event => { reset(); setCity(event.target.value) }} /></label>
+            <button type="submit" className="sd-action sd-primary" disabled={!auth}>
+              <Search size={16} aria-hidden />{t(lang, ['Caută festivaluri', 'Find festivals'])}
+            </button>
+          </>}
           {mode === 'members' && <button className="sd-action sd-primary" type="submit" disabled={!auth || busy || clean(query).length < 2}><Search size={16} aria-hidden />{busy ? t(lang, ['Se caută…', 'Searching…']) : t(lang, ['Caută după nume', 'Search by name'])}</button>}
         </form>
+        {searchingFestivals && wantsFestivals && preferences && savePreferences
+          && <SaveFilterDefaults language={lang} initial={preferences} category={industry} city={city} save={savePreferences} />}
         <p className="sd-note">{mode === 'members'
           ? t(lang, ['Sunt găsiți doar membrii care au ales să apară. Numele de afișare nu certifică identitatea.', 'Only opt-in members appear. Display names do not verify identity.'])
           : t(lang, ['Acestea sunt exemple documentate, nu rezultate live, oferte ori confirmări de disponibilitate.', 'These are documented precedents, not live results, offers, or confirmations of availability.'])}</p>
       </aside>
       <section className="sd-panel sd-results" aria-label={t(lang, ['Rezultate', 'Results'])}>
         <div className="sd-title-line"><h2>{t(lang, ['Rezultate', 'Results'])}</h2>
-          <span className="sd-tag">{mode === 'catalog' ? filtered.length : records?.length ?? '–'}</span></div>
+          <span className="sd-tag">{mode === 'catalog' ? searchingFestivals && !catalogSubmitted ? '–' : filtered.length : records?.length ?? '–'}</span></div>
         {mode === 'members' ? <>
           {!auth && <Empty icon={<UserRound />} title={t(lang, ['Intră în cont pentru a găsi membri', 'Sign in to find members'])} />}
           {auth && !records && !busy && !error && <Empty icon={<Search />} title={t(lang, ['Caută un partener după nume', 'Search for a partner by name'])} body={t(lang, ['Scrie cel puțin două litere pentru a vedea listările autentificate.', 'Enter at least two letters to see listings from signed-in members.'])} />}
@@ -104,10 +134,14 @@ function Discover({ auth, lang, onConversation, onProfile }: DiscoverProps) {
             onClick={event => { setSelectedMember(member); goToReport(event.currentTarget) }}>
             <Avatar name={member.name} /><span><b>{member.name}</b><small>{t(lang, roles[member.role])} · {displayCode(member.partnerId)}</small></span><ArrowRight size={16} aria-hidden /></button>)}
         </> : <>
-          {filtered.length === 0 && <Empty icon={<Search />} title={t(lang, ['Niciun precedent găsit', 'No matching precedent'])} body={t(lang, ['Schimbă numele sau rolul.', 'Try another name or role.'])} />}
+          {searchingFestivals && !catalogSubmitted
+            ? <Empty icon={<Search />} title={t(lang, ['Caută în catalogul de festivaluri', 'Search the festival catalog'])} />
+            : filtered.length === 0 && <Empty icon={<Search />} title={t(lang, ['Niciun precedent găsit', 'No matching precedent'])}
+              body={searchingFestivals ? t(lang, ['Încearcă alt nume sau altă nișă.', 'Try another name or industry.'])
+                : t(lang, ['Schimbă numele sau rolul.', 'Try another name or role.'])} />}
           {filtered.map(entry => <div className="sd-result-item" key={entry.id}>
             <button type="button" className="sd-row" aria-pressed={selectedCatalog?.id === entry.id} onClick={event => { setSelection(entry.id); goToReport(event.currentTarget) }}>
-              <Avatar name={entry.name} image={entry.image} /><span><b>{entry.name}</b><small>{t(lang, entry.category)}</small></span><ArrowRight size={16} aria-hidden /></button>
+              <Avatar name={entry.name} image={entry.image} /><span><b>{entry.name}</b><small>{[t(lang, entry.category), entry.city].filter(Boolean).join(" · ")}</small></span><ArrowRight size={16} aria-hidden /></button>
             <label className="sd-compare-check"><input type="checkbox" checked={compare.includes(entry.id)} disabled={compare.length >= 3 && !compare.includes(entry.id)} onChange={event => { const checked = event.target.checked; setCompare(previous => checked ? [...previous, entry.id].slice(0, 3) : previous.filter(id => id !== entry.id)); if (checked && compare.length >= 1) goToReport(event.currentTarget) }} /><span>{t(lang, ['Compară', 'Compare'])}</span></label>
           </div>)}
         </>}
@@ -116,10 +150,10 @@ function Discover({ auth, lang, onConversation, onProfile }: DiscoverProps) {
         onKeyDown={event => { if (event.key === 'Escape' && drawer) closeDrawer() }}>
         <button type="button" className="sd-action sd-drawer-close" onClick={closeDrawer}><X size={17} aria-hidden />{t(lang, ['Închide detaliile', 'Close details'])}</button>
         {mode === 'members' ? selectedMember
-          ? <MemberReport key={selectedMember.partnerId + selectedMember.revision} member={selectedMember} viewer={viewer} lang={lang} onConversation={onConversation} />
+          ? <MemberReport key={selectedMember.partnerId + selectedMember.revision} member={selectedMember} viewer={viewer} lang={lang} onConversation={onConversation} preferences={preferences} />
           : <Empty icon={<MessageCircle />} title={t(lang, ['Detaliile apar aici', 'Partner details appear here'])} body={t(lang, ['Alege un membru din rezultate pentru a vedea serviciul, tariful și mesajele.', 'Select a member to see their service, rate and messaging options.'])} />
           : comparisons.length >= 2 ? <Compare entries={comparisons} lang={lang} clear={() => setCompare([])} />
-          : selectedCatalog ? <CatalogReport entry={selectedCatalog} lang={lang} /> : <Empty icon={<Layers />} title={t(lang, ['Niciun raport selectat', 'No report selected'])} />}
+          : selectedCatalog ? <CatalogReport key={selectedCatalog.id} entry={selectedCatalog} lang={lang} preferences={preferences} /> : <Empty icon={<Layers />} title={t(lang, ['Niciun raport selectat', 'No report selected'])} />}
       </aside>
     </div>}
   </section>
@@ -132,13 +166,24 @@ function Avatar({ name, image }: { name: string; image?: string }) {
 function Empty({ icon, title, body }: { icon: ReactNode; title: string; body?: string }) {
   return <div className="sd-empty"><i aria-hidden>{icon}</i><strong>{title}</strong>{body && <p>{body}</p>}</div>
 }
-function CatalogReport({ entry, lang }: { entry: Precedent; lang: Language }) {
-  return <article className="sd-stack"><div className="sd-cover"><img src={import.meta.env.BASE_URL + 'partner-portraits/' + entry.image} alt="" /></div>
-    <a className="sd-credit" href={entry.creditUrl} target="_blank" rel="noreferrer">{entry.credit} · {t(lang, ['arhivă', 'archive'])}</a>
-    <div><p className="sd-overline">{t(lang, ['CATALOG · PRECEDENT', 'CATALOG · PRECEDENT'])}</p><h2>{entry.name}</h2><small>{t(lang, entry.category)}</small></div>
+function CatalogReport({ entry, lang, preferences }: { entry: Precedent; lang: Language; preferences?: Preferences | null }) {
+  const [draft, setDraft] = useState('')
+  const starter = entry.role === 'festival' && messageStarter(lang, preferences ?? null, entry.role)
+  return <article className="sd-stack">
+    {entry.image && <div className="sd-cover"><img src={import.meta.env.BASE_URL + 'partner-portraits/' + entry.image} alt="" /></div>}
+    {entry.creditUrl && <a className="sd-credit" href={entry.creditUrl} target="_blank" rel="noreferrer">{entry.credit} · {t(lang, ['arhivă', 'archive'])}</a>}
+    <div><p className="sd-overline">{t(lang, ['CATALOG · PRECEDENT', 'CATALOG · PRECEDENT'])}</p><h2>{entry.name}</h2><small>{[t(lang, entry.category), entry.city].filter(Boolean).join(" · ")}</small></div>
     <div className="sd-observation"><b>{t(lang, ['De ce merită o discuție', 'Why start a conversation'])}</b><p>{t(lang, entry.why)}</p></div>
     <div className="sd-observation sd-check"><b><CircleAlert size={16} aria-hidden />{t(lang, ['Ce trebuie verificat', 'What to confirm'])}</b><p>{t(lang, entry.check)}</p></div>
     <a className="sd-link" href={entry.source} target="_blank" rel="noreferrer">{t(lang, ['Vezi sursa', 'View source'])}<ArrowUpRight size={16} aria-hidden /></a>
+    {starter && <div className="sd-stack">
+      <button type="button" className="sd-action" onClick={() => setDraft(starter)} disabled={Boolean(draft.trim())}>
+        {t(lang, ['Pregătește un mesaj', 'Prepare a message'])}
+      </button>
+      {draft && <label>{t(lang, ['Ciornă pentru organizator', 'Draft for the organiser'])}
+        <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={6} maxLength={2000} />
+      </label>}
+    </div>}
   </article>
 }
 function Compare({ entries, lang, clear }: { entries: Precedent[]; lang: Language; clear: () => void }) {
@@ -147,12 +192,13 @@ function Compare({ entries, lang, clear }: { entries: Precedent[]; lang: Languag
       <p><b>{t(lang, ['Documentat: ', 'Documented: '])}</b>{t(lang, entry.why)}</p>
       <p><b>{t(lang, ['De verificat: ', 'To confirm: '])}</b>{t(lang, entry.check)}</p>
       <a className="sd-link" href={entry.source} target="_blank" rel="noreferrer">{t(lang, ['Sursa', 'Source'])}<ArrowUpRight size={15} aria-hidden /></a>
-      <a className="sd-credit" href={entry.creditUrl} target="_blank" rel="noreferrer">{entry.credit}</a>
+      {entry.creditUrl && <a className="sd-credit" href={entry.creditUrl} target="_blank" rel="noreferrer">{entry.credit}</a>}
     </article>)}
   </div>
 }
-function MemberReport({ member, lang, viewer, onConversation }: Omit<DiscoverProps, 'auth' | 'onProfile'> & { member: Member; viewer: string }) {
+function MemberReport({ member, lang, viewer, onConversation, preferences }: Omit<DiscoverProps, 'auth' | 'onProfile'> & { member: Member; viewer: string }) {
   const [message, setMessage] = useState('')
+  const starter = messageStarter(lang, preferences ?? null, member.role)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const pending = useRef(false)
@@ -174,6 +220,9 @@ function MemberReport({ member, lang, viewer, onConversation }: Omit<DiscoverPro
     <div className="sd-observation"><b>{feeLabel(lang, member.feeCents)}</b>{member.service && <p>{member.service}</p>}</div>
     <p className="sd-note">{t(lang, ['Date publicate de membru. Confirmă codul și termenii înainte de a trimite informații private.', 'Member-published information. Confirm the code and terms before sharing private information.'])}</p>
     <form className="sd-stack" onSubmit={send}><label>{t(lang, ['Mesaj pentru partener', 'Message for partner'])}<textarea rows={4} maxLength={2000} value={message} onChange={e => setMessage(e.target.value)} disabled={busy} /></label>
+      {starter && <button className="sd-action" type="button" disabled={busy || Boolean(message.trim())} onClick={() => setMessage(starter)}>
+        {t(lang, ['Folosește un mesaj de pornire', 'Use a message starter'])}
+      </button>}
       <button className="sd-action sd-primary" type="submit" disabled={busy || !message.trim()}><MessageCircle size={16} aria-hidden />{busy ? t(lang, ['Se trimite…', 'Sending…']) : t(lang, ['Trimite în Connect', 'Send in Connect'])}</button>
       {error && <p role="alert">{error}</p>}
     </form>
@@ -185,7 +234,7 @@ type DraftRecord = {
   viewer: string; revision: string | null
   draft: { name: string; role: MemberRole | null; service: string; feeCents: number | null } | null
 }
-const mappedRole = (role?: string): MemberRole | '' => role && names.includes(role.toLowerCase() as MemberRole) ? role.toLowerCase() as MemberRole : ''
+const mappedRole = (role?: string): AccountRole | '' => Object.keys(accountRoles).includes(role?.toLowerCase() ?? '') ? role?.toLowerCase() as AccountRole : ''
 export function MemberProfile(props: ProfileProps) {
   return <ProfileWorkspace key={String(props.auth)} {...props} />
 }
@@ -235,7 +284,7 @@ function PromptSelect({ options, val, set, lang }: { options: Pair[]; val: strin
 }
 function PrivateEditor({ account, lang, initialRole, initialName, saved }: Omit<ProfileProps, 'auth' | 'onDone'> & { account: ProfileData; saved: (profile: ProfileData) => void }) {
   const [name, setName] = useState(account.profile?.name ?? initialName ?? '')
-  const [role, setRole] = useState<MemberRole | ''>(account.profile?.role ?? mappedRole(initialRole))
+  const [role, setRole] = useState<AccountRole | ''>(account.profile?.role ?? mappedRole(initialRole))
   const [category, setCategory] = useState(account.profile?.category ?? '')
   const [goal, setGoal] = useState(account.profile?.goal ?? '')
   const [busy, setBusy] = useState(false)
@@ -253,7 +302,10 @@ function PrivateEditor({ account, lang, initialRole, initialName, saved }: Omit<
   return <form className="sd-panel sd-stack" aria-label={t(lang, ['Profil privat', 'Private profile'])} onSubmit={save}><h2>{t(lang, ['Profil privat', 'Private profile'])}</h2>
     <p>{t(lang, ['Aceste date rămân pe contul tău. Salvarea nu te face vizibil în căutare.', 'These details stay with your account. Saving does not make you searchable.'])}</p>
     <label>{t(lang, ['Nume privat', 'Private name'])}<input required maxLength={70} value={name} onChange={event => setName(event.target.value)} autoComplete="off" /></label>
-    <label>{t(lang, ['Rol privat', 'Private role'])}<RoleSelect lang={lang} value={role} onChange={setRole} /></label>
+    <label>{t(lang, ['Rol privat', 'Private role'])}<select required value={role} onChange={event => setRole(event.target.value as AccountRole | '')}>
+      <option value="">{t(lang, ['Alege rolul', 'Choose a role'])}</option>
+      {(Object.keys(accountRoles) as AccountRole[]).map(value => <option key={value} value={value}>{t(lang, accountRoles[value])}</option>)}
+    </select></label>
     <label>{t(lang, ['Domeniu', 'Industry'])}<PromptSelect options={categories} lang={lang} val={category} set={setCategory} /></label>
     <label>{t(lang, ['Obiectiv', 'Goal'])}<PromptSelect options={goals} lang={lang} val={goal} set={setGoal} /></label>
     <button className="sd-action sd-primary" type="submit" disabled={busy || !clean(name) || !role || !goal || !category}>{t(lang, ['Salvează profilul privat', 'Save private profile'])}</button>
@@ -268,7 +320,9 @@ function ListingEditor({ directory, lang, saved, copy, setCopy, account, initial
   const listed = directory.member
   const source = copy.draft ?? listed
   const [name, setName] = useState(source?.name ?? '')
-  const [role, setRole] = useState<MemberRole | ''>(source ? source.role ?? '' : account.profile?.role ?? mappedRole(initialRole))
+  const preferredRole = mappedRole(account.profile?.role ?? initialRole)
+  const publicRole = preferredRole === 'festival' ? '' : preferredRole
+  const [role, setRole] = useState<MemberRole | ''>(source ? source.role ?? '' : publicRole)
   const [service, setService] = useState(source?.service ?? '')
   const [rate, setRate] = useState(source?.feeCents == null ? '' : (source.feeCents / 100).toFixed(2))
   const [consent, setConsent] = useState(false)
@@ -330,8 +384,8 @@ function ListingEditor({ directory, lang, saved, copy, setCopy, account, initial
     <p>{listed
       ? t(lang, ['Salvarea unei ciorne nu schimbă listarea deja publicată.', 'Saving a draft does not change your published listing.'])
       : t(lang, ['Ciorna este privată. Doar membrii autentificați pot vedea ce alegi să publici.', 'Your draft is private. Only signed-in members can see what you choose to publish.'])}</p>
-    {account.profile && <button className="sd-copy-profile" type="button" disabled={busy} onClick={() => {
-      if (!account.profile) return
+    {account.profile && account.profile.role !== 'festival' && <button className="sd-copy-profile" type="button" disabled={busy} onClick={() => {
+      if (!account.profile || account.profile.role === 'festival') return
       edited(); setName(account.profile.name); setRole(account.profile.role)
     }}>{t(lang, ['Folosește numele și rolul din profil', 'Use my profile name and role'])}</button>}
     <label>{t(lang, ['Nume de afișare', 'Display name'])}<input disabled={busy} required minLength={2} maxLength={70} value={name}

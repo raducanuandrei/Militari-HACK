@@ -91,12 +91,16 @@ class Details(BaseModel):
         return _clean(value, {"offerings": 180, "portfolio": 300, "audience": 140}[info.field_name])
 
 
+AccountRole = Literal["brand", "artist", "creator", "festival"]
+Category = Literal["Muzică și festivaluri", "Sport și fitness", "Business și tehnologie",
+                   "Food & lifestyle", "Cultură și comunitate"]
+
+
 class PrivateProfile(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    role: Literal["brand", "artist", "creator"]
+    role: AccountRole
     name: str = Field(min_length=1, max_length=70)
-    category: Literal["Muzică și festivaluri", "Sport și fitness", "Business și tehnologie",
-                      "Food & lifestyle", "Cultură și comunitate"]
+    category: Category
     goal: Literal["Expunere", "Clienți noi", "Finanțare", "Produse și servicii"]
     details: Details = Field(default_factory=Details)
 
@@ -202,3 +206,75 @@ def save(body: Update, request: Request, response: Response):
         db.execute("INSERT OR REPLACE INTO synq_private_profiles VALUES(?,?,?)",
                    (viewer, revision, body.profile.model_dump_json(exclude_defaults=True)))
         return {"viewer": viewer, "revision": revision, "profile": body.profile.model_dump(exclude_defaults=True)}
+
+
+# Preferences have their own revision so onboarding cannot overwrite a user's profile.
+INTENT_ROLE = {
+    "campaign_creators": "brand", "event_artists": "brand", "sponsor_festival": "brand",
+    "play_festivals": "artist", "artist_brands": "artist",
+    "paid_campaigns": "creator", "content_partners": "creator",
+    "find_sponsors": "festival", "build_lineup": "festival", "promote_festival": "festival",
+}
+
+
+class DiscoveryPreferences(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    role: AccountRole
+    intent: str = Field(max_length=32)
+    category: Category | Literal[""] = ""
+    city: str = Field(default="", max_length=100)
+
+    @field_validator("intent")
+    @classmethod
+    def validate_intent(cls, value, info):
+        if value not in INTENT_ROLE or INTENT_ROLE[value] != info.data.get("role"):
+            raise ValueError("Invalid goal for this role")
+        return value
+
+    @field_validator("city")
+    @classmethod
+    def validate_city(cls, value):
+        return _clean(value, 100)
+
+
+class PreferenceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    viewer: Token
+    revision: Token | None
+    preferences: DiscoveryPreferences | None
+
+
+@router.get("/discovery")
+def read_preferences(request: Request, response: Response):
+    viewer, _ = _context(request, response)
+    with _store() as db:
+        row = None
+        if db and db.execute("SELECT 1 FROM sqlite_master WHERE name='synq_discovery_preferences'").fetchone():
+            row = db.execute("SELECT revision, info FROM synq_discovery_preferences WHERE owner=?", (viewer,)).fetchone()
+        if not row:
+            return {"viewer": viewer, "revision": None, "preferences": None}
+        try:
+            preferences = DiscoveryPreferences.model_validate_json(row["info"])
+        except ValidationError:
+            raise HTTPException(503, "Preferences unavailable.") from None
+        return {"viewer": viewer, "revision": row["revision"], "preferences": preferences}
+
+
+@router.post("/discovery")
+def save_preferences(body: PreferenceUpdate, request: Request, response: Response):
+    viewer, _ = _context(request, response)
+    if body.viewer != viewer:
+        raise HTTPException(409, "Account changed.")
+    with _store(write=True) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS synq_discovery_preferences (
+            owner TEXT PRIMARY KEY, revision TEXT NOT NULL, info TEXT NOT NULL)""")
+        row = db.execute("SELECT revision FROM synq_discovery_preferences WHERE owner=?", (viewer,)).fetchone()
+        if body.revision != (row["revision"] if row else None):
+            raise HTTPException(409, "Preferences changed.")
+        if body.preferences is None:
+            db.execute("DELETE FROM synq_discovery_preferences WHERE owner=?", (viewer,))
+            return {"viewer": viewer, "revision": None, "preferences": None}
+        revision = secrets.token_urlsafe(24)
+        db.execute("INSERT OR REPLACE INTO synq_discovery_preferences VALUES(?,?,?)",
+                   (viewer, revision, body.preferences.model_dump_json()))
+        return {"viewer": viewer, "revision": revision, "preferences": body.preferences}

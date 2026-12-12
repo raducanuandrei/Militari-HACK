@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Annotated
 import secrets
 import sqlite3
+
+from . import durable_db
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -66,11 +68,15 @@ def _db():
     path = Path(override).expanduser() if override else state / "nibiru-sync" / "watch.sqlite3"
     db = None
     try:
-        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-        fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
-        os.close(fd)
-        db = sqlite3.connect(path, timeout=4)
-        db.row_factory = sqlite3.Row
+        remote = durable_db.remote_config()
+        if remote:
+            db = durable_db.connect_remote(remote)
+        else:
+            path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+            fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
+            os.close(fd)
+            db = sqlite3.connect(path, timeout=4)
+            db.row_factory = sqlite3.Row
         db.execute("""CREATE TABLE IF NOT EXISTS watches (
             owner TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, seen TEXT NOT NULL,
             PRIMARY KEY(owner,id), UNIQUE(owner,payload)

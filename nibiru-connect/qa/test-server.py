@@ -25,14 +25,14 @@ if origin.scheme != 'https' or origin.hostname != '127.0.0.1' or not origin.port
     raise SystemExit('Only HTTPS on 127.0.0.1 is allowed.')
 
 for key in list(os.environ):
-    if any(fragment in key for fragment in ('GEMINI', 'GOOGLE_API_KEY', 'LLM_', 'GMAIL_', 'SMTP_', 'MEDIA_URL')):
+    if any(fragment in key for fragment in ('GEMINI', 'GOOGLE_API_KEY', 'LLM_', 'GMAIL_', 'SMTP_', 'MEDIA_URL', 'SYNQ_STRIPE')):
         del os.environ[key]
 with tempfile.TemporaryDirectory() as state:
     secret = secrets.token_hex(32)
     os.environ.update(AUTH_DISABLED='true' if os.getenv('SYNQ_TEST_DEMO') == '1' else 'false',
         AUTH0_DOMAIN='example.invalid', AUTH0_CLIENT_ID='local-fixture',
         AUTH0_CLIENT_SECRET='local-fixture', SESSION_SECRET=secret, NIBIRU_OFFERS_DB=str(Path(state) / 'test.db'),
-        NIBIRU_ENABLE_GEMINI='0', NIBIRU_ENABLE_GMAIL='0', LLM_URL='', MEDIA_URL='', SMTP_HOST='')
+        NIBIRU_ENABLE_GEMINI='0', NIBIRU_ENABLE_GMAIL='0', SYNQ_STRIPE_MODE='off', LLM_URL='', MEDIA_URL='', SMTP_HOST='')
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from backend.main import app
     from backend.account_profile import register_listing_invitation
@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as state:
             return JSONResponse({'fixture': 'external provider intentionally disabled'}, status_code=503)
         return await call_next(request)
 
-    for role in ('brand', 'artist', 'wrong-account', 'new-ro', 'new-en'):
+    for role in ('brand', 'artist', 'wrong-account', 'new-ro', 'new-en', 'onboarding-artist', 'onboarding-festival'):
         session = {'sub': 'auth0|synthetic-synq-' + role, 'user': 'SYNQ QA ' + role}
         if role.startswith('new-') and os.environ['AUTH_DISABLED'] == 'false':
             register_listing_invitation(session['sub'])

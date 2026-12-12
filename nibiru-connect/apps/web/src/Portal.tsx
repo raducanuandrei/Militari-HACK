@@ -1,200 +1,229 @@
-import { portable } from './runtime'
-import { useState, useEffect, useEffectEvent } from 'react'
-import {
-  ArrowRight,
-  ShieldCheck,
-  Music2,
-  Building2,
-  Tent,
-  HelpCircle,
-  Radio,
-  BarChart3,
-  Sparkles,
-} from 'lucide-react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { ArrowRight, BarChart3, Building2, HelpCircle, Music2, Radio, ShieldCheck, Sparkles, Tent } from 'lucide-react'
 import { SynqMark } from './components/SynqMark'
-import './styles/editorial.css'
-import { demoDataset as data } from './data/demo/dataset'
-import './portal.css'
-
 import { profiles, roles, type Role } from './data/demo/profiles'
+import { pick, type Language, type Pair } from './discover/model'
 import { Modal } from './hub/Common'
 import { events, ranking } from './hub/model'
-export type Profile = { role: Role; name: string; auth: boolean; demoLanguage?: 'ro' | 'en'; listingInvitationPending?: boolean }
-const icons = [Building2, Music2, Tent]
-const names = roles.map((role) => profiles[role].name)
+import { LanguageSwitch } from './personalization/language'
+import { useLanguage } from './personalization/useLanguage'
+import { accountRoles, readPending, storePending, type AccountRole, type Objective, type Preferences } from './personalization/model'
+import { LandingSummary, ObjectiveChoices, OptionalFilters, RoleChoices } from './personalization/PreferenceFields'
+import { portable } from './runtime'
+import './styles/editorial.css'
+import './portal.css'
 
-const info: Record<string, string> = {
-  Despre:
-    'SYNQ ajută brandurile, artiștii și festivalurile să compare oportunități de colaborare și să pregătească o propunere.',
-  Festivaluri: events.join(' · '),
-  Parteneri: ranking('emv', '', 0, '')
-    .map((r) => r.name)
-    .join(' · '),
-  Ajutor:
-    'Alege un profil, citește exemplul și verifică datele. Compară ofertele și salvează propunerea în Campanii. În demo nu ai nevoie de parolă. Pentru conturile conectate, crearea contului și recuperarea parolei se gestionează prin Auth0.',
+export type Profile = { role: Role; name: string; auth: boolean; demoLanguage?: Language; listingInvitationPending?: boolean }
+type Session = { mode: 'demo' | 'login' | 'user' | 'loading' | 'error'; name: string; listingInvitationPending?: boolean }
+const demoIcons = [Building2, Music2, Tent]
+const hero: Record<AccountRole, { title: Pair; description: Pair }> = {
+  brand: {
+    title: ['Din brief în propunere.', 'From brief to proposal.'],
+    description: ['Găsește artiști, creatori și evenimente pentru următoarea ta campanie.', 'Find artists, creators and events for your next campaign.'],
+  },
+  artist: {
+    title: ['Scena ta, oferta ta.', 'Your stage, your offer.'],
+    description: ['Explorează festivaluri și pregătește colaborări cu branduri.', 'Explore festivals and plan collaborations with brands.'],
+  },
+  creator: {
+    title: ['Ideile tale, partenerii tăi.', 'Your ideas, your partners.'],
+    description: ['Găsește branduri și creatori potriviți pentru următorul proiect.', 'Find brands and creators for your next project.'],
+  },
+  festival: {
+    title: ['Festivalul tău, sponsorii tăi.', 'Your festival, your sponsors.'],
+    description: ['Pregătește lineupul și găsește parteneri pentru ediția următoare.', 'Build your lineup and find partners for your next edition.'],
+  },
 }
+const nav = {
+  about: ['Despre', 'About'],
+  festivals: ['Festivaluri', 'Festivals'],
+  partners: ['Parteneri', 'Partners'],
+  help: ['Ajutor', 'Help'],
+} satisfies Record<string, Pair>
+type NavItem = keyof typeof nav
+
 export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: Profile) => void }) {
-  const [role, setRole] = useState(() =>
-    Math.max(
-      0,
-      roles.findIndex(
-        (r) => r === (initialRole ?? (!portable ? sessionStorage.getItem('deal-role') : null)),
-      ),
-    ),
-  )
-  const [auth, setAuth] = useState({ mode: portable ? 'demo' : 'loading', name: '' })
-  const [demoLanguage, setDemoLanguage] = useState<'ro' | 'en'>(() => {
+  const [language, setLanguage] = useLanguage()
+  const t = (ro: string, en: string) => pick(language, [ro, en])
+  const [demoRole, setDemoRole] = useState<Role>(() => {
+    try {
+      const previous = !portable ? sessionStorage.getItem('deal-role') : null
+      return initialRole ?? roles.find(role => role === previous) ?? 'Brand'
+    } catch { return initialRole ?? 'Brand' }
+  })
+  const authFailed = new URLSearchParams(location.search).get('auth') === 'failed'
+  const [restore] = useState(() => authFailed ? readPending() : null)
+  const [role, setRole] = useState<AccountRole | ''>(restore?.role ?? '')
+  const [auth, setAuth] = useState<Session>({ mode: portable ? 'demo' : 'loading', name: '' })
+  const [about, setAbout] = useState<NavItem>()
+  const [demoLanguage, setDemoLanguage] = useState<Language>(() => {
     try { return localStorage.getItem('synq:demo-match-language') === 'en' ? 'en' : 'ro' }
     catch { return 'ro' }
   })
-  const enterNewAccount = useEffectEvent((name: string) => {
-    enter({ name, role: roles[role], auth: true, listingInvitationPending: true })
+  const enterAccount = useEffectEvent((session: Session) => {
+    enter({ role: 'Brand', name: session.name || 'SYNQ', auth: true, listingInvitationPending: session.listingInvitationPending })
   })
+  const demo = auth.mode === 'demo'
+  const activeHero = hero[demo ? demoRole.toLowerCase() as AccountRole : role || 'brand']
+
   useEffect(() => {
     if (portable) return
     const controller = new AbortController()
-    fetch('/api/v1/session', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
-      .then(async r => {
-        if (!r.ok) throw new Error('Session unavailable')
-        const result = await r.json()
+    void fetch('/api/v1/session', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error('Session unavailable')
+        const result = await response.json() as Session
         if (!['demo', 'login', 'user'].includes(result.mode)) throw new Error('Invalid session')
-        return result
-      })
-      .then(result => {
-        if (controller.signal.aborted) return
-        if (result.mode === 'user' && result.listingInvitationPending === true) {
-          // A verified signup already completed Auth0. Enter without a second login prompt.
-          enterNewAccount(result.name)
-        } else setAuth(result)
+        if (!controller.signal.aborted) setAuth(result)
       })
       .catch(() => { if (!controller.signal.aborted) setAuth({ mode: 'error', name: '' }) })
     return () => controller.abort()
   }, [])
-  const [about, setAbout] = useState('')
-  const displayName = auth.name || (auth.mode === 'demo' ? names[role] : 'Contul tău SYNQ')
-  return (
-    <div className="landing synq-editorial-login" data-mode={auth.mode} data-role={roles[role]}>
-      <div className="festival-bg" aria-hidden />
-      {about && (
-        <Modal title={about} close={() => setAbout('')}>
-          <p>{info[about]}</p>
-        </Modal>
-      )}
-      <header className="topbar__inner">
-        <span className="logo synq-login-mark" aria-label="SYNQ"><SynqMark /><span>synq</span></span>
-        <div className="login-nav">
-          {Object.keys(info).map((k) => (
-            <button key={k} onClick={() => setAbout(k)}>
-              {k === 'Ajutor' && <HelpCircle size={16} />}
-              {k}
-            </button>
-          ))}
+  useEffect(() => {
+    if (auth.mode === 'user') enterAccount(auth)
+  }, [auth])
+
+  const navItems: NavItem[] = demo ? ['about', 'festivals', 'partners', 'help'] : ['about', 'help']
+  const info: Record<NavItem, string> = {
+    about: t('SYNQ ajută brandurile, artiștii, creatorii și festivalurile să găsească parteneri și să pregătească colaborări.',
+      'SYNQ helps brands, artists, creators and festivals find partners and plan collaborations.'),
+    festivals: demo ? events.join(' · ') : '',
+    partners: demo ? ranking('emv', '', 0, '').map(record => record.name).join(' · ') : '',
+    help: demo
+      ? t('Alege un profil demonstrativ și explorează exemplul fără parolă.', 'Choose a demo profile and explore the example without a password.')
+      : t('Crearea contului, autentificarea și resetarea parolei se fac prin Auth0.', 'Auth0 handles sign-up, sign-in and password resets.'),
+  }
+
+  return <div className="landing synq-editorial-login" data-mode={auth.mode} data-role={demo ? demoRole : role}>
+    <div className="festival-bg" aria-hidden />
+    {about && <Modal title={pick(language, nav[about])} close={() => setAbout(undefined)} closeLabel={t('Închide', 'Close')}>
+      <p>{info[about]}</p>
+    </Modal>}
+    <header className="topbar__inner">
+      <span className="logo synq-login-mark" aria-label="SYNQ"><SynqMark /><span>synq</span></span>
+      <div className="login-nav">{navItems.map(key => <button key={key} type="button" onClick={() => setAbout(key)}>
+        {key === 'help' && <HelpCircle size={16} aria-hidden />}{pick(language, nav[key])}
+      </button>)}</div>
+      <div className="synq-login-tools">
+        {!demo && <LanguageSwitch language={language} change={setLanguage} />}
+        {demo && <span className="demo-pill synq-login-state">{t('Date demo fictive', 'Fictional demo data')}</span>}
+      </div>
+    </header>
+    <main className="entry">
+      <div className="pitch">
+        <p className="kicker"><span aria-hidden />{t('PARTENERIATE DE BRAND', 'BRAND PARTNERSHIPS')}</p>
+        <h1>{pick(language, activeHero.title)}</h1>
+        <p className="pitch-desc">{demo && language === 'ro' ? profiles[demoRole].description : pick(language, activeHero.description)}</p>
+        <div className="selling">
+          <span><Sparkles aria-hidden />{t('Potriviri după brief', 'Brief-based matching')}</span>
+          <span><Radio aria-hidden />{t('Drepturi și exclusivitate', 'Rights and exclusivity')}</span>
+          <span><BarChart3 aria-hidden />{t('Valoare media și ROI', 'Media value and ROI')}</span>
         </div>
-        <span className="demo-pill synq-login-state">
-          {auth.mode === 'user' && <i aria-hidden="true" />}
-          {auth.mode === 'demo' ? data.label : auth.mode === 'user' ? 'Cont conectat' : 'Acces privat'}
-        </span>
-      </header>
-      <main className="entry">
-        <div className="pitch">
-          <p className="kicker">
-            <span /> BRAND PARTNERSHIPS
-          </p>
-          <h1>
-            {['Din brief în', 'Scena ta,', 'Festivalul tău,'][role]}
-            <br />
-            {['propunere.', 'oferta ta.', 'sponsorii tăi.'][role]}
-          </h1>
-          <p className="pitch-desc">{profiles[roles[role]].description}</p>
-          <div className="selling">
-            <span>
-              <Sparkles />
-              Potriviri după brief
-            </span>
-            <span>
-              <Radio />
-              Drepturi și exclusivitate
-            </span>
-            <span>
-              <BarChart3 />
-              Valoare media și ROI
-            </span>
-          </div>
-        </div>
-        <section className="access stack">
-          <p className="kicker">
-            <span aria-hidden="true" /> SPAȚIU DE LUCRU
-          </p>
-          <h2>{auth.mode === 'demo' ? 'Alege un profil' : 'Acces în cont'}</h2>
-          {auth.mode === 'demo' && (
-            <div className="synq-demo-language">
-              <span>{demoLanguage === 'ro' ? 'Limba potrivirilor demo' : 'Demo match language'}</span>
-              <div className="synq-lang" role="group"
-                aria-label={demoLanguage === 'ro' ? 'Limba potrivirilor demo' : 'Demo match language'}>
-                {(['ro', 'en'] as const).map(item => (
-                  <button type="button" key={item} lang={item} aria-pressed={demoLanguage === item}
-                    onClick={() => {
-                      setDemoLanguage(item)
-                      try { localStorage.setItem('synq:demo-match-language', item) } catch { /* optional */ }
-                    }}>{item.toUpperCase()}</button>
-                ))}
-              </div>
+      </div>
+      <section className="access stack" aria-labelledby="synq-entry-title">
+        {auth.mode === 'login' ? <Onboarding language={language} role={role} setRole={setRole} restore={restore} authFailed={authFailed} /> : demo ? <>
+          <h2 id="synq-entry-title">{t('Alege un profil', 'Choose a profile')}</h2>
+          <div className="synq-demo-language">
+            <span>{pick(demoLanguage, ['Limba potrivirilor demo', 'Demo match language'])}</span>
+            <div className="synq-lang" role="group" aria-label={pick(demoLanguage, ['Limba potrivirilor demo', 'Demo match language'])}>
+              {(['ro', 'en'] as const).map(item => <button key={item} type="button" lang={item} aria-pressed={demoLanguage === item}
+                onClick={() => {
+                  setDemoLanguage(item)
+                  try { localStorage.setItem('synq:demo-match-language', item) } catch { /* Optional preference. */ }
+                }}>{item.toUpperCase()}</button>)}
             </div>
-          )}
-          <div className="roles">
-            {roles.map((r, i) => {
-              const Icon = icons[i]
-              return (
-                <button
-                  key={r}
-                  aria-pressed={i === role}
-                  onClick={() => {
-                    setRole(i)
-                    if (!portable) sessionStorage.setItem('deal-role', r)
-                  }}
-                >
-                  <Icon size={20} />
-                  {r}
-                </button>
-              )
-            })}
           </div>
-          <div className="identity">
-            <b>{auth.mode === 'demo' || auth.name ? displayName.slice(0, 2).toUpperCase() : <ShieldCheck size={19} aria-hidden />}</b>
-            <span>
-              {displayName}
-              <small>{auth.mode === 'demo' ? 'Profil demonstrativ' : roles[role]}</small>
-            </span>
+          <div className="roles">{roles.map((value, i) => {
+            const Icon = demoIcons[i]
+            return <button key={value} type="button" aria-pressed={value === demoRole}
+              onClick={() => {
+                setDemoRole(value)
+                try { if (!portable) sessionStorage.setItem('deal-role', value) } catch { /* Optional preference. */ }
+              }}><Icon size={20} aria-hidden />{pick(language, accountRoles[value.toLowerCase() as AccountRole])}</button>
+          })}</div>
+          <div className="identity"><b>{profiles[demoRole].name.slice(0, 2).toUpperCase()}</b>
+            <span>{profiles[demoRole].name}<small>{t('Profil demonstrativ', 'Demo profile')}</small></span>
           </div>
-          <button
-            className="btn btn--primary"
-            disabled={auth.mode === 'loading'}
-            onClick={() =>
-              auth.mode === 'login'
-                ? location.assign('/api/v1/login')
-                : auth.mode === 'error'
-                  ? location.reload()
-                  : enter({ name: auth.name || names[role], role: roles[role], auth: auth.mode === 'user', demoLanguage })
-            }
-          >
-            {auth.mode === 'login'
-              ? 'Continuă cu Auth0'
-              : auth.mode === 'error'
-                ? 'Reîncearcă'
-                : 'Intră în SYNQ'}
-            <ArrowRight size={20} />
+          <button type="button" className="btn btn--primary" onClick={() => enter({ name: profiles[demoRole].name, role: demoRole, auth: false, demoLanguage })}>
+            {t('Intră în SYNQ', 'Enter SYNQ')}<ArrowRight size={20} aria-hidden />
           </button>
-          {auth.mode === 'login' && (
-            <a href="/api/v1/login" className="hint">
-              Cont nou sau parolă uitată? Continuă prin Auth0
-            </a>
-          )}
-          <p className="note">
-            <ShieldCheck size={17} />
-            {auth.mode === 'error' ? 'Serviciul de acces nu răspunde.' : 'Nicio propunere nu se trimite automat.'}
-          </p>
-        </section>
-      </main>
+        </> : <>
+          <h2 id="synq-entry-title">{t('Acces în cont', 'Account access')}</h2>
+          {auth.mode === 'error' ? <>
+            <p role="alert">{t('Serviciul de acces nu răspunde.', 'We couldn’t reach the sign-in service.')}</p>
+            <button type="button" className="btn btn--primary" onClick={() => location.reload()}>{t('Reîncearcă', 'Try again')}</button>
+          </> : <p role="status">{t('Verificăm sesiunea…', 'Checking your session…')}</p>}
+        </>}
+      </section>
+    </main>
+  </div>
+}
+
+function Onboarding({ language, role, setRole, restore, authFailed }: {
+  language: Language; role: AccountRole | ''; setRole: (role: AccountRole) => void
+  restore: Preferences | null; authFailed: boolean
+}) {
+  const [step, setStep] = useState<'role' | 'objective' | 'preview' | 'access'>(restore ? 'preview' : 'role')
+  const [intent, setIntent] = useState<Objective | ''>(restore?.intent ?? '')
+  const [category, setCategory] = useState(restore?.category ?? '')
+  const [city, setCity] = useState(restore?.city ?? '')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const focusHeading = useRef(false)
+  const t = (ro: string, en: string) => pick(language, [ro, en])
+  const preferences = role && intent ? { role, intent, category, city: city.trim() } : null
+
+  useEffect(() => {
+    if (focusHeading.current) heading.current?.focus()
+  }, [step])
+
+  function go(next: typeof step) {
+    focusHeading.current = true
+    setStep(next)
+  }
+  function authenticate(mode: 'signup' | 'login') {
+    storePending(step === 'preview' ? preferences : null)
+    location.assign('/api/v1/login?' + new URLSearchParams({ mode, lang: language }))
+  }
+
+  const titles = {
+    role: t('Cine ești?', 'Who are you?'),
+    objective: t('Ce cauți?', 'What are you looking for?'),
+    preview: t('Preferințele tale', 'Your Discover'),
+    access: t('Acces în cont', 'Account access'),
+  }
+  return <>
+    {step !== 'access' && <p className="kicker"><span aria-hidden />{step === 'role' ? t('Pasul 1 din 2', 'Step 1 of 2') : t('Pasul 2 din 2', 'Step 2 of 2')}</p>}
+    <h2 id="synq-entry-title" tabIndex={-1} ref={heading}>{titles[step]}</h2>
+    {authFailed && <p role="alert">{t('Autentificarea nu s-a încheiat. Poți încerca din nou.', 'Sign-in didn’t finish. You can try again.')}</p>}
+    {step === 'role' && <>
+      <RoleChoices language={language} value={role} change={next => {
+        if (next !== role) { setRole(next); setIntent(''); setCategory(''); setCity('') }
+      }} />
+      <button type="button" className="btn btn--primary" disabled={!role} onClick={() => go('objective')}>
+        {t('Continuă', 'Continue')}<ArrowRight size={20} aria-hidden />
+      </button>
+    </>}
+    {step === 'objective' && role && <>
+      <ObjectiveChoices language={language} role={role} value={intent} change={setIntent} />
+      <OptionalFilters language={language} category={category} city={city} changeCategory={setCategory} changeCity={setCity} />
+      <button type="button" className="btn btn--primary" disabled={!intent} onClick={() => go('preview')}>
+        {t('Vezi rezumatul', 'Preview your filters')}<ArrowRight size={20} aria-hidden />
+      </button>
+    </>}
+    {step === 'preview' && preferences && <LandingSummary language={language} preferences={preferences} />}
+    {(step === 'preview' || step === 'access') && <>
+      {step === 'access' && <p className="note"><ShieldCheck size={17} aria-hidden />
+        {t('Vei intra în Discover. Poți alege un obiectiv oricând.', 'You’ll open Discover. You can choose a goal at any time.')}</p>}
+      <button type="button" className="btn btn--primary" onClick={() => authenticate('signup')}>
+        {t('Creează cont', 'Create account')}<ArrowRight size={20} aria-hidden />
+      </button>
+    </>}
+    <div className="synq-auth-actions">
+      {step === 'objective' && <button type="button" onClick={() => go('role')}>{t('Înapoi', 'Back')}</button>}
+      {step === 'preview' && <button type="button" onClick={() => go('objective')}>{t('Editează', 'Edit')}</button>}
+      {step === 'access' ? <button type="button" onClick={() => go('role')}>{t('Personalizează', 'Personalize')}</button>
+        : <button type="button" onClick={() => go('access')}>{t('Sari peste', 'Skip')}</button>}
+      <button type="button" onClick={() => authenticate('login')}>{t('Am deja cont', 'I already have an account')}</button>
     </div>
-  )
+  </>
 }
