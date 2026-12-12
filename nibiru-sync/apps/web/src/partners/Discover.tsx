@@ -19,6 +19,7 @@ import { musicPreview } from './musicPreview'
 import { LiveLoading, PartnerArt } from './LiveLoading'
 import { BatchResearch, Research } from './Research'
 import { useResearch } from './useResearch'
+import { StrategyPlanner } from './StrategyPlanner'
 import { projectAsset, STATIC_PREVIEW } from './previewMode'
 import './discover.css'
 
@@ -200,8 +201,9 @@ function useBriefKeyboard() {
   return ref
 }
 
-function DiscoveryForm({ profile, applyProfile, liveAvailable, live, source, market, selectMarket, brief, update, submit, pending, error, login, rememberBrief }: {
+function DiscoveryForm({ compare, profile, applyProfile, liveAvailable, live, source, market, selectMarket, brief, update, submit, pending, error, login, rememberBrief }: {
   brief: Brief
+  compare: () => void
   profile: PartnerProfile | null
   applyProfile: () => void
   liveAvailable: boolean
@@ -223,7 +225,10 @@ function DiscoveryForm({ profile, applyProfile, liveAvailable, live, source, mar
     <form ref={form} className="nb-brief" id="brief" onSubmit={submit} aria-busy={pending}>
       <div className="nb-intro">
         <h1 tabIndex={-1} data-nb-focus>Găsește următorul partener</h1>
-        <p>Compară propunerile pentru evenimentul tău. Vezi ce se potrivește, ce merită verificat și cum să începi discuția.</p>
+        <p>Compară propunerile pentru campania sau evenimentul tău. Vezi ce se potrivește, ce merită verificat și cum să începi discuția.</p>
+        <button type="button" className="nb-button nb-plan-entry" onClick={compare} disabled={pending}>
+          Compară strategii <ArrowRight size={18} aria-hidden="true"/>
+        </button>
         <picture className="nb-stage-photo">
           <source type="image/webp" srcSet={projectAsset('festival.webp')} />
           <img className="nb-hero" src={projectAsset('festival.png')} alt="" />
@@ -671,6 +676,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
   })
   const [intro, setIntro] = useState(() => landing && !profile && !recovered && !skippedProfile())
   const welcome = intro && landing
+  const [planning, setPlanning] = useState<boolean | null>(null)
   const [discovery, setDiscovery] = useState<Discovery | null>(null)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [partner, setPartner] = useState<Partner | null>(null)
@@ -685,7 +691,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
   const liveAvailable = !STATIC_PREVIEW && !login && session?.mode === 'user' && session.preview !== true && session.liveResearchAvailable === true
   const live = liveAvailable && preferLive
   const request = useRef<AbortController | null>(null)
-  const stage = pending && live ? 'pending' : offer ? 'offer' : partner ? 'deal' : discovery ? 'shortlist' : 'brief'
+  const stage = planning ? 'strategy' : pending && live ? 'pending' : offer ? 'offer' : partner ? 'deal' : discovery ? 'shortlist' : 'brief'
 
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
@@ -862,7 +868,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
     }
   }
 
-  const resume = offer ? 'Continuă oferta' : partner ? 'Continuă analiza'
+  const resume = planning ? 'Continuă strategia' : offer ? 'Continuă oferta' : partner ? 'Continuă analiza'
     : pending && live ? 'Vezi căutarea în curs' : discovery ? 'Revino la rezultate' : brief.title ? 'Continuă căutarea' : 'Descoperă parteneri'
   return (
     <div className="nb-stage" ref={stageRef} tabIndex={-1}>
@@ -870,10 +876,13 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
         {storageFailed && !discovery && <p role="status" className="nb-alert">Profilul nu s-a putut salva în browser. Schimbarea e valabilă doar până reîncarci pagina.</p>}
         {partner && <div hidden={Boolean(offer)}><Deal readOnly={preview} brief={submittedBrief(brief)} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
         {offer && !preview && <OfferComposer draft={offer} onBack={() => setOffer(null)} />}
-        {!partner && (pending && live ? <LiveLoading kind={brief.targetKind} market={market} />
+        {planning !== null && <div hidden={!planning}>
+          <StrategyPlanner brief={brief} market={market} close={() => setPlanning(false)} />
+        </div>}
+        {!planning && !partner && (pending && live ? <LiveLoading kind={brief.targetKind} market={market} />
           : discovery ? <Shortlist invitations={invitations} onNext={submit} error={error} liveAvailable={liveAvailable} preview={preview} batch={batch} discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={submittedBrief(brief)} market={market} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => { batch.reset(); setError(''); setDiscovery(null) }} />
-          : <DiscoveryForm profile={profile} applyProfile={() => profile && applyProfile(profile)} liveAvailable={liveAvailable} live={live} source={source} market={market} selectMarket={selectMarket} brief={brief} update={update} submit={submit} pending={pending || batch.pending} error={error} login={login} rememberBrief={rememberBrief} />)}
-        {!discovery && !pending && <BatchResearch state={batch} />}
+          : <DiscoveryForm compare={() => setPlanning(true)} profile={profile} applyProfile={() => profile && applyProfile(profile)} liveAvailable={liveAvailable} live={live} source={source} market={market} selectMarket={selectMarket} brief={brief} update={update} submit={submit} pending={pending || batch.pending} error={error} login={login} rememberBrief={rememberBrief} />)}
+        {!planning && !discovery && !pending && <BatchResearch state={batch} />}
       </div>
       {visitedConnect && <div hidden={tab !== 'connect'}>
         <ConnectView visible={tab === 'connect'} authenticated={session?.mode === 'user' && !login && !preview} resume={resume} />

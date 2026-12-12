@@ -1,0 +1,47 @@
+.nb-shell .nb-plan-entry {
+  justify-self:start; order:-2; min-height:44px; margin:0 3px; padding:7px 14px;
+  font-size:.94rem; color:#f1ddff; border:var(--nb-border); background:#460d7366;
+}
+.nb-plan { padding-top:4px; }
+.nb-plan > .nb-button.nb-back { min-height:44px; margin:0; justify-self:start; }
+.nb-plan h1 { font-size:clamp(1.7rem,8vw,2.4rem); font-weight:820; letter-spacing:-.043em; line-height:1.04; }
+.nb-plan-fields, .nb-plan-details, .nb-plan-example {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:13px;
+  padding:clamp(13px,3vw,20px); border-radius:24px;
+  border:var(--nb-border); background:linear-gradient(135deg,#250e40d6,#130821ea);
+}
+.nb-plan :is(label,legend,dt) { color:#ecdcfe; font-size:.93rem; font-weight:650; }
+.nb-plan .nb-input { font-size:1rem; font-weight:450; margin-top:5px; text-overflow:ellipsis; }
+.nb-plan .nb-segments { grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; }
+.nb-plan .nb-segments span { text-align:center; font-size:.91rem; padding:5px; }
+.nb-plan .nb-segments legend { padding-inline:5px; }
+.nb-plan .nb-plan-online { display:flex; align-items:center; gap:9px; cursor:pointer; min-height:44px; margin-block:-8px; }
+.nb-plan-online input { width:20px; height:20px; accent-color:#8c0dfc; }
+.nb-plan-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.nb-plan .nb-button { min-width:0; }
+.nb-plan .nb-button svg { flex:none; }
+.nb-plan-compare:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; }
+.nb-plan-compare .nb-live-note { color:#e7d4ff; font-size:.94rem; line-height:1.4; }
+.nb-plan-compare .nb-live-note strong { color:#baff93; }
+.nb-plan-nav { display:flex; align-items:center; justify-content:space-between; color:#dfc4ff; font-weight:730; }
+.nb-plan-nav .nb-arrow { background:#53109460; border:var(--nb-border); }
+.nb-plan .nb-shortlist { position:relative; }
+.nb-plan .nb-partner-header { min-height:142px; }
+.nb-plan .nb-partner-banner { padding-top:28px; }
+.nb-plan .nb-partner-banner svg { margin-bottom:13px; filter:drop-shadow(0 1px 5px #070218); }
+.nb-plan .nb-partner-banner h2 { font-size:clamp(1.55rem,7.8cqw,2.18rem); }
+.nb-plan .nb-partner-body { padding-block:14px 20px; line-height:1.4; }
+.nb-plan-details .nb-kicker { justify-self:start; font-size:.68rem; }
+.nb-plan-details dl,.nb-plan-details dd { margin:0; }
+.nb-plan-details dl { display:grid; gap:10px; }
+.nb-plan-details dl div { display:grid; grid-template-columns:4.7rem minmax(0,1fr); gap:5px; line-height:1.36; font-size:.94rem; }
+.nb-plan-details dt { color:#cbabfa; }
+.nb-plan-details dl div:nth-child(3) dt { color:#ffcb86; }
+.nb-plan-details dl div:last-child dt { color:#a0fc89; }
+.nb-plan :is(.nb-plan-compact,.nb-plan-thresholds) { padding-bottom:12px; }
+.nb-plan-thresholds label { display:block; margin-top:15px; }
+.nb-plan-example { gap:6px; }
+.nb-plan-example h2 { font-weight:760; font-size:1.33rem; }
+@media (max-width:360px) {
+  .nb-plan-pair, .nb-plan-details dl div { grid-template-columns:minmax(0,1fr); }
+}
