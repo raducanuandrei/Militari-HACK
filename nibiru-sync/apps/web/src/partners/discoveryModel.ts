@@ -10,6 +10,8 @@ export type Brief = {
   contribution: string
   targetKind: TargetKind
   genre: string
+  genres: string[]
+  artistType: string
   eventDate: string
   budgetEur: string
 }
@@ -34,7 +36,7 @@ export type Partner = {
 export type Discovery = { partners: Partner[]; skipped?: Partner[]; reserve: Partner[]; hasMore: boolean; mode: 'web' | 'catalog'; notice: string }
 
 export const blankBrief: Brief = {
-  title: '', category: '', city: '', audience: '', goal: '', contribution: '', targetKind: 'brand', genre: '', eventDate: '', budgetEur: '',
+  title: '', category: '', city: '', audience: '', goal: '', contribution: '', targetKind: 'brand', genre: '', genres: [], artistType: '', eventDate: '', budgetEur: '',
 }
 
 export const categories = ['Muzică și festivaluri', 'Sport și fitness', 'Business și tehnologie', 'Food & lifestyle', 'Cultură și comunitate']
@@ -114,9 +116,38 @@ export function routeFromHash(hash: string) {
   return { name: entries[0][0], token: entries[0][1] }
 }
 
+export const artistTypes = [
+  { value: '', label: 'Orice tip' }, { value: 'solo', label: 'Artist solo' },
+  { value: 'band', label: 'Trupă' }, { value: 'dj', label: 'DJ' }, { value: 'comedian', label: 'Comediant' },
+]
+export const genres = [
+  'Trap', 'Hip-hop', 'Rap', 'Pop', 'Dance', 'Folclor', 'Stand-up', 'Fitness', 'Gaming', 'Gastronomie',
+  'Tehnologie', 'Cultură', 'Alergare', 'Video', 'Lifestyle', 'Rock', 'Electronică', 'Jazz', 'R&B',
+  'House', 'Techno', 'Indie', 'Reggaeton', 'Afrobeat', 'Metal', 'Drum and bass', 'Reggae', 'Latin',
+  'Muzică clasică', 'Funk', 'Soul', 'Disco', 'K-pop', 'Country', 'Blues', 'Punk', 'Manele',
+  'Muzică populară', 'Dubstep', 'Alternative',
+]
+export const maxGenres = 8
+
+export function genreKey(text: string) {
+  return nameKey(text).replace(/[-\s]/g, '')
+}
+
+export function mergedGenres(chosen: string[], typed: string) {
+  const values = new Map<string, string>()
+  for (const word of [...chosen, ...typed.split(/[,;/]/)]) {
+    const value = word.trim().replace(/\s+/g, ' ').slice(0, 60)
+    const key = genreKey(value)
+    if (key && !values.has(key)) values.set(key, genres.find(g => genreKey(g) === key) ?? value)
+  }
+  return [...values.values()]
+}
+
 export function tidyBrief(brief: Brief): Brief {
   return {
-    genre: brief.genre.trim(),
+    genre: '',
+    genres: mergedGenres(brief.genres, brief.genre),
+    artistType: brief.targetKind === 'artist' && artistTypes.some(type => type.value === brief.artistType) ? brief.artistType : '',
     eventDate: brief.eventDate.trim(),
     budgetEur: brief.budgetEur.trim(),
     title: brief.title.trim(),
@@ -131,7 +162,7 @@ export function tidyBrief(brief: Brief): Brief {
 
 export function briefPayload(brief: Brief) {
   const clean = tidyBrief(brief)
-  return { ...clean, eventDate: clean.eventDate || null, budgetEur: clean.budgetEur ? Number(clean.budgetEur) : null }
+  return { ...clean, genre: clean.genres[0] ?? '', eventDate: clean.eventDate || null, budgetEur: clean.budgetEur ? Number(clean.budgetEur) : null }
 }
 
 export function skipPartner(discovery: Discovery, index: number, refill?: Discovery): Discovery {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asDiscovery, blankBrief, briefPayload, routeFromHash, secureUrl, skipPartner, invitation } from './discoveryModel'
+import { asDiscovery, blankBrief, briefPayload, routeFromHash, secureUrl, skipPartner, invitation, mergedGenres, tidyBrief } from './discoveryModel'
 
 const example = { name: 'Brand', category: 'Sport', website: 'https://example.com', rationale: 'Context real', activation: 'O activare', evidence: [{ title: 'Sursa', url: 'https://example.com/case', detail: 'Caz' }] }
 
@@ -65,5 +65,25 @@ describe('Swipe discovery and contact', () => {
     const message = invitation(brief, asDiscovery({ mode: 'catalog', partners: [example] }).partners[0])
     expect(message).toContain('Festival · Costinești · 10.07.2027')
     expect(message).not.toContain('secret')
+  })
+})
+
+describe('Genre selection', () => {
+  it('deduplicates accents, spaces and hyphens without splitting multi-word genres', () => {
+    expect(mergedGenres(['Trap', 'Hip-hop'], 'trAp / Hip hop, drum and bass; muzica populara'))
+      .toEqual(['Trap', 'Hip-hop', 'Drum and bass', 'Muzică populară'])
+  })
+  it('roundtrips saved selections, accepts the old single text field and keeps type specific to artists', () => {
+    const raw = { ...blankBrief, targetKind: 'artist' as const, genre: 'Pop', artistType: 'solo', genres: ['Soul'] }
+    const clean = tidyBrief(raw)
+    expect(briefPayload(clean)).toMatchObject({ genres: ['Soul','Pop'], genre: 'Soul', artistType: 'solo' })
+    expect(briefPayload({ ...raw, targetKind: 'creator' }).artistType).toBe('')
+    expect(briefPayload({ ...raw, artistType: 'anything' }).artistType).toBe('')
+    expect(briefPayload({ ...blankBrief, genre: 'Hip-hop / Trap' }).genres).toEqual(['Hip-hop', 'Trap'])
+  })
+  it('keeps research opt-in out of saved briefs and catalog requests', () => {
+    const raw = { ...blankBrief, webResearch: true }
+    expect(tidyBrief(raw)).not.toHaveProperty('webResearch')
+    expect(briefPayload(raw)).not.toHaveProperty('webResearch')
   })
 })

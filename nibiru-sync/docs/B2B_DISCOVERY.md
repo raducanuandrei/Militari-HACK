@@ -2,27 +2,27 @@
 
 ## Carduri din catalog
 
-`POST /api/v1/partners/discover` funcționează fără servicii externe. Catalogul conține 12 branduri, 11 artiști și 11 creatori, cu referințe publice. Exemplu pentru a reproduce un caz real de filtrare (detaliile evenimentului sunt ipotetice):
+`POST /api/v1/partners/discover` funcționează fără servicii externe. Catalogul conține 12 branduri, 14 artiști și 11 creatori, cu referințe publice. Exemplu pentru a reproduce un caz real de filtrare (detaliile evenimentului sunt ipotetice):
 
 ```json
 {
   "title": "Beach, Please!", "targetKind": "artist",
-  "category": "Muzică și festivaluri", "genre": "Trap",
+  "category": "Muzică și festivaluri", "genres": ["Trap", "Hip-hop"], "artistType": "solo",
   "city": "Costinești", "audience": "Fani trap, hip-hop",
   "goal": "Expunere", "budgetEur": 9000, "eventDate": "2027-07-14"
 }
 ```
 
-- `targetKind` și nișa delimitează catalogul. Genul, orașul, obiectivul, descrierea publicului și contribuția sunt preferințe de ordonare. Dacă un criteriu nu e documentat, raportul îl evidențiază. Costul și disponibilitatea nu sunt deduse din buget ori din dată. Apar drept condiții de confirmat; nu se fac rezervări.
+- `targetKind`, nișa și tipul de artist, dacă este ales, delimitează catalogul. Genurile selectate sunt preferințe de ordonare alternative, împreună cu orașul, obiectivul, descrierea publicului și contribuția. Dacă un criteriu nu e documentat, raportul îl evidențiază. Costul și disponibilitatea nu sunt deduse din buget ori din dată. Apar drept condiții de confirmat; nu se fac rezervări.
 - Primești cel mult cinci carduri în `partners`, apoi cel mult cinci în `reserve`. „Skip” consumă întâi rezerva. `hasMore` semnalează opțiuni dincolo de aceasta. Pentru o nouă pagină clientul trimite `excludeIds` și/sau `excludeNames` pentru opțiunile afișate sau respinse. Nu se completează artificial lista. La epuizare rămân mai puține carduri.
-- În exemplu sunt zece opțiuni muzicale, șase cu semnal de trap. MGK666 are un [anunț de concert din Costinești](https://m.iabilet.ro/bilete-arena-de-vara-costinesti-concert-mgk666-67067/) și un [canal profesional public](https://www.mgk666.ro/), nu un tarif verificat. Referințele istorice ale altor artiști provin inclusiv din [arhiva Beach, Please!](https://beach-please.ro/previous-editions). Un site de bilete nu este tratat drept agent de booking.
+- MGK666 are un [anunț de concert din Costinești](https://m.iabilet.ro/bilete-arena-de-vara-costinesti-concert-mgk666-67067/) și un [canal profesional public](https://www.mgk666.ro/), nu un tarif verificat. Referințele istorice ale altor artiști provin inclusiv din [arhiva Beach, Please!](https://beach-please.ro/previous-editions). Un site de bilete nu este tratat drept agent de booking.
 - `fit` (0–100): 30 pentru nișă, 20 pentru gen comun, 15 pentru precedent local, 10 pentru obiectiv, până la 15 pentru termeni comuni în titlu/public și 10 pentru contribuții (5/termen). Pentru egalități: mai puține incertitudini, apoi genul exact și numele. Lipsa unui câmp nu indică incompatibilitate, dar nu aduce puncte.
 - `risk` (0–100): 20 pentru tarif necunoscut, 20 pentru dată neconfirmată, 15 pentru lipsa canalului verificat, apoi criterii cerute, dar nedocumentate: 15 gen, 10 oraș, 10 obiectiv, 10 public. Aceste scoruri explică ordonarea. Nu sunt probabilități, verificări reputaționale sau estimări de venituri.
 - Pentru fotografii sunt permise numai resurse locale aprobate, cu atribuirea din `apps/web/public/partner-portraits/credits.html` și corespondențele din `discovery_catalog.py` / `portraits.ts`. Un profil fără drepturi de imagine verificate rămâne fără fotografie.
 
 ## Cercetare la cerere: Gemini + Google Search
 
-`POST /api/v1/partners/research` acceptă același brief plus `webResearch: true` și, opțional, `partnerName` din catalogul corespunzător. Rulează doar la solicitare explicită, prin aplicația proprie cu autentificare, aceeași origine și HTTPS. Nu rulează la căutarea în catalog, la Skip, în Alerte sau în modul local `AUTH_DISABLED=true`.
+`POST /api/v1/partners/research` acceptă același brief plus `webResearch: true` și, opțional, `partnerName` din catalogul corespunzător. Rulează doar la solicitare explicită, prin aplicația proprie cu autentificare, aceeași origine și HTTPS. Când inițiatorul bifează explicit cercetarea, căutarea live pornește odată cu căutarea din formular. Fără bifă, la Skip, în Alerte sau în modul local `AUTH_DISABLED=true`, nu rulează.
 
 Înainte de activare, verifică [termenii API](https://ai.google.dev/gemini-api/terms#grounding-with-google-search), regiunile eligibile și bugetul. Aplicația trebuie să fie profesională, destinată exclusiv adulților, cu acces controlat. În SEE, Elveția și Regatul Unit sunt necesare servicii plătite. Numai pentru un pilot aprobat, setează pe server (nu în Vite, nu în Git):
 

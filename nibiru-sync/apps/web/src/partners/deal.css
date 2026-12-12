@@ -103,3 +103,5 @@
   .nb-deal-grid { grid-template-columns: minmax(0, 1fr); }
   .nb-deal-offer .nb-deal-next { width: 100%; }
 }
+.nb-deal-assumptions > summary { cursor: pointer; min-height: 44px; align-content: center; }
+.nb-deal-assumptions .nb-deal-grid { margin-top: 12px; }

@@ -1,14 +1,15 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Calendar, ChevronRight, CircleAlert, Coins, LoaderCircle, MapPin, Mic, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, ChevronRight, CircleAlert, Coins, LoaderCircle, MapPin, Mic, SlidersHorizontal, UsersRound, X, Plus } from 'lucide-react'
 import type { DealOfferDraft } from './Deal'
 import Deal from './Deal'
 import { OfferComposer, OfferOwner, OfferRecipient } from './Offer'
-import { asDiscovery, blankBrief, briefPayload, categories, goals, routeFromHash, skipPartner, tidyBrief } from './discoveryModel'
+import { artistTypes, genreKey, genres, maxGenres, mergedGenres, asDiscovery, blankBrief, briefPayload, categories, goals, routeFromHash, skipPartner, tidyBrief } from './discoveryModel'
 import type { Brief, Discovery, Partner, TargetKind } from './discoveryModel'
 import { WatchBrief, WatchInbox } from './Watch'
 import { PartnerDialog, Scoreboard } from './PartnerReport'
-import { Research } from './Research'
+import { BatchResearch, Research } from './Research'
+import { useResearch } from './useResearch'
 import './discover.css'
 
 export type { Brief, Evidence, Partner } from './discoveryModel'
@@ -22,7 +23,7 @@ function formattedDay(date: string) {
 
 const loginDraftKey = 'nb_login_draft_v2'
 const citySuggestions = ['Costinești', 'București', 'Cluj-Napoca', 'Constanța', 'Timișoara', 'Iași', 'Online']
-const genreSuggestions = ['Trap', 'Hip-hop', 'Pop', 'Dance', 'Folclor', 'Stand-up', 'Fitness', 'Gaming', 'Gastronomie', 'Tehnologie', 'Cultură', 'Alergare', 'Video']
+type UpdateBrief = <K extends keyof Brief>(key: K, value: Brief[K]) => void
 
 function Frame({ children, privateMode = false }: { children: ReactNode; privateMode?: boolean }) {
   return (
@@ -49,13 +50,95 @@ function InputRow({ icon, label, children }: { icon: ReactNode; label: string; c
   </label>
 }
 
-function DiscoveryForm({ brief, update, submit, pending, error, login, rememberBrief }: {
+function GenrePicker({ brief, update }: { brief: Brief; update: UpdateBrief }) {
+  const [open, setOpen] = useState(false)
+  const [highlight, setHighlight] = useState(-1)
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const chosen = brief.genres
+  const term = genreKey(brief.genre)
+  const options = genres.filter(option => genreKey(option).includes(term) && !chosen.includes(option))
+  const duplicate = chosen.some(g => genreKey(g) === term)
+  const atLimit = chosen.length >= maxGenres
+  const expanded = open && !atLimit
+  const active = highlight < options.length ? highlight : -1
+
+  function commit(value: string) {
+    const next = mergedGenres(chosen, value)
+    if (next.length > maxGenres) return
+    update('genres', next)
+    update('genre', '')
+    setHighlight(-1)
+    input.current?.focus({ preventScroll: true })
+    setOpen(false)
+  }
+
+  function remove(value: string) {
+    update('genres', chosen.filter(g => g !== value))
+    setHighlight(-1)
+    input.current?.focus({ preventScroll: true })
+    setOpen(true)
+  }
+
+  function keydown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setOpen(false)
+      setHighlight(-1)
+    } else if (event.key === 'Backspace' && !brief.genre && chosen.length) {
+      remove(chosen[chosen.length - 1])
+    } else if (event.key === 'Enter' || event.key === ',') {
+      event.preventDefault()
+      if (expanded && active !== -1) commit(options[active])
+      else if (term) commit(options.length === 1 ? options[0] : brief.genre)
+      else setOpen(false)
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (!options.length || atLimit) return
+      setOpen(true)
+      setHighlight(event.key === 'ArrowDown' ? (active + 1) % options.length : active < 1 ? options.length - 1 : active - 1)
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (expanded && active >= 0) list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [expanded, active])
+
+  const label = brief.targetKind === 'artist' ? 'Gen' : 'Interes'
+  return <div className="nb-genre-picker" onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setHighlight(-1) }
+  }}>
+    <InputRow icon={<Mic />} label={label}>
+      <input ref={input} role="combobox" aria-label={label} aria-autocomplete="list" aria-expanded={expanded}
+        aria-controls="nb-genres" aria-activedescendant={expanded && active >= 0 ? 'nb-genre-' + active : undefined}
+        autoComplete="off" maxLength={60} readOnly={atLimit} enterKeyHint="done"
+        placeholder={atLimit ? '8 selectate' : chosen.length ? 'Adaugă încă unul' : 'Caută și alege mai multe'}
+        value={brief.genre} onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
+        onChange={event => { update('genre', event.target.value); setOpen(true); setHighlight(-1) }}
+        onKeyDown={keydown} />
+    </InputRow>
+    {chosen.length > 0 && <div className="nb-genres" aria-label="Preferințe selectate">
+      {chosen.map(value => <button key={value} type="button" aria-label={'Elimină ' + value} onClick={() => remove(value)}>{value}<X size={15} aria-hidden="true" /></button>)}
+    </div>}
+    <div id="nb-genres" className="nb-genres-list" role="listbox" aria-label="Sugestii" ref={list} hidden={!expanded}>
+      {options.map((option, i) => <button type="button" key={option} tabIndex={-1} role="option" aria-selected={i === active} id={'nb-genre-' + i}
+        onMouseDown={event => event.preventDefault()} onClick={() => commit(option)}>{option}<Plus size={16} aria-hidden="true" /></button>)}
+      {!options.length && duplicate && <span className="nb-small">Ai ales deja acest gen.</span>}
+      {!options.length && !duplicate && term && <button type="button" tabIndex={-1} role="option" aria-selected="false"
+        onMouseDown={event => event.preventDefault()} onClick={() => commit(brief.genre)}>Adaugă „{brief.genre}”<Plus size={16} aria-hidden="true" /></button>}
+    </div>
+  </div>
+}
+
+function DiscoveryForm({ preview, brief, update, submit, pending, error, login, rememberBrief }: {
   brief: Brief
-  update: <K extends keyof Brief>(key: K, value: Brief[K]) => void
+  update: UpdateBrief
   submit: (event: FormEvent<HTMLFormElement>) => void
   pending: boolean
   error: string
   login: boolean
+  preview: boolean
   rememberBrief: () => void
 }) {
   return (
@@ -70,10 +153,16 @@ function DiscoveryForm({ brief, update, submit, pending, error, login, rememberB
             <span>{targetLabels[target]}</span></label>
         ))}
       </fieldset>
-      <InputRow icon={<Mic />} label={brief.targetKind === 'artist' ? 'Gen' : 'Interes'}>
-        <input list="nb-genres" maxLength={100} placeholder="Orice preferință" value={brief.genre} onChange={(event) => update('genre', event.target.value)} />
-      </InputRow>
-      <datalist id="nb-genres">{genreSuggestions.map(value => <option value={value} key={value} />)}</datalist>
+      <GenrePicker brief={brief} update={update} />
+      {brief.targetKind === 'artist' && <InputRow icon={<UsersRound />} label="Tip de artist">
+        <select value={brief.artistType} onChange={event => update('artistType', event.target.value)}>
+          {artistTypes.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
+        </select>
+      </InputRow>}
+      {brief.targetKind === 'artist' && brief.artistType && brief.category !== (brief.artistType === 'comedian' ? categories[4] : categories[0]) &&
+        <button type="button" className="nb-button nb-niche" onClick={() => update('category', brief.artistType === 'comedian' ? categories[4] : categories[0])}>
+          Schimbă nișa în „{brief.artistType === 'comedian' ? categories[4] : categories[0]}” <ArrowRight size={16} aria-hidden="true" />
+        </button>}
       <InputRow icon={<MapPin />} label="Locație">
         <input autoComplete="off" list="nb-cities" maxLength={100} placeholder="Oraș sau online" value={brief.city} onChange={(event) => update('city', event.target.value)} />
       </InputRow>
@@ -92,13 +181,19 @@ function DiscoveryForm({ brief, update, submit, pending, error, login, rememberB
         <label>Obiectiv<select className="nb-input" value={brief.goal} onChange={(event) => update('goal', event.target.value)}>{goals.map(c => <option key={c}>{c}</option>)}</select></label>
         <label>Publicul tău<input className="nb-input" placeholder="Ex. Alergători amatori, 25–40 de ani" autoComplete="off" maxLength={240} value={brief.audience} onChange={(event) => update('audience', event.target.value)} /></label>
         <label>Contribuție și condiții<textarea className="nb-input" placeholder="Ex. Stand de sampling și promovare în 2 newslettere." rows={2} maxLength={500} value={brief.contribution} onChange={(event) => update('contribution', event.target.value)} /></label>
-        <p className="nb-small">Genul ajută la ordonare. Data și bugetul sunt repere pentru negociere, nu confirmări ale disponibilității sau tarifului.</p>
+        <p className="nb-small">Genurile ajută la ordonare. E suficientă o potrivire cu unul dintre ele. Data și bugetul sunt repere pentru negociere, nu confirmări ale disponibilității sau tarifului.</p>
       </details>
+      {!login && <div className="nb-batch-toggle">
+        <label><input type="checkbox" name="research" value="yes" disabled={pending || preview} aria-describedby="nb-research-note" />Caută și cercetează pe web cu Gemini</label>
+        <p id="nb-research-note">{preview
+          ? 'În această versiune de test căutarea Gemini este dezactivată. Rezultatele provin din catalog.'
+          : 'Opțional, 18+ · O singură cerere, cu posibile costuri API. Google poate păstra 30 de zile criteriile publice. Rezultatul este separat de catalog.'}</p>
+      </div>}
       {error && <p className="nb-alert" role="alert"><CircleAlert size={18} aria-hidden="true" /> {error}</p>}
       {login
         ? <a className="nb-button nb-primary" href="/api/v1/login" onClick={rememberBrief}>Intră în cont <ArrowRight size={18} aria-hidden="true" /></a>
         : <button className="nb-button nb-primary" disabled={pending} type="submit">{pending && <LoaderCircle className="nb-spin" size={18} aria-hidden="true" />}{pending ? 'Căutăm parteneri…' : `Caută ${targetLabels[brief.targetKind].toLowerCase()}`}</button>}
-      <p className="nb-small" role="status">{pending ? 'Căutăm în catalog.' : 'Până la 5 propuneri din catalog. Poți continua pe web cu Gemini.'}</p>
+      <p className="nb-small" role="status">{pending ? 'Căutăm în catalog.' : 'Până la 5 propuneri din catalog.'}</p>
     </form>
   )
 }
@@ -141,9 +236,10 @@ function PartnerImage({ partner, index }: { partner: Partner; index: number }) {
   return <PartnerArt category={partner.category} index={index} />
 }
 
-function Carousel({ partners, onSelect, startedAt, brief, onSkip, busy }: {
+function Carousel({ batch, partners, onSelect, startedAt, brief, onSkip, busy }: {
   brief: Brief
   busy: boolean
+  batch: ReturnType<typeof useResearch>
   onSkip: (index: number) => void
   partners: Partner[]
   onSelect: (partner: Partner, index: number) => void
@@ -157,7 +253,7 @@ function Carousel({ partners, onSelect, startedAt, brief, onSkip, busy }: {
   const current = partners[Math.min(active, count - 1)]
   const selected = panel && partners[panel.index]
   function inspect(index: number, contact: boolean) {
-    if (busy) return
+    if (busy || batch.pending) return
     reveal(index, 'instant')
     setPanel({ index, contact })
   }
@@ -234,8 +330,8 @@ function Carousel({ partners, onSelect, startedAt, brief, onSkip, busy }: {
                 <div className="nb-reason"><h3>PRO</h3><p>{partner.pros[1] || partner.pros[0] || partner.rationale}</p></div>
                 <div className="nb-reason"><h3>CONTRA</h3><p>{partner.cons[0] || partner.concern || 'Interesul și disponibilitatea rămân de confirmat.'}</p></div>
               </div>
-              <button type="button" className="nb-detail" aria-haspopup="dialog" aria-label={`Raport pentru ${partner.name}`} disabled={busy} onClick={() => inspect(index, false)}>
-                Vezi raportul <ChevronRight size={17} aria-hidden="true" />
+              <button type="button" className="nb-detail" aria-haspopup="dialog" aria-label={`Raport pentru ${partner.name}`} disabled={busy || batch.pending} onClick={() => inspect(index, false)}>
+                {batch.pending ? 'Așteptăm cercetarea…' : 'Vezi raportul'} <ChevronRight size={17} aria-hidden="true" />
               </button>
             </div>
           </article>
@@ -246,15 +342,17 @@ function Carousel({ partners, onSelect, startedAt, brief, onSkip, busy }: {
       </div>}
       <div className="nb-card-actions">
         <button type="button" className="nb-button" disabled={busy} onClick={() => onSkip(active)}>Skip</button>
-        <button type="button" className="nb-button nb-primary" disabled={busy} aria-haspopup="dialog" onClick={() => inspect(active, true)}>Contactează</button>
+        <button type="button" className="nb-button nb-primary" disabled={busy || batch.pending} aria-haspopup="dialog" onClick={() => inspect(active, true)}>Contactează</button>
       </div>
       <p className="sr-only" aria-live="polite">{current.name} · {active + 1} din {count}</p>
-      {panel && selected && <PartnerDialog partner={selected} brief={brief} contact={panel.contact} onClose={() => setPanel(null)} onAnalyze={() => onSelect(selected, panel.index)} />}
+      {panel && selected && <PartnerDialog batch={batch} partner={selected} brief={brief} contact={panel.contact} onClose={() => setPanel(null)} onAnalyze={() => onSelect(selected, panel.index)} />}
     </div>
   )
 }
 
-function Shortlist({ discovery, brief, onSelect, startedAt, onEdit, onChange }: {
+function Shortlist({ preview, batch, discovery, brief, onSelect, startedAt, onEdit, onChange }: {
+  batch: ReturnType<typeof useResearch>
+  preview: boolean
   discovery: Discovery
   brief: Brief
   onSelect: (partner: Partner, index: number) => void
@@ -302,14 +400,18 @@ function Shortlist({ discovery, brief, onSelect, startedAt, onEdit, onChange }: 
 
   return (
     <section className="nb-result">
+      <BatchResearch state={batch} />
       {discovery.partners.length
-        ? <Carousel partners={discovery.partners} startedAt={startedAt} onSelect={onSelect} brief={brief} onSkip={skip} busy={busy} />
-        : <div className="nb-empty"><h1 tabIndex={-1} data-nb-focus>{discovery.skipped?.length ? 'Ai parcurs toate propunerile' : 'Niciun partener cu surse suficiente'}</h1><p>Încearcă o altă nișă sau caută pe web mai jos.</p><button className="nb-button nb-primary" type="button" onClick={onEdit}>Revino la brief</button></div>}
+        ? <Carousel batch={batch} partners={discovery.partners} startedAt={startedAt} onSelect={onSelect} brief={brief} onSkip={skip} busy={busy} />
+        : <div className="nb-empty"><h1 tabIndex={-1} data-nb-focus>{discovery.skipped?.length ? 'Ai parcurs toate propunerile' : 'Niciun partener cu surse suficiente'}</h1><p>Încearcă o altă nișă sau modifică filtrele.</p><button className="nb-button nb-primary" type="button" onClick={onEdit}>Revino la brief</button></div>}
       {status && <p className="nb-small" role="status">{status}</p>}
       {discovery.partners.length > 0 && <button type="button" className="nb-button nb-back" onClick={onEdit}><ArrowLeft size={18} aria-hidden="true" /> Editează brief-ul</button>}
-      <p className="nb-small nb-criteria">{[brief.title, targetLabels[brief.targetKind], brief.category, brief.genre, brief.city, brief.eventDate.split('-').reverse().join('.'), brief.budgetEur && `Buget: ${brief.budgetEur} €`].filter(Boolean).join(' · ')}</p>
+      <p className="nb-small nb-criteria">{[brief.title, targetLabels[brief.targetKind], brief.category, brief.genres.join(', '), brief.artistType && artistTypes.find(t => t.value === brief.artistType)?.label, brief.city, brief.eventDate.split('-').reverse().join('.'), brief.budgetEur && `Buget: ${brief.budgetEur} €`].filter(Boolean).join(' · ')}</p>
       <p className="nb-small">{discovery.notice || 'Exemplele nu confirmă interesul, bugetul sau disponibilitatea.'}</p>
-      <Research brief={brief} />
+      {!batch.active && !preview && <Research onStart={() => {
+        void batch.search(brief)
+        window.scrollTo(0, 0)
+      }} />}
       <WatchBrief brief={brief} />
     </section>
   )
@@ -322,7 +424,9 @@ function initialBrief(): Brief {
       const saved = JSON.parse(raw)
       const age = Date.now() - saved.created
       if (typeof saved.created === 'number' && age >= 0 && age < 10 * 60 * 1000
-        && saved.brief && Object.keys(blankBrief).every((key) => typeof saved.brief[key] === 'string')) {
+        && saved.brief && Object.keys(blankBrief).every((key) => key === 'genres'
+          ? Array.isArray(saved.brief.genres) && saved.brief.genres.length <= maxGenres && saved.brief.genres.every((g: unknown) => typeof g === 'string')
+          : typeof saved.brief[key] === 'string')) {
         return tidyBrief(saved.brief)
       }
     }
@@ -331,6 +435,7 @@ function initialBrief(): Brief {
 }
 
 function Workflow() {
+  const batch = useResearch()
   const [brief, setBrief] = useState<Brief>(initialBrief)
   const [discovery, setDiscovery] = useState<Discovery | null>(null)
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -338,6 +443,7 @@ function Workflow() {
   const [offer, setOffer] = useState<DealOfferDraft | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [preview, setPreview] = useState(false)
   const [login, setLogin] = useState(false)
   const request = useRef<AbortController | null>(null)
   const stage = offer ? 'offer' : partner ? 'deal' : discovery ? 'shortlist' : 'brief'
@@ -350,6 +456,7 @@ function Workflow() {
       .then((response) => response.ok ? response.json() : null)
       .then((session) => {
         if (session?.mode === 'login') setLogin(true)
+        setPreview(session?.preview === true)
       })
       .catch(() => undefined)
     return () => controller.abort()
@@ -377,11 +484,21 @@ function Workflow() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (request.current) return
+    if (request.current || batch.pending) return
     const payload = briefPayload(brief)
     if (!payload.title || !payload.category || !payload.goal) {
       setError('Completează numele, nișa și obiectivul evenimentului.')
       return
+    }
+    if (payload.genres.length > maxGenres) {
+      setError('Alege cel mult 8 genuri sau interese.')
+      return
+    }
+    const checkbox = event.currentTarget.elements.namedItem('research')
+    batch.reset()
+    if (!preview && checkbox instanceof HTMLInputElement && checkbox.checked) {
+      checkbox.checked = false
+      void batch.search(brief)
     }
     const controller = new AbortController()
     request.current = controller
@@ -407,6 +524,7 @@ function Workflow() {
       }
       const data = asDiscovery(await response.json())
       setSelectedIndex(0)
+      setBrief(current => ({ ...current, genres: payload.genres, genre: '' }))
       setDiscovery(data)
     } catch {
       if (!controller.signal.aborted || timedOut) setError(timedOut ? 'Căutarea a durat prea mult. Încearcă din nou.' : 'Nu am putut căuta parteneri. Verifică dacă serverul este pornit și încearcă din nou.')
@@ -423,8 +541,9 @@ function Workflow() {
     <div className="nb-stage" ref={stageRef} tabIndex={-1}>
       {partner && <div hidden={Boolean(offer)}><Deal brief={tidyBrief(brief)} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
       {offer && <OfferComposer draft={offer} onBack={() => setOffer(null)} />}
-      {!partner && (discovery ? <Shortlist discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={tidyBrief(brief)} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => setDiscovery(null)} />
-        : <DiscoveryForm brief={brief} update={update} submit={submit} pending={pending} error={error} login={login} rememberBrief={rememberBrief} />)}
+      {!partner && (discovery ? <Shortlist preview={preview} batch={batch} discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={tidyBrief(brief)} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => { batch.reset(); setDiscovery(null) }} />
+        : <DiscoveryForm preview={preview} brief={brief} update={update} submit={submit} pending={pending || batch.pending} error={error} login={login} rememberBrief={rememberBrief} />)}
+      {!discovery && !pending && <BatchResearch state={batch} />}
       {!partner && <WatchInbox />}
     </div>
   )

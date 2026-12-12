@@ -113,6 +113,7 @@ class OfferDraft(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     partnerName: str = Field(min_length=1, max_length=120)
     cashAmount: Currency | None
+    cashPayer: Literal["organizer", "partner"] | None = None
     activation: str = Field(min_length=1, max_length=1000)
     deliverables: str = Field(min_length=1, max_length=1000)
 
@@ -234,7 +235,7 @@ def create_offer(terms: OfferDraft, request: Request):
             """INSERT INTO partner_offers
                (recipient_digest, owner_digest, owner_scope, created_at, expires_at, recipient_terms)
                VALUES (?, ?, ?, ?, ?, ?)""",
-            (_digest(recipient_token), _digest(owner_token), scope, created, expires, terms.model_dump_json()),
+            (_digest(recipient_token), _digest(owner_token), scope, created, expires, terms.model_dump_json(exclude={"cashPayer"} if terms.cashPayer is None else set())),
         )
     return {"recipientToken": recipient_token, "ownerToken": owner_token, "expiresAt": _date(expires)}
 

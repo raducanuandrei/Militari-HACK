@@ -78,6 +78,18 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(reopened.status_code, 200)
         self.assertEqual(reopened.json()["response"], answered.json()["response"])
 
+    def test_booking_keeps_the_organizer_as_payer(self):
+        created = self.create(cashPayer="organizer", cashAmount=None)
+        to = BASE + "/reply/" + created["recipientToken"]
+        private = BASE + "/owner/" + created["ownerToken"]
+        self.assertEqual(self.client.get(to).json()["offer"]["cashPayer"], "organizer")
+        self.assertIsNone(self.client.get(to).json()["offer"]["cashAmount"])
+        response = self.client.post(to, json={"action": "counter", "counterAmount": 800})
+        self.assertEqual(response.status_code, 200)
+        saved = self.client.get(private).json()
+        self.assertEqual(saved["offer"]["cashPayer"], "organizer")
+        self.assertEqual(saved["response"]["counterAmount"], 800)
+
     def test_retry_identical_is_idempotent_but_conflict_is_rejected(self):
         created = self.create(cashAmount=None)
         to = BASE + "/reply/" + created["recipientToken"]

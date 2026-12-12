@@ -3,7 +3,7 @@ import { ArrowDownUp, ArrowLeft, ArrowRight, Banknote, ExternalLink, Handshake, 
 import { calculateDeal, parseCustomers, parseEuroCents } from './economics'
 import './deal.css'
 
-export type DealBrief = { title: string; category: string; city: string; audience: string; goal: string; contribution: string; targetKind?: 'brand' | 'artist' | 'creator' }
+export type DealBrief = { title: string; category: string; city: string; audience: string; goal: string; contribution: string; targetKind?: 'brand' | 'artist' | 'creator'; eventDate?: string | null; budgetEur?: number | string | null }
 export type DealPartner = {
   name: string
   category: string
@@ -12,7 +12,7 @@ export type DealPartner = {
   activation: string
   evidence: { title: string; url: string; detail: string }[]
 }
-export type DealOfferDraft = { title: string; partnerName: string; cashAmount: number | null; activation: string; deliverables: string }
+export type DealOfferDraft = { title: string; partnerName: string; cashAmount: number | null; cashPayer?: 'organizer' | 'partner'; activation: string; deliverables: string }
 
 type DealProps = { brief: DealBrief; partner: DealPartner; onBack: () => void; onOffer: (draft: DealOfferDraft) => void }
 
@@ -45,7 +45,7 @@ function sourceUrl(source: string) {
   } catch { return null }
 }
 
-export default function Deal({ brief, partner, onBack, onOffer }: DealProps) {
+function SponsorshipDeal({ brief, partner, onBack, onOffer }: DealProps) {
   const [cash, setCash] = useState('')
   const [organizerCost, setOrganizerCost] = useState('')
   const [organizerTarget, setOrganizerTarget] = useState('')
@@ -102,6 +102,8 @@ export default function Deal({ brief, partner, onBack, onOffer }: DealProps) {
         {isTalent && <p><Info size={16} aria-hidden="true" /> Acest calculator se aplică numai dacă partenerul cofinanțează activarea. Nu estimează onorariul sau disponibilitatea pentru o rezervare. Pentru o colaborare plătită de organizator, lasă suma de mai jos goală și discută onorariul separat.</p>}
         <p><Info size={16} aria-hidden="true" /> Completează ipotezele pe care le ai. Lasă necunoscutele goale; scrie 0 doar când valoarea chiar e zero.</p>
       </div>
+      <details className="nb-deal-surface nb-deal-details nb-deal-assumptions">
+        <summary>Costuri și ipoteze opționale</summary>
       <div className="nb-deal-grid">
         <fieldset className="nb-deal-surface nb-deal-inputs">
           <legend><Banknote size={16} aria-hidden="true" /> Organizator</legend>
@@ -117,6 +119,7 @@ export default function Deal({ brief, partner, onBack, onOffer }: DealProps) {
           <MoneyField label="Clienți noi plătitori" hint="Ipoteza ta, nu o prognoză a aplicației." value={customers} onChange={setCustomers} kind="clients" />
         </fieldset>
       </div>
+      </details>
       <div className="nb-deal-surface nb-deal-cash">
         <MoneyField label="Sumă propusă" hint={`Suma solicitată ${payerPossessive}, care merge către organizator. Lasă gol dacă rămâne de discutat.`} value={cash} onChange={setCash} />
       </div>
@@ -157,4 +160,44 @@ export default function Deal({ brief, partner, onBack, onOffer }: DealProps) {
       </section>
     </section>
   )
+}
+
+function BookingDeal({ brief, partner, onBack, onOffer }: DealProps) {
+  const [cash, setCash] = useState('')
+  const [activation, setActivation] = useState(partner.activation.slice(0, 1000))
+  const [deliverables, setDeliverables] = useState(brief.contribution.slice(0, 1000))
+  const proposed = parseEuroCents(cash)
+  const budget = parseEuroCents(String(brief.budgetEur ?? ''))
+  const valid = (!cash.trim() || proposed !== null) && Boolean(activation.trim())
+  const when = [brief.city, brief.eventDate].filter(Boolean).join(' · ')
+  return <section className="nb-deal" aria-label="Propunere de booking">
+    <button className="nb-deal-back" type="button" onClick={onBack}><ArrowLeft size={17} aria-hidden="true" /> Înapoi la parteneri</button>
+    <header className="nb-deal-intro">
+      <p className="nb-deal-kicker"><Handshake size={16} aria-hidden="true" /> Propunere de booking</p>
+      <h1>{partner.name}</h1>
+      <p>{brief.title}{when ? ' · ' + when : ''}</p>
+    </header>
+    <section className="nb-deal-surface nb-deal-offer">
+      <h2>Cere un onorariu sau propune o sumă</h2>
+      <p>Organizatorul plătește artistul sau creatorul. Disponibilitatea și tariful nu sunt confirmate.</p>
+      <MoneyField label="Onorariu propus (opțional)" hint="Lasă gol ca să ceri o ofertă, nu ca să propui 0 €." value={cash} onChange={setCash} />
+      {budget !== null && <p>Bugetul tău intern: <strong>{euro(budget)}</strong>. Nu se trimite.{proposed !== null && proposed > budget ? ' Suma propusă depășește bugetul.' : ''}</p>}
+      <label className="nb-deal-textfield">Ce propui artistului<textarea rows={3} maxLength={1000} value={activation} onChange={event => setActivation(event.target.value)} /></label>
+      <label className="nb-deal-textfield">Ce include evenimentul (opțional)<textarea rows={2} maxLength={1000} placeholder="Ex. scenă, sonorizare, transport" value={deliverables} onChange={event => setDeliverables(event.target.value)} /></label>
+      <details className="nb-deal-details">
+        <summary>Ce merită confirmat înainte de acord</summary>
+        <ul><li>Data, locația, durata și formatul apariției.</li><li>Onorariul, transportul și condițiile de promovare sau filmare.</li></ul>
+      </details>
+      <button className="nb-deal-next" type="button" disabled={!valid} onClick={() => onOffer({
+        title: brief.title.trim().slice(0,120), partnerName: partner.name.trim().slice(0,120),
+        cashAmount: proposed === null ? null : proposed / 100, cashPayer: 'organizer',
+        activation: activation.trim(), deliverables: deliverables.trim() || 'Detalii de stabilit împreună.',
+      })}>Pregătește oferta <ArrowRight size={18} aria-hidden="true" /></button>
+    </section>
+  </section>
+}
+
+export default function Deal(props: DealProps) {
+  return props.brief.targetKind === 'artist' || props.brief.targetKind === 'creator'
+    ? <BookingDeal {...props} /> : <SponsorshipDeal {...props} />
 }

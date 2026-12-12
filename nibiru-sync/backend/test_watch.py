@@ -55,3 +55,20 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(self.client.post(PATH, json=BRIEF,headers={"origin":"https://else.invalid"}).status_code,403)
         self.assertEqual(self.client.post(PATH,json={**BRIEF,"contribution":"secret"}).status_code,422)
         self.assertEqual(self.client.get(PATH).headers["cache-control"],"no-store")
+
+    def test_watch_retains_selections_without_enabling_paid_research(self):
+        body = {**BRIEF, "genres": ["Trap", "Drum and bass"], "artistType": "dj"}
+        with patch("backend.watch.catalog_partners", return_value=[]) as catalog:
+            self.assertEqual(self.client.post(PATH, json=body).status_code, 201)
+            self.client.get(PATH)
+            saved = catalog.call_args.args[0]
+            self.assertEqual(saved.genres, body["genres"])
+            self.assertEqual(saved.artistType, "dj")
+            self.assertFalse(saved.webResearch)
+        for override in ({"genres": ["x"]*9}, {"artistType": "unknown"}, {"webResearch": True}):
+            self.assertEqual(self.client.post(PATH, json={**body, **override}).status_code, 422)
+
+    def test_watch_preserves_single_genre_legacy_identity(self):
+        old = self.client.post(PATH, json={**BRIEF, "genre": "Pop"})
+        new = self.client.post(PATH, json={**BRIEF, "genres": ["Pop"]})
+        self.assertEqual(new.json()["id"], old.json()["id"])

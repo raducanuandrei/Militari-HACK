@@ -32,3 +32,5 @@ Fluxul propune parteneri pentru activări și colaborări. Nu include rezervări
 Fotografiile din carduri sunt folosite numai după verificarea identității și a dreptului de folosire; [creditele](../apps/web/public/partner-portraits/credits.html) fac parte din aplicație. Gemini poate indica o sursă foto în raportul solicitantului, dar imaginea și linkurile sale nu sunt extrase automat pentru catalog sau linkurile de ofertă.
 
 Pentru artiștii cu lansări verificate, raportul include linkuri directe la piesele de pe YouTube. Nu găzduim, nu copiem și nu redăm automat audio sau video. Dacă sursa nu e confirmată, nu afișăm o piesă ghicită.
+
+La artiști și creatori, propunerea este de booking: organizatorul plătește, onorariul e opțional, iar bugetul intern nu se transmite. La branduri, organizatorul poate propune o contribuție și poate deschide costurile și ipotezele pentru Zona de acord. Niciun tarif sau acord nu este confirmat automat.

@@ -194,3 +194,27 @@ body:has(.nb-report[open]) { overflow:hidden; }
   .nb-partner-header { min-height:clamp(148px,100dvh - 540px,210px); }
   .nb-partner-body { gap:8px; }
 }
+
+/* Searchable preferences: native keyboard plus large touch targets. */
+.nb-row select { width:100%; min-width:0; border:0; background:transparent; color:inherit; font:inherit; font-size:1.11rem; font-weight:700; line-height:1.3; min-height:25px; padding:0; appearance:none; }
+.nb-row select:focus-visible { outline:none; }
+.nb-row select option { background:#160222; }
+.nb-genre-picker { min-width:0; position:relative; }
+.nb-genre-picker input::placeholder { font-size:1rem; }
+.nb-genres { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
+.nb-genres button,.nb-genres-list button { color:inherit; display:flex; gap:6px; justify-content:space-between; align-items:center; min-height:44px; cursor:pointer; padding:8px 13px; font-size:.94rem; text-align:left; overflow-wrap:anywhere; }
+.nb-genres button { background:#381367; border:1px solid #a34cef8c; border-radius:18px; max-width:100%; }
+.nb-genres button svg,.nb-genres-list button svg { flex:none; }
+.nb-genres-list { background:#190729; border:var(--nb-border); border-radius:17px; max-height:min(28dvh,200px); overflow:auto; overscroll-behavior:contain; margin-top:5px; }
+.nb-genres-list button { width:100%; border:0; border-bottom:1px solid #e8cffa21; background:transparent; }
+.nb-genres-list button[aria-selected=true],.nb-genres-list button:hover { background:#500990; }
+.nb-batch-toggle { background:#1b072c; border:var(--nb-border); padding:7px 13px 10px; border-radius:17px; }
+.nb-batch-toggle label { display:flex; align-items:center; gap:10px; min-height:44px; font-size:.94rem; font-weight:690; cursor:pointer; }
+.nb-batch-toggle input { flex:none; width:21px; height:21px; margin:0; accent-color:#9110fb; }
+.nb-batch-toggle p { color:var(--text-muted); font-size:.78rem; }
+.nb-batch { max-width:var(--nb-max); width:100%; min-width:0; margin:0 auto 10px; border:var(--nb-border); border-radius:16px; background:#1a092e; padding:10px; }
+.nb-batch > p { display:flex; align-items:center; gap:10px; }
+.nb-batch > p svg { flex:none; }
+.nb-batch-toggle label:has(input:disabled) { color:var(--text-muted); cursor:default; }
+.nb-detail:disabled { color:var(--text-muted); cursor:wait; }
+.nb-niche { font-size:.94rem; min-height:44px; }

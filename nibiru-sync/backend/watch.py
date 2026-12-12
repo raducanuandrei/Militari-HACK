@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 import json
 import os
 from pathlib import Path
+from typing import Annotated
 import secrets
 import sqlite3
 from zoneinfo import ZoneInfo
@@ -11,7 +12,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from .discovery import EventBrief, TargetKind, catalog_partners, normalize
+from .discovery import ArtistType, EventBrief, TargetKind, catalog_partners, normalize
 
 router = APIRouter(prefix="/api/v1/partners/watch")
 CAP = 12
@@ -25,6 +26,8 @@ class Watch(BaseModel):
     goal: str = Field(default="", max_length=120)
     targetKind: TargetKind = "brand"
     genre: str = Field(default="", max_length=100)
+    genres: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(default_factory=list, max_length=8)
+    artistType: ArtistType = ""
     eventDate: date | None = None
     budgetEur: float | None = Field(default=None, ge=0, le=10_000_000, allow_inf_nan=False)
     partnerName: str = Field(default="", max_length=120)
@@ -103,7 +106,17 @@ def create(body: Watch, request: Request, response: Response):
     if body.followupDate and not today <= body.followupDate <= today + timedelta(days=366):
         raise HTTPException(422, "Alege o dată de follow-up din următoarele 12 luni.")
     owner = _owner(request, True)
-    payload = body.model_dump_json()
+    # Preserve the legacy identity for existing single-choice watches.
+    if body.targetKind != "artist":
+        body.artistType = ""
+    if body.genres:
+        body.genre = body.genres[0]
+    omit = set()
+    if len(body.genres) <= 1:
+        omit.add("genres")
+    if not body.artistType:
+        omit.add("artistType")
+    payload = body.model_dump_json(exclude=omit)
     with _db() as db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT id FROM watches WHERE owner=? AND payload=?", (owner, payload)).fetchone()

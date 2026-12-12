@@ -5,6 +5,7 @@ export type OfferDraft = {
   title: string
   partnerName: string
   cashAmount: number | null
+  cashPayer?: "organizer" | "partner"
   activation: string
   deliverables: string
 }
@@ -107,7 +108,7 @@ function Terms({ offer }: { offer: OfferDraft }) {
   return (
     <dl className="nib-offer-terms">
       <div><dt>Partener propus</dt><dd>{offer.partnerName}</dd></div>
-      <div><dt>Contribuția partenerului</dt><dd>{money(offer.cashAmount)}</dd></div>
+      <div><dt>{offer.cashPayer === "organizer" ? "Onorariu plătit de organizator" : "Contribuția partenerului"}</dt><dd>{money(offer.cashAmount)}</dd></div>
       <div><dt>Activare</dt><dd>{offer.activation}</dd></div>
       <div><dt>Ce include</dt><dd>{offer.deliverables}</dd></div>
     </dl>
@@ -224,6 +225,7 @@ export function OfferComposer({ draft, onBack }: { draft: OfferDraft; onBack: ()
         title: draft.title,
         partnerName: draft.partnerName,
         cashAmount: draft.cashAmount,
+        ...(draft.cashPayer ? { cashPayer: draft.cashPayer } : {}),
         activation: terms.activation.trim(),
         deliverables: terms.deliverables.trim(),
       })

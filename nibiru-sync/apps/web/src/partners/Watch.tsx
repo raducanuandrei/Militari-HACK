@@ -5,7 +5,7 @@ import './watch.css'
 type WatchInput = {
   title: string; category: string; city: string; goal: string
   targetKind?: 'brand' | 'artist' | 'creator'
-  genre?: string; eventDate?: string | null; budgetEur?: string | number | null
+  genre?: string; genres?: string[]; artistType?: string; eventDate?: string | null; budgetEur?: string | number | null
 }
 type Item = {
   id: string; title: string; category: string; targetKind: string; newPartners: string[]
@@ -19,7 +19,8 @@ function payload(brief: WatchInput, follow?: { partnerName: string; followupDate
   const num = String(brief.budgetEur ?? '').trim().replace(',', '.')
   return {
     title: brief.title, category: brief.category, city: brief.city, goal: brief.goal,
-    targetKind: brief.targetKind ?? 'brand', genre: brief.genre ?? '', eventDate: brief.eventDate || null,
+    targetKind: brief.targetKind ?? 'brand', genre: brief.genres?.[0] ?? brief.genre ?? '', genres: brief.genres ?? [],
+    artistType: brief.targetKind === 'artist' ? brief.artistType ?? '' : '', eventDate: brief.eventDate || null,
     budgetEur: num !== '' && Number.isFinite(Number(num)) ? Number(num) : null,
     ...follow,
   }

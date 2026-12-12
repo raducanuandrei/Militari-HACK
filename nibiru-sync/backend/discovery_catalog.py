@@ -21,6 +21,7 @@ class Precedent:
     source_summary: str
     activation: str
     target_kind: str = "brand"
+    artist_type: str = ""
 
 
 CATALOG = (
@@ -152,7 +153,7 @@ CATALOG += (
         "https://untold.com/news/0dbdb4be-9bae-4bc1-a417-94a105dc083f",
         "Organizatorul a anunțat-o în programul scenei principale la ediția din 2024.",
         "Propune un moment live; clarifică onorariul, fereastra de promovare și eventualele drepturi de filmare.",
-        "artist",
+        "artist", "solo",
     ),
     Precedent(
         "Delia", "Artist · pop și spectacol", "https://electriccastle.ro/ec-mag/303/electric-castle-8-something-bold-something-new-something-to-borrow-and-share-too",
@@ -162,7 +163,7 @@ CATALOG += (
         "https://electriccastle.ro/ec-mag/303/electric-castle-8-something-bold-something-new-something-to-borrow-and-share-too",
         "Electric Castle a inclus-o pe Delia în programul public al ediției a opta.",
         "Propune un format scenic clar. Confirmă separat condițiile tehnice, audiența și promovarea.",
-        "artist",
+        "artist", "solo",
     ),
     Precedent(
         "Subcarpați", "Artist · hip-hop și folclor", "https://electriccastle.ro/previous-editions",
@@ -173,7 +174,7 @@ CATALOG += (
         "https://electriccastle.ro/previous-editions",
         "Organizatorul include Subcarpați în arhiva publică a artiștilor din edițiile trecute.",
         "Propune un moment de program centrat pe legătura dintre public și muzica locală.",
-        "artist",
+        "artist", "band",
     ),
     Precedent(
         "INNA", "Artist · pop și dance", "https://globalrecords.com/our-artists/inna/",
@@ -183,7 +184,7 @@ CATALOG += (
         "https://vip.globalrecords.com/bilete-the-concert-drive-in-56011/",
         "Organizatorul o listează în programul The Concert Drive-In, un eveniment susținut de Lidl și Mastercard.",
         "Propune un concert sau o apariție cu livrabile distincte; confirmă separat bugetul și drepturile de conținut.",
-        "artist",
+        "artist", "solo",
     ),
     Precedent(
         "Cătălin Bordea", "Artist · stand-up", "https://globaltalentunited.com/talents/catalin-bordea/",
@@ -193,7 +194,7 @@ CATALOG += (
         "https://globaltalentunited.com/talents/catalin-bordea/",
         "Agenția documentează activitatea profesională de actor și de comediant de stand-up.",
         "Propune un moment de stand-up cu durată și temă convenite, nu o recomandare sau o rezervare de talent.",
-        "artist",
+        "artist", "comedian",
     ),
     Precedent(
         "JamilaCuisine", "Creator · rețete video", "https://jamilacuisine.ro/",
@@ -278,7 +279,7 @@ CATALOG += (
         "https://m.iabilet.ro/bilete-arena-de-vara-costinesti-concert-mgk666-67067/",
         "Anunțul de concert din Costinești prezintă un show de trap pe 21 august 2021.",
         "Cere echipei de booking o ofertă pentru un set live. Separă onorariul de transport, producție și drepturile de filmare.",
-        "artist",
+        "artist", "solo",
     ),
     Precedent(
         "Killa Fonic", "Artist · trap și hip-hop", "https://globaltalentunited.com/talents/killa-fonic/",
@@ -288,7 +289,7 @@ CATALOG += (
         "https://vip.globalrecords.com/bilete-beach-please-festival-2023-76455/",
         "Programul public al ediției din Costinești îl include printre artiștii români.",
         "Propune un set live cu un teaser filmat. Confirmă separat drepturile de utilizare și perioada de exclusivitate.",
-        "artist",
+        "artist", "solo",
     ),
     Precedent(
         "Iuliana Beregoi", "Creator · vlog și muzică", "https://globaltalentunited.com/talents/iuliana-beregoi/",
@@ -332,18 +333,6 @@ CATALOG += (
     ),
 )
 
-# These are public professional pages, not an assertion of representation.
-# An event or ticketing site must never be treated as the artist's agent.
-PROFESSIONAL_PAGES = {
-    row.name: row.website for row in CATALOG
-    if row.website.startswith(("https://globaltalentunited.com/talents/", "https://www.mgk666.ro/"))
-}
-# These two files have corresponding attribution in the web client.
-PORTRAITS = {
-    "INNA": "/partner-portraits/artist-inna.jpg",
-    "Irina Rimes": "/partner-portraits/artist-irina-rimes.jpg",
-}
-
 # These are event-genre precedents only, not booking pages or rate cards.
 _FESTIVAL = "https://beach-please.ro/previous-editions"
 CATALOG += tuple(
@@ -352,7 +341,7 @@ CATALOG += tuple(
         ("hip", "hop", "trap", "festival", "muzica"), ("exposure", "acquisition"),
         ("scena", "show", "bilete"), f"{name} · Beach, Please! 2022", _FESTIVAL,
         f"Arhiva organizatorului menționează {name} în programul din Costinești, într-un context hip-hop și trap.",
-        activation, "artist",
+        activation, "artist", "solo",
     )
     for name, activation in (
         ("Ian", "Propune un set de seară. Cere durata, necesarul tehnic și o ofertă pentru data aleasă."),
@@ -361,3 +350,56 @@ CATALOG += tuple(
         ("Bvcovia", "Propune un moment live și o sesiune scurtă de întrebări, cu spațiul și durata stabilite înainte."),
     )
 )
+
+CATALOG += (
+    Precedent(
+        "Manuel Riva", "DJ · melodic house și dance", "https://manuelriva.com/",
+        ("music",), (), ("dance", "house", "indie", "electronica", "dj", "club"),
+        ("exposure", "acquisition"), ("scena", "show", "promovare"),
+        "Manuel Riva · seturi de club și festival",
+        "https://manuelriva.com/",
+        "Artistul descrie proiectele sale de melodic house și indie dance și publică o secțiune de booking.",
+        "Propune un DJ set și verifică durata, echipamentul și intervalul necesar pentru schimbarea scenei.",
+        "artist", "dj",
+    ),
+    Precedent(
+        "DJ Project", "Duo de DJ · dance", "https://globaltalentunited.com/talents/dj-project/",
+        ("music",), (), ("dance", "dj", "concert", "muzica"),
+        ("exposure", "acquisition"), ("scena", "bilete", "promovare"),
+        "DJ Project · duo de producători și DJ",
+        "https://globaltalentunited.com/talents/dj-project/",
+        "Agenția descrie proiectul dance al celor doi DJ și colaborările cu mai mulți soliști.",
+        "Cere oferta pentru formula exactă de pe scenă. Confirmă separat vocile invitate.",
+        "artist", "dj",
+    ),
+    Precedent(
+        "byron", "Trupă · rock alternativ", "https://overground.ro/roster/byron/",
+        ("music", "culture"), ("bucuresti",), ("rock", "alternative", "concert", "festival", "muzica", "simfonic"),
+        ("exposure", "acquisition"), ("scena", "show", "bilete"),
+        "byron · Minunata lume nouă, 2025",
+        "https://overground.ro/roster/byron/",
+        "Overground prezintă concertele de festival și spectacolul simfonic al trupei la Sala Palatului din București.",
+        "Întreabă despre formatul de festival, instrumentele necesare și timpul pentru proba de sunet.",
+        "artist", "band",
+    ),
+)
+
+# These are public professional pages, not an assertion of representation.
+# An event or ticketing site must never be treated as the artist's agent.
+PROFESSIONAL_PAGES = {
+    row.name: row.website for row in CATALOG
+    if row.website.startswith(("https://globaltalentunited.com/talents/", "https://www.mgk666.ro/",
+                               "https://manuelriva.com/", "https://overground.ro/roster/"))
+}
+PROFESSIONAL_PAGES.update({
+    "INNA": "https://www.innaofficial.com/contact",
+    "Irina Rimes": "https://globaltalentunited.com/talents/irina-rimes/",
+})
+
+# Each file has corresponding attribution in the web client.
+PORTRAITS = {
+    "Killa Fonic": "/partner-portraits/artist-killa-fonic.jpg",
+    "Delia": "/partner-portraits/artist-delia.jpg",
+    "INNA": "/partner-portraits/artist-inna.jpg",
+    "Irina Rimes": "/partner-portraits/artist-irina-rimes.jpg",
+}

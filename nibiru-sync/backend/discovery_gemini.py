@@ -104,16 +104,18 @@ def _decode(payload: dict) -> ResearchResult:
     return ResearchResult(answer="".join(answers), sources=sources, suggestionsHtml="".join(widgets))
 
 
-def _prompt(kind: str, niche: str, city: str, goal: str, genre: str, partner: str) -> str:
+def _prompt(kind: str, niche: str, city: str, goal: str, genre: str, partner: str, artist_type: str = "") -> str:
     subject = {"artist": "artiști", "creator": "creatori de conținut", "brand": "branduri"}[kind]
     focus = (f"Analizează doar profilul profesional {partner} ({subject})." if partner else
              f"Identifică până la cinci propuneri de {subject} cu activitate publică în România.")
     return (
         f"{focus} Nișa: {niche}. Zona: {city}. Obiectivul: {goal}. "
-        + (f"Preferința de format: {genre}. " if genre else "")
+        + (f"Limitează selecția la tipul: {artist_type}. " if artist_type else "")
+        + (f"Caută cel puțin unul dintre genurile sau formatele: {genre}. " if genre else "")
         + "Caută pe web, în surse oficiale ale organizatorilor, companiilor sau agențiilor. "
         "În română, text simplu, indică pentru fiecare nume un precedent datat cu sursă, "
-        "ce s-ar potrivi și ce ar trebui confirmat. Dacă nu ai dovezi, spune asta. "
+        "ce s-ar potrivi și ce ar trebui confirmat. Distinge genul unui festival de cel al unui artist. "
+        "Verifică identitatea profesională pentru nume similare. Dacă nu ai dovezi, spune asta. "
         "Menționează tarife doar dacă sunt publicate oficial, cu data, contextul și moneda, "
         "niciodată ca ofertă pentru evenimentul viitor. Nu presupune disponibilitate, audiență sau ROI. "
         "Dacă există o fotografie reprezentativă într-un kit de presă oficial ori o colecție cu licență reutilizabilă, "
@@ -125,7 +127,7 @@ def _prompt(kind: str, niche: str, city: str, goal: str, genre: str, partner: st
 
 async def research_web(
     *, subject: str, kind: str, niche: str, city: str, goal: str, genre: str, partner: str,
-    client_factory=httpx.AsyncClient,
+    artist_type: str = "", client_factory=httpx.AsyncClient,
 ) -> ResearchResult:
     global _busy
     key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -141,7 +143,7 @@ async def research_web(
     if _busy or len(_started) >= 12 or sum(sub == subject for _, sub in _started) >= 6:
         raise HTTPException(429, "Cercetarea este ocupată sau limita orară a fost atinsă. Încearcă mai târziu.")
     body = {
-        "model": model, "input": _prompt(kind, niche, city, goal, genre, partner),
+        "model": model, "input": _prompt(kind, niche, city, goal, genre, partner, artist_type),
         "tools": [{"type": "google_search"}], "store": False,
         "generation_config": {"max_output_tokens": 4096},
     }

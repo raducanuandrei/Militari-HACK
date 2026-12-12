@@ -61,8 +61,13 @@ class DiscoveryV2Test(unittest.TestCase):
             out = self.client.post(DISCOVER, json=BRIEF)
             pool = out.json()["partners"] + out.json()["reserve"]
             self.assertEqual(len(out.json()["partners"]), 5)
-            self.assertGreaterEqual(len(pool), 6)
-            self.assertFalse(out.json()["hasMore"])
+            self.assertEqual(len(pool), 10)
+            self.assertTrue(out.json()["hasMore"])
+            last = self.client.post(DISCOVER, json={**BRIEF, "excludeIds": [p["id"] for p in pool]}).json()
+            self.assertFalse(last["hasMore"])
+            self.assertEqual(last["reserve"], [])
+            self.assertEqual(len(last["partners"]), 3)
+            self.assertFalse({p["id"] for p in last["partners"]} & {p["id"] for p in pool})
             self.assertEqual(len(pool), len({p["id"] for p in pool}))
             self.assertTrue(all(p["targetKind"] == "artist" for p in pool))
             self.assertTrue(all(0 <= p["fit"] <= 100 and 0 <= p["risk"] <= 100 and p["costEur"] is None for p in pool))
@@ -78,7 +83,8 @@ class DiscoveryV2Test(unittest.TestCase):
             live.assert_not_awaited()
 
     def test_genre_changes_ranking_and_marks_absent_evidence(self):
-        top = catalog_partners(EventBrief(**{**BRIEF, "genre": "Dance", "city": "", "audience": ""}), limit=5)
+        top = catalog_partners(EventBrief(**{**BRIEF, "genre": "Dance", "city": "", "audience": "",
+                                              "artistType": "solo"}), limit=12)
         self.assertEqual(top[0].name, "INNA")
         self.assertEqual(top[0].imageUrl, "/partner-portraits/artist-inna.jpg")
         self.assertIn("nu este documentat", " ".join(top[-1].cons))
@@ -97,8 +103,71 @@ class DiscoveryV2Test(unittest.TestCase):
         for changed in (
             {"budgetEur": True}, {"budgetEur": -1}, {"budgetEur": 10_000_001}, {"eventDate": 123},
             {"eventDate": "2027-02-29"}, {"genre": "x"*101}, {"excludeNames": [1]}, {"excludeIds": ["x"]*101},
+            {"genres": ["a"] * 9}, {"genres": ["a" * 61]}, {"genres": [" "]}, {"artistType": "unverified"},
         ):
             self.assertEqual(self.client.post(DISCOVER, json={**BRIEF, **changed}).status_code, 422)
+
+    def test_multi_genre_any_match_deduplicates_without_score_inflation(self):
+        def read(**filters):
+            response = self.client.post(DISCOVER, json={**BRIEF, **filters}).json()
+            return {p["name"]: p for p in response["partners"] + response["reserve"]}
+        mixed = read(genres=["Trap", "trap", "Dance"], artistType="solo")
+        self.assertEqual(mixed["MGK666"]["fit"], read(artistType="solo")["MGK666"]["fit"])
+        self.assertEqual(mixed["INNA"]["fit"], read(genre="Dance", artistType="solo")["INNA"]["fit"])
+        self.assertIn("Gen sau format comun: Trap.", mixed["MGK666"]["pros"])
+        self.assertIn("Gen sau format comun: Dance.", mixed["INNA"]["pros"])
+        self.assertTrue(all(p["artistType"] == "solo" for p in mixed.values()))
+        self.assertEqual(read(genres=["hiphop"]), read(genre="Hip-hop"))
+        self.assertNotIn("Trap", " ".join(read(genres=["Pop"], artistType="solo")["MGK666"]["pros"]))
+
+    def test_artist_types_are_hard_constraints_not_a_hidden_fallback(self):
+        for kind, niche, expected in (
+            ("dj", "Muzică", {"Manuel Riva", "DJ Project"}),
+            ("band", "Muzică", {"Subcarpați", "byron"}),
+            ("comedian", "Cultură", {"Cătălin Bordea"}),
+            ("comedian", "Sport", set()),
+        ):
+            response = self.client.post(DISCOVER, json={**BRIEF, "artistType": kind, "category": niche}).json()
+            pool = response["partners"] + response["reserve"]
+            self.assertEqual({p["name"] for p in pool}, expected)
+            self.assertTrue(all(p["artistType"] == kind for p in pool))
+        brand = {**BRIEF, "targetKind": "brand"}
+        self.assertEqual(self.client.post(DISCOVER, json=brand).json(),
+                         self.client.post(DISCOVER, json={**brand, "artistType": "band"}).json())
+
+    def test_nonlegacy_filters_do_not_trigger_fallback_brave_search(self):
+        with patch("backend.discovery.discover_web", new_callable=AsyncMock) as live:
+            out = self.client.post(DISCOVER, json={**BRIEF, "artistType": "dj", "webResearch": True}, headers=self.auth)
+            self.assertEqual(out.json()["mode"], "catalog")
+            self.assertTrue(all(p["artistType"] == "dj" for p in out.json()["partners"]))
+            live.assert_not_awaited()
+
+    def test_portraits_are_attributed_local_matches_only(self):
+        from pathlib import Path
+        from backend.discovery_catalog import PORTRAITS
+        root = Path(__file__).resolve().parents[1] / "apps" / "web" / "public"
+        credits = (root / "partner-portraits" / "credits.html").read_text(encoding="utf-8")
+        rows = catalog_partners(EventBrief(**BRIEF), limit=100)
+        self.assertEqual({p.name for p in rows if p.imageUrl}, set(PORTRAITS))
+        for p in rows:
+            if p.imageUrl:
+                self.assertEqual(p.imageUrl, "/partner-portraits/" + p.id + ".jpg")
+                self.assertTrue((root / p.imageUrl[1:]).is_file())
+                self.assertIn(p.id, credits)
+
+    def test_only_canonical_multi_genres_and_type_sent_for_one_batch(self):
+        with patch("backend.discovery.research_web", new_callable=AsyncMock, return_value=gemini._decode(REPLY)) as call:
+            response = self.client.post(RESEARCH, json={
+                **BRIEF, "genres": ["dnb", "Drum and bass", "house", "unknown", "electronică"],
+                "artistType": "dj", "webResearch": True,
+            }, headers=self.auth)
+            self.assertEqual(response.status_code, 200)
+            call.assert_awaited_once_with(subject="u1", kind="artist", niche="Muzică și festivaluri", city="Costinești",
+                                          goal="expunere", genre="Drum and bass, House, Electronică", partner="", artist_type="DJ")
+            text = gemini._prompt("artist", "Muzică", "Costinești", "expunere", "Drum and bass, House", "", "DJ")
+            self.assertIn("tipul: DJ", text)
+            self.assertIn("Drum and bass, House", text)
+            self.assertNotIn("private_", text)
 
     def test_requires_explicit_same_origin_authenticated_non_demo_user(self):
         live_brief = {**BRIEF, "webResearch": True}
@@ -128,7 +197,7 @@ class DiscoveryV2Test(unittest.TestCase):
             self.assertEqual(result.status_code, 200)
             self.assertIn("no-store", result.headers["cache-control"])
             call.assert_awaited_once_with(subject="u1", kind="artist", niche="Muzică și festivaluri", city="România",
-                                          goal="expunere", genre="", partner="MGK666")
+                                          goal="expunere", genre="", partner="MGK666", artist_type="")
             self.assertEqual(result.json(), {
                 "answer": "  Precedent\nDe confirmat.", "suggestionsHtml": WIDGET,
                 "sources": [{"title": "Public source", "url": "https://source.ro/event"}],

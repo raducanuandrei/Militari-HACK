@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Calendar, CheckCircle2, ChevronRight, Coins, Copy, FileText, Info, Send, UserRound } from 'lucide-react'
 import { invitation } from './discoveryModel'
 import type { Brief, Partner, TargetKind } from './discoveryModel'
-import { Research } from './Research'
+import { BatchResearch } from './Research'
+import type { useResearch } from './useResearch'
 import { WatchFollowup } from './Watch'
 import { musicPreview } from './musicPreview'
 
@@ -50,7 +51,8 @@ function Contact({ brief, partner }: { brief: Brief; partner: Partner }) {
   </div>
 }
 
-export function PartnerDialog({ brief, partner, contact, onClose, onAnalyze }: {
+export function PartnerDialog({ batch, brief, partner, contact, onClose, onAnalyze }: {
+  batch: ReturnType<typeof useResearch>
   brief: Brief; partner: Partner; contact: boolean; onClose: () => void; onAnalyze: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -123,7 +125,10 @@ export function PartnerDialog({ brief, partner, contact, onClose, onAnalyze }: {
           : <p><a className="nb-site" href={`https://commons.wikimedia.org/w/index.php?title=Special%3AMediaSearch&type=image&search=${encodeURIComponent(partner.name)}`} target="_blank" rel="noopener noreferrer">Caută o fotografie pe Wikimedia Commons <ArrowUpRight size={14} aria-hidden="true" /></a></p>}
         {brief.targetKind !== 'brand' && <p>Calculatorul ofertei estimează o cofinanțare. Nu estimează tariful de booking.</p>}
       </details>
-      <Research brief={brief} partnerName={partner.name} />
+      {batch.active && <details className="nb-research">
+        <summary>Rezultatul web al căutării <ChevronRight size={17} aria-hidden="true" /></summary>
+        <BatchResearch state={batch} />
+      </details>}
     </div>
     <footer className="nb-card-actions">
       <button type="button" className="nb-button" onClick={onClose}>Înapoi</button>
