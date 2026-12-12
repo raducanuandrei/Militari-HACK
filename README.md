@@ -39,7 +39,11 @@ Demo-ul public nu trimite mesaje, nu procesează plăți și nu rulează Gemini 
 
 ## Video de prezentare
 
-Linkul către video va fi adăugat aici. Între timp, demo-ul de mai sus se poate încerca direct.
+[Vezi clipul de prezentare SYNQ (27 s, MP4, în engleză)](docs/media/synq-prezentare.mp4)
+
+Clipul arată aplicația reală, filmată în preview-ul static al acestei ramuri (commitul 0093cdb), fără cont: brief → cinci opțiuni → raport → pachet și cost → Connect → Campanii și clasamente. Dashboardul folosește exemplul cu date fictive, marcat „Preview · Fictional data”. Bugetul și onorariul din clip sunt valori de test. Clipul nu arată plăți procesate, escrow sau căutare Gemini live.
+
+Credite: fotografia BRomania de pe primul card este de BRomania (Matei Dima), [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Matei_Dima_-_unboxing_skit.jpg), licență [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Beatul este „Nibiru Sync Reveal”, furnizat de echipă.
 
 ## Tehnologii și transparență
 
