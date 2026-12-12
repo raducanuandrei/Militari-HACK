@@ -17,6 +17,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import discovery_gemini as provider
+from . import discovery_media as commons
 from .discovery import (
     EventBrief, Evidence, Partner, NICHES, GOALS, PUBLIC_CITIES, PUBLIC_GOALS, PUBLIC_NICHES,
     PUBLIC_TYPES, PUBLIC_GENRES, PUBLIC_BRAND_INTERESTS, normalize, _excluded, _genres,
@@ -72,6 +73,7 @@ GENRE_TAGS = {
 
 class LivePartner(Partner):
     portraitId: str | None = None
+    media: commons.CommonsMedia | None = None
 
 
 class LiveResult(BaseModel):
@@ -134,9 +136,11 @@ def _query(brief: EventBrief, tags: dict[str, str]) -> str:
         scope = f"VALUES ?tag {{ {allowed} }} ?topic rdfs:label ?tag . " + scope
     elif brief.targetKind == "brand":
         scope += " ?topic rdfs:label ?tag . FILTER(LANG(?tag) = 'en')"
-    return f"""SELECT DISTINCT ?item ?name ?role ?tag WHERE {{
+    media_property = "P154" if brief.targetKind == "brand" else "P18"
+    return f"""SELECT DISTINCT ?item ?name ?role ?tag ?media WHERE {{
       {scope}
       ?item rdfs:label ?name . FILTER(LANG(?name) = 'en')
+      OPTIONAL {{ ?item wdt:{media_property} ?media }}
     }} LIMIT 50"""
 
 
@@ -146,6 +150,7 @@ class Fact:
     role: str
     artist_type: str
     tags: list[str] = field(default_factory=list)
+    images: set[str] = field(default_factory=set)
 
     @property
     def topic(self) -> str:
@@ -196,6 +201,9 @@ def _facts(payload: dict, brief: EventBrief, tags: dict[str, str]) -> dict[str, 
                 continue
             seen.add(normalized)
             facts[key] = Fact(name=name, role=role, artist_type=kind if brief.targetKind == "artist" else "")
+        title = commons.file_title(row.get("media"))
+        if title:
+            facts[key].images.add(title)
         topic = tags.get(tag.lower(), tag)
         if topic and topic not in facts[key].tags:
             facts[key].tags.append(topic)
@@ -355,6 +363,7 @@ async def live(brief: EventBrief, request: Request, response: Response) -> LiveR
         starts.popleft()
     if provider._busy or now < _retry_until or len(starts) >= 12 or sum(sub == subject for _, sub in starts) >= 6:
         raise HTTPException(429, "Căutarea este ocupată sau limita orară a fost atinsă.")
+    user_agent = "NibiruSync/1.0 (+" + os.environ["NIBIRU_WIKIDATA_CONTACT"].strip() + ")"
     provider._busy = True
     starts.append((now, subject))
     service = "Wikidata"
@@ -363,7 +372,7 @@ async def live(brief: EventBrief, request: Request, response: Response) -> LiveR
             async with asyncio.timeout(10), client.stream(
                 "GET", WDQS, params={"format": "json", "query": _query(brief, tags)},
                 headers={"Accept": "application/sparql-results+json", "Accept-Encoding": "identity",
-                         "User-Agent": "NibiruSync/1.0 (+" + os.environ["NIBIRU_WIKIDATA_CONTACT"].strip() + ")"},
+                         "User-Agent": user_agent},
             ) as source:
                 facts = _facts(await _json(source), brief, tags)
             if not facts:
@@ -374,7 +383,21 @@ async def live(brief: EventBrief, request: Request, response: Response) -> LiveR
                 headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip(),
                          "Api-Revision": "2026-05-20", "Accept-Encoding": "identity"},
             ) as reply:
-                return _result(await _json(reply), facts, brief)
+                result = _result(await _json(reply), facts, brief)
+            # Do not let Gemini choose files. Only bind one unambiguous fact per
+            # accepted QID and prefer the existing reviewed local portraits.
+            winners = result.partners + result.reserve
+            titles = {}
+            for partner in winners:
+                images = facts[partner.id.removeprefix("wd-")].images
+                if not partner.portraitId and len(images) == 1:
+                    titles[partner.id] = next(iter(images))
+            if titles:
+                verified = await commons.lookup(client, set(titles.values()), user_agent)
+                for p in winners:
+                    if p.id in titles:
+                        p.media = verified.get(titles[p.id])
+            return result
     except (TimeoutError, httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError, RecursionError):
         raise HTTPException(502, f"{service} nu a returnat un rezultat complet. Încearcă mai târziu.") from None
     finally:

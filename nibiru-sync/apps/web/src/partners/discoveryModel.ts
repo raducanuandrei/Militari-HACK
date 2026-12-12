@@ -16,6 +16,13 @@ export type Brief = {
   budgetEur: string
 }
 export type Evidence = { title: string; url: string; detail: string }
+export type Portrait = {
+  url: string
+  credit: string
+  creditUrl: string
+  logo?: boolean
+  commons?: { title: string; artist: string; license: string; licenseUrl: string }
+}
 export type Partner = {
   live?: true
   id: string
@@ -25,7 +32,7 @@ export type Partner = {
   pros: string[]
   cons: string[]
   contactUrl: string
-  portrait?: { url: string; credit: string; creditUrl: string; logo?: boolean }
+  portrait?: Portrait
   name: string
   category: string
   website: string
@@ -59,6 +66,36 @@ function object(value: unknown): Record<string, unknown> {
 
 function displayText(value: unknown, limit = 450): string {
   return typeof value === 'string' ? value.trim().slice(0, limit) : ''
+}
+
+// The live endpoint resolves Wikidata P18/P154 and validates Commons licensing.
+// Treat its payload as untrusted: a file, thumbnail and license must agree before
+// the browser may contact the single allowlisted image host. Never render HTML.
+function commonsPortrait(raw: unknown, kind: unknown): Portrait | undefined {
+  const { title, artist, thumbnailUrl, sourceUrl, license, licenseUrl } = object(raw)
+  if (typeof title !== 'string' || typeof artist !== 'string' || typeof thumbnailUrl !== 'string'
+      || typeof sourceUrl !== 'string' || typeof license !== 'string' || typeof licenseUrl !== 'string') return
+  if (!title.trim() || !artist.trim() || title.length > 300 || artist.length > 300
+      || /[<>\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(title + artist)
+      || /[/\\?#%]/.test(title) || !/\.(jpe?g|png|webp|svg)$/i.test(title)) return
+  const by = /^CC BY(-SA)? (2\.0|2\.5|3\.0|4\.0)$/.exec(license)
+  const canonical = license === 'CC0 1.0' ? 'https://creativecommons.org/publicdomain/zero/1.0/'
+    : by ? 'https://creativecommons.org/licenses/by' + (by[1] ? '-sa' : '') + '/' + by[2] + '/' : ''
+  if (!canonical || licenseUrl !== canonical) return
+
+  const thumb = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/thumb\/[a-f0-9]\/[a-f0-9]{2}\/([^/?#\\]+)\/([1-9]\d{2,3})px-([^/?#\\]+)$/.exec(thumbnailUrl)
+  const file = /^https:\/\/commons\.wikimedia\.org\/wiki\/File:([^/?#\\]+)$/.exec(sourceUrl)
+  if (!thumb || !file || Number(thumb[2]) < 120 || Number(thumb[2]) > 1280) return
+  const name = title.replaceAll(' ', '_')
+  try {
+    const decode = (segment: string) => decodeURIComponent(segment).replaceAll(' ', '_')
+    if (decode(thumb[1]) !== name || decode(file[1]) !== name
+        || decode(thumb[3]) !== name + (/\.svg$/i.test(name) ? '.png' : '')) return
+  } catch { return }
+  return {
+    url: thumbnailUrl, logo: kind === 'brand', credit: artist + ' · ' + license, creditUrl: sourceUrl,
+    commons: { title, artist, license, licenseUrl },
+  }
 }
 
 function score(value: unknown) {
@@ -106,7 +143,9 @@ export function asDiscovery(value: unknown, exclude: Partner[] = []): Discovery 
       ...(live ? { live: true } as const : {}),
       id, fit: live ? null : score(row.fit), risk: live ? null : score(row.risk),
       pros: reasons(row.pros), cons: reasons(row.cons),
-      contactUrl: secureUrl(row.contactUrl), portrait: Object.hasOwn(portraits, portraitId) ? portraits[portraitId] : undefined,
+      contactUrl: secureUrl(row.contactUrl),
+      portrait: Object.hasOwn(portraits, portraitId) ? portraits[portraitId]
+        : live ? commonsPortrait(row.media, row.targetKind) : undefined,
       costEur: !live && typeof row.costEur === 'number' && Number.isFinite(row.costEur) && row.costEur >= 0 ? row.costEur : null,
       name, category: displayText(row.category, 100), website: secureUrl(row.website),
       rationale, activation, concern: displayText(row.concern ?? row.risk, 260), evidence,

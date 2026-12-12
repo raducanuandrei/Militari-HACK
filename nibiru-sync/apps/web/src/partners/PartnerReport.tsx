@@ -76,6 +76,7 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
   const contactRef = useRef<HTMLDetailsElement>(null)
   const [failed, setFailed] = useState(false)
   const channel = partner.contactUrl || (brief.targetKind === 'brand' || partner.live ? partner.website : '')
+  const media = partner.portrait?.commons
   const sample = partner.id ? musicPreview[partner.id] : undefined
   useLayoutEffect(() => {
     const modal = ref.current!
@@ -93,10 +94,14 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
       <div className="nb-brand">Nibiru Sync <span className="nb-kicker">{partner.live ? 'LIVE · Wikidata' : 'Catalog'}</span></div>
       <header className="nb-identity">
         {partner.portrait && !failed
-          ? <a href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer"><img data-logo={partner.portrait.logo} src={partner.portrait.url} alt={partner.portrait.credit} onError={() => setFailed(true)} /></a>
+          ? <a href={partner.portrait.creditUrl} aria-label={media ? 'Imaginea pe Wikimedia Commons: ' + media.title : undefined} target="_blank" rel="noopener noreferrer"><img data-logo={partner.portrait.logo} referrerPolicy="no-referrer" src={partner.portrait.url} alt={media ? "" : partner.portrait.credit} onError={() => setFailed(true)} /></a>
           : <span aria-hidden="true">{partner.name.slice(0, 2)}</span>}
         <div><span className="nb-label">{partner.live ? 'Profil public' : 'Raport din catalog'}</span><h1 tabIndex={-1} id="nb-report-name">{partner.name}</h1><p>{partner.category}</p></div>
       </header>
+      {media && !failed && <div className="nb-image-attribution">
+        <a href={partner.portrait?.creditUrl} target="_blank" rel="noopener noreferrer">{media.artist}</a>
+        <a href={media.licenseUrl} target="_blank" rel="noopener noreferrer">{media.license}</a>
+      </div>}
       <div className="nb-brief-context">
         <p>Eveniment: <strong>{eventLabel(brief)}</strong></p>
         <p>{brief.category} · Obiectiv: {brief.goal}</p>
@@ -145,7 +150,12 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
           <a className="nb-site" href={source.url} target="_blank" rel="noopener noreferrer">{source.title} <ArrowUpRight size={15} aria-hidden="true" /></a>
           <p>{source.detail}</p>
         </div>)}
-        {partner.portrait
+        {media ? <>
+          <h3>Imagine · Wikimedia Commons</h3>
+          <a className="nb-site" href={partner.portrait?.creditUrl} target="_blank" rel="noopener noreferrer">{media.title} <ArrowUpRight size={14} aria-hidden="true" /></a>
+          <p>Autor: {media.artist} · <a href={media.licenseUrl} target="_blank" rel="noopener noreferrer">{media.license}</a></p>
+          <p>{partner.portrait?.logo ? 'Siglă afișată integral.' : 'Imagine reîncadrată pe ecran.'} Doar pentru identificare. Nu indică un acord cu organizatorul.</p>
+        </> : partner.portrait
           ? <a className="nb-site" href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer">{partner.portrait.credit}</a>
           : <p><a className="nb-site" href={`https://commons.wikimedia.org/w/index.php?title=Special%3AMediaSearch&type=image&search=${encodeURIComponent(partner.name)}`} target="_blank" rel="noopener noreferrer">Caută o fotografie pe Wikimedia Commons <ArrowUpRight size={14} aria-hidden="true" /></a></p>}
         <p>{brief.targetKind === 'brand'

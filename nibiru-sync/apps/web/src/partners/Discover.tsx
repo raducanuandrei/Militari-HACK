@@ -304,8 +304,16 @@ function PartnerImage({ partner, index }: { partner: Partner; index: number }) {
   const [failed, setFailed] = useState(false)
   if (partner.portrait && !failed) return <>
     {partner.portrait.logo && <PartnerArt category={partner.category} index={index} />}
-    <img className="nb-photo" data-logo={partner.portrait.logo} src={partner.portrait.url} alt="" onError={() => setFailed(true)} />
-    <a className="nb-credit" href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer">{partner.portrait.credit}</a>
+    <img className="nb-photo" data-logo={partner.portrait.logo} decoding="async" referrerPolicy="no-referrer"
+      src={partner.portrait.url} alt="" onError={() => setFailed(true)} />
+    {partner.portrait.commons
+      ? <span className="nb-credit nb-commons-credit">
+        <a href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer" title={partner.portrait.commons.title}>
+          {partner.portrait.commons.artist}
+        </a>
+        <a href={partner.portrait.commons.licenseUrl} target="_blank" rel="noopener noreferrer">{partner.portrait.commons.license}</a>
+      </span>
+      : <a className="nb-credit" href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer">{partner.portrait.credit}</a>}
   </>
   return <PartnerArt category={partner.category} index={index} />
 }
@@ -394,7 +402,7 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
         {partners.map((partner, index) => (
           <article className="nb-partner" data-current={active === index} key={partner.name} aria-label={`Partenerul ${index + 1} din ${count}: ${partner.name}`}>
             <div className="nb-partner-header">
-              <PartnerImage partner={partner} index={index} />
+              <PartnerImage key={partner.id || partner.name} partner={partner} index={index} />
               <div className="nb-partner-banner">
                 <h2>{partner.name}</h2><p>{partner.category}</p>
               </div>

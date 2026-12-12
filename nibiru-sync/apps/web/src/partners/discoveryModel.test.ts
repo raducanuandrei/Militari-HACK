@@ -142,3 +142,38 @@ describe('Separate live partner discovery', () => {
     for (const key of ['budgetEur','eventDate','contribution','audience']) expect(req).not.toHaveProperty(key)
   })
 })
+
+describe('Commons thumbnails on sourced LIVE cards', () => {
+  const media = {
+    title: 'Portret Iași.jpg', artist: 'Exemplu', license: 'CC BY-SA 4.0',
+    thumbnailUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/af/Portret_Ia%C8%99i.jpg/500px-Portret_Ia%C8%99i.jpg',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Portret_Ia%C8%99i.jpg',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  }
+  function portrait(overrides = {}, mode = 'live', extra = {}) {
+    const row = { ...example, id:'wd-Q12349', evidence:[{ title:'Profil', url:'https://www.wikidata.org/wiki/Q12349' }], media:{ ...media, ...overrides }, ...extra }
+    return asDiscovery({ mode, partners:[row] }).partners[0].portrait
+  }
+  it('only uses attributed Commons media on live cards without a local portrait', () => {
+    expect(portrait()).toMatchObject({ url:media.thumbnailUrl, commons:{ artist:media.artist, title:media.title, licenseUrl:media.licenseUrl } })
+    expect(portrait({}, 'live', { portraitId:'artist-inna' })?.url).toBe('/partner-portraits/artist-inna.jpg')
+    expect(portrait({}, 'catalog')).toBeUndefined()
+    expect(portrait({}, 'web')).toBeUndefined()
+  })
+  it('allows PNG logo previews of SVG files, never inline SVG', () => {
+    const sample = { title:'Mark.svg', sourceUrl:'https://commons.wikimedia.org/wiki/File:Mark.svg', license:'CC0 1.0',
+      licenseUrl:'https://creativecommons.org/publicdomain/zero/1.0/', thumbnailUrl:'https://upload.wikimedia.org/wikipedia/commons/thumb/b/ba/Mark.svg/500px-Mark.svg.png' }
+    expect(portrait(sample, 'live', { targetKind:'brand' })?.logo).toBe(true)
+    expect(portrait({ ...sample, thumbnailUrl:sample.thumbnailUrl.slice(0,-4) })).toBeUndefined()
+  })
+  it('rejects missing credits, inconsistent URLs, unsupported licenses and malformed filenames', () => {
+    for (const bad of [
+      { artist:'' }, { artist:'<b>HTML</b>' }, { title:'Another.jpg' }, { license:'CC BY-NC 4.0' }, { license:'CC BY 4.0' },
+      { licenseUrl:'https://example.com' }, { sourceUrl:media.sourceUrl + '?q=1' }, { sourceUrl:media.sourceUrl.replace('commons.', 'evil.') },
+      ...['http://example.org','https://upload.wikimedia.org.evil.org/logo.jpg',media.thumbnailUrl + '?x',
+        media.thumbnailUrl.replace('500px', '5000px'), media.thumbnailUrl.replace('500px-', '500px-%2F'),
+        media.thumbnailUrl.replace('500px-', '500px-%Z'), media.thumbnailUrl.replace('org/', 'org@other.test/'),
+      ].map(thumbnailUrl => ({ thumbnailUrl })),
+    ]) expect(portrait(bad)).toBeUndefined()
+  })
+})

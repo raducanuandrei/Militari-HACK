@@ -251,3 +251,11 @@ body:has(.nb-report[open]) { overflow:hidden; }
 .nb-contact > .nib-offer-form { background:#151020; border:1px solid #6c497380; border-radius:14px; padding:13px; margin-block:10px; min-width:0; }
 .nb-contact .nib-offer-form form { margin:0; }
 .nb-contact .nib-offer-form input[type=email] { min-width:0; max-width:100%; }
+.nb-commons-credit { gap:8px; padding-block:0; font-size:.72rem; }
+.nb-commons-credit a, .nb-image-attribution a, .nb-sources p a { color:inherit; text-underline-offset:.16em; }
+.nb-commons-credit a { line-height:34px; }
+.nb-commons-credit a:first-child { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.nb-commons-credit a:last-child { flex:none; }
+.nb-image-attribution { display:flex; flex-wrap:wrap; gap:0 12px; color:#e7d4ff; font-size:.87rem; }
+.nb-report-view .nb-image-attribution { margin:4px 0 -7px; }
+.nb-image-attribution a { display:inline-flex; align-items:center; min-height:40px; }
