@@ -330,3 +330,93 @@ small {
     color: black;
   }
 }
+
+/* The login photograph and the original demo image are separate surfaces. */
+.landing.synq-editorial-login {
+  background: #08060d;
+  color: var(--text);
+}
+.synq-editorial-login:not([data-mode='demo']) .festival-bg {
+  background: #100b18 url('/synq-editorial-console.webp') 66% center / cover no-repeat;
+}
+.landing.synq-editorial-login .festival-bg::after {
+  background:
+    linear-gradient(90deg, #040308f5, #040308d9 35%, #04030870 61%, #0403088c),
+    linear-gradient(180deg, #040308cf 0%, transparent 32%, transparent 75%, #040308ec 100%);
+}
+.landing.synq-editorial-login .topbar__inner {
+  width: min(100% - 44px, 1136px);
+  padding: 18px 0;
+  gap: 18px;
+  min-height: 80px;
+  border-bottom: 1px solid #ffffff18;
+}
+.synq-editorial-login .synq-login-mark {
+  color: var(--text); font-size: 30px; letter-spacing: -.075em; gap: 10px;
+}
+.synq-editorial-login .synq-login-mark svg {
+  background: transparent; padding: 0; width: 38px; height: 32px; border-radius: 0; box-shadow: none;
+}
+.synq-editorial-login .synq-login-state {
+  display: inline-flex; gap: 8px; align-items: center; border-color: #ffffff2c;
+  background: #0e0a17b3; color: #d3cadf;
+}
+.synq-login-state i { height: 6px; width: 6px; border-radius: 100%; background: var(--acid); }
+.landing.synq-editorial-login .entry {
+  min-height: calc(100svh - 81px);
+  max-width: 1200px;
+  grid-template-columns: minmax(0, 1.18fr) minmax(320px, .82fr);
+  gap: clamp(26px, 7vw, 112px);
+  padding-top: 40px;
+  padding-bottom: 56px;
+}
+.synq-editorial-login .pitch h1 {
+  max-width: 9.5em;
+  font-size: clamp(46px, 5.2vw, 78px);
+  font-weight: 710;
+  line-height: 1.03;
+  letter-spacing: -.06em;
+  text-shadow: none;
+}
+.synq-editorial-login .kicker { color: var(--lavender); letter-spacing: .14em; }
+.synq-editorial-login .kicker span { background: var(--violet-bright); width: 20px; height: 1px; }
+.synq-editorial-login .pitch-desc {
+  max-width: 33rem; color: #ddd4e8; text-shadow: none; font-size: 1.02rem; line-height: 1.55;
+}
+.synq-editorial-login .selling {
+  display: flex; flex-wrap: wrap; gap: 7px; padding-top: 16px; margin-top: 18px; border-top: 1px solid #ffffff20;
+}
+.synq-editorial-login .selling span {
+  padding: 6px 9px; border-color: #ffffff23; border-radius: 9px; background: #100c17c4;
+  color: #dfd6e8; font-size: .73rem; backdrop-filter: none;
+}
+.synq-editorial-login .selling span svg { color: var(--lavender); width: 15px; height: 15px; flex: none; }
+.landing.synq-editorial-login .access {
+  background: #100d18f2;
+  border: 1px solid #ffffff29;
+  box-shadow: var(--raise);
+  backdrop-filter: blur(8px);
+  padding: clamp(18px, 2.8vw, 34px);
+  border-radius: 19px;
+  gap: 16px;
+}
+.synq-editorial-login .access h2 { font-size: clamp(24px, 2.5vw, 33px); }
+.synq-editorial-login .roles { border-radius: 12px; border: 1px solid var(--line); }
+.synq-editorial-login .roles button { border-radius: 8px; }
+.synq-editorial-login .roles button[aria-pressed='true'] {
+  background: var(--violet-surface); color: var(--text); box-shadow: inset 0 0 0 1px #8853bf;
+}
+.synq-editorial-login .identity { border: 1px solid var(--line); border-radius: 10px; }
+.synq-editorial-login .identity b { background: var(--violet-surface); color: var(--lavender); }
+.synq-editorial-login .access .btn--primary { background: var(--violet); color: white; box-shadow: none; border-radius: 10px; }
+.synq-editorial-login .access .btn--primary:hover:not(:disabled) { background: var(--violet-bright); box-shadow: none; }
+.synq-editorial-login .login-nav button { padding: 4px 8px; }
+@media (max-width: 760px) {
+  .synq-editorial-login:not([data-mode='demo']) .festival-bg { background-image: none; }
+  .landing.synq-editorial-login .topbar__inner { width: auto; margin: 0 18px; gap: 9px; }
+  .landing.synq-editorial-login .entry { max-width: 540px; min-height: auto; padding-top: 30px; padding-bottom: 45px; }
+  .synq-editorial-login .pitch h1 { margin-block: 14px; font-size: clamp(38px, 9.8vw, 60px); }
+  .synq-editorial-login .pitch-desc { font-size: .93rem; }
+  .synq-editorial-login .selling { display: none; }
+  .synq-editorial-login .synq-login-mark { font-size: 25px; }
+}

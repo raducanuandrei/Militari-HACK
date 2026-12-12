@@ -1,21 +1,10 @@
-/* Reuse Radu's Connect construction; real member workspaces use the SYNQ neutrals. */
+/* Radu's three-pane layout, on the shared SYNQ editorial tokens. */
 .connect.synq-connected {
-  --bg: #211d18;
-  --panel: #fffcf6;
-  --panel-hi: #fffcf6;
-  --inset: #f6f2e9;
-  --surface: #e8eddf;
-  --text: #2c2824;
-  --text-muted: #5e594f;
-  --line: #e0d9ce;
-  --line-strong: #bfb9ab;
-  --violet-bright: #3f5140;
-  --sky: #3f5140;
-  --acid: #3f5140;
-  --raise: 0 1px 5px #211d1814, 0 18px 48px -36px #211d18a8;
+  --surface: #231237;
+  --sky: #d3baff;
   color: var(--text);
   min-height: 565px;
-  height: clamp(565px, calc(100dvh - 180px), 890px);
+  height: clamp(565px, calc(100dvh - 139px), 940px);
   margin: 0 0 24px;
   grid-template-columns: minmax(0, 1fr);
   position: relative;
@@ -24,16 +13,16 @@
 .synq-connected .connectFilters select,
 .synq-connected .write,
 .synq-connected .synq-c-editor input,
-.synq-connected .synq-c-editor textarea { color-scheme: light; }
+.synq-connected .synq-c-editor textarea { color-scheme: dark; }
 .synq-connected .connectFilters select { min-height: 40px; }
-.synq-connected button.primary { color: #fffdf6; background: #3f5140; }
-.synq-connected button.primary:not(:disabled):hover { background: #344435; }
+.synq-connected button.primary { color: var(--text); background: var(--violet); }
+.synq-connected button.primary:not(:disabled):hover { background: var(--violet-bright); }
 .synq-connected :is(button,input,textarea,select,summary,[tabindex]):focus-visible {
-  outline: 2px solid #576d45;
+  outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
 .synq-connected .connectFilters { padding: clamp(12px, 1.65vw, 23px); }
-.synq-c-kicker { color: #516146; letter-spacing: .14em; font-weight: 720; font-size: .68rem; margin: 0 0 7px; }
+.synq-c-kicker { color: var(--lavender); letter-spacing: .14em; font-weight: 720; font-size: .68rem; margin: 0 0 7px; }
 .synq-connected .connectFilters h2 { margin: 0 0 14px; }
 .synq-connected .synq-c-refresh { margin-top: 7px; font-size: 13px; }
 .synq-connected .thread:focus-visible { outline-offset: -3px; }
@@ -46,8 +35,8 @@
 .synq-connected .synq-c-avatar {
   display: grid;
   place-items: center;
-  background: #e9e1d4;
-  color: #3f5140;
+  background: var(--violet-surface);
+  color: var(--lavender);
   font-size: .8rem;
   font-weight: 760;
   width: 37px;
@@ -61,13 +50,14 @@
 .synq-connected .deal { padding: clamp(12px, 1.65vw, 23px); }
 .synq-connected .deal > h2 { margin: 0 0 3px; }
 .synq-connected .deal > .synq-c-details { margin-bottom: 12px; }
-.synq-c-deal { display: grid; gap: 11px; margin-top: 18px; border-top: 1px solid #e0d9ce; padding-top: 16px; }
+.synq-c-deal { display: grid; gap: 11px; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 16px; }
 .synq-c-deal > :is(p,details), .synq-c-confirm p { margin: 0; }
 .synq-c-deal-heading, .synq-c-accepted > strong,
 .synq-connected .synq-c-event strong { display: flex; align-items: center; gap: 6px; }
-.synq-connected .synq-c-event { display: grid; gap: 5px; background: #f1e9da; }
+.synq-connected .synq-c-event { display: grid; gap: 5px; background: var(--panel-hi); }
 .synq-connected .synq-c-event svg { flex: none; }
-.synq-c-deal-heading, .synq-c-accepted > strong { color: #3f5140; }
+.synq-c-deal-heading { color: var(--lavender); }
+.synq-c-accepted > strong svg { color: var(--acid); }
 .synq-connected .synq-c-terms {
   display: grid;
   grid-template-columns: minmax(0,1fr);
@@ -79,7 +69,7 @@
 .synq-connected .synq-c-terms dt:nth-last-child(2) { border-top: 1px solid var(--line); padding-top: 8px; }
 .synq-connected .synq-c-terms dd:last-child { font-size: 1.15rem; }
 .synq-c-editor, .synq-c-confirm, .synq-c-accepted { display: grid; gap: 10px; }
-.synq-c-confirm, .synq-c-accepted { padding: 12px; border-radius: 13px; background: #f2f4eb; border: 1px solid #d5dacb; }
+.synq-c-confirm, .synq-c-accepted { padding: 12px; border-radius: 13px; background: var(--panel-hi); border: 1px solid var(--line); }
 .synq-c-editor label { display: grid; gap: 4px; font-size: .86rem; font-weight: 650; }
 .synq-c-editor label span { display: flex; align-items: center; gap: 4px; }
 .synq-connected .synq-c-editor :is(input,textarea) {
@@ -91,14 +81,14 @@
   width: 100%;
   border-radius: 9px;
   padding: 7px 8px;
-  background: #fffdfa;
-  color: #2c2824;
-  border: 1px solid #bfb9ab;
+  background: var(--inset);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
 }
 .synq-connected .synq-c-editor textarea { resize: vertical; }
 .synq-c-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.synq-connected .synq-c-outline { border: 1px solid #bcbfb0; }
-.synq-connected .synq-c-error { color: #9c3c2b; }
+.synq-connected .synq-c-outline { border: 1px solid var(--line-strong); }
+.synq-connected .synq-c-error { color: #ffaba3; }
 .synq-connected .synq-c-empty { display:flex; align-items:center; justify-content:center; text-align:center; gap: 6px; padding: 22px; }
 .synq-connected .synq-c-empty :is(h3,p) { margin: 0; }
 
@@ -118,7 +108,7 @@
     position: absolute;
     inset: 0 0 0 auto;
     width: min(390px, 55%);
-    box-shadow: -8px 0 32px #211d1829;
+    box-shadow: -8px 0 32px #00000065;
     background: var(--panel);
     border-inline-start: 1px solid var(--line);
     z-index: 1;
@@ -136,3 +126,10 @@
     min-height: 44px;
   }
 }
+
+.synq-connected .connectFilters .synq-c-refresh { color: var(--text-muted); }
+.synq-connected .connectFilters .synq-c-refresh:hover { color: var(--text); }
+.synq-connected .thread[aria-current] { border-radius: 0; }
+.synq-connected .synq-c-accepted { background: #101612; border-color: #2d3e31; }
+.synq-connected .chat header strong { color: var(--text); }
+.synq-connected .out .bubble { border-color: #4a2f6d; }

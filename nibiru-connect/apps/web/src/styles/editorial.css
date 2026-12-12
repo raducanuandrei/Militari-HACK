@@ -1,0 +1,33 @@
+/* SYNQ brand palette. Use purple for action/selection; live lime signals a real state. */
+.synq-workspace,
+.landing.synq-editorial-login {
+  color-scheme: dark;
+  --bg: #040308;
+  --rail: #09070e;
+  --surface: #100d18;
+  --panel: #100d18;
+  --panel-hi: #171321;
+  --inset: #09070e;
+  --text: #f6f2fb;
+  --text-muted: #b6acc4;
+  --violet-surface: #25034e;
+  --violet: #7303ef;
+  --violet-bright: #8c0dfc;
+  --focus: #c3a1ff;
+  --lavender: #d3baff;
+  --acid: #2ffe00;
+  --sky: #a590c1;
+  --line: #2a2435;
+  --line-strong: #554763;
+  --hover: #1c142b;
+  --selection: #231237;
+  --raise: 0 1px 2px #0101028c, 0 16px 38px #0000003d;
+  --raise-sm: 0 3px 8px #0000004a;
+  --press: none;
+  --glow: none;
+}
+.synq-workspace :focus-visible,
+.synq-editorial-login :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}

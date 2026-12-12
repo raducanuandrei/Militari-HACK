@@ -1,7 +1,6 @@
 import { portable } from './runtime'
 import { useState, useEffect } from 'react'
 import {
-  AudioLines,
   ArrowRight,
   ShieldCheck,
   Music2,
@@ -12,6 +11,8 @@ import {
   BarChart3,
   Sparkles,
 } from 'lucide-react'
+import { SynqMark } from './components/SynqMark'
+import './styles/editorial.css'
 import { demoDataset as data } from './data/demo/dataset'
 import './portal.css'
 
@@ -55,8 +56,9 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
       .catch(() => setAuth({ mode: 'error', name: '' }))
   }, [])
   const [about, setAbout] = useState('')
+  const displayName = auth.name || (auth.mode === 'demo' ? names[role] : 'Contul tău SYNQ')
   return (
-    <div className="landing">
+    <div className="landing synq-editorial-login" data-mode={auth.mode}>
       <div className="festival-bg" aria-hidden />
       {about && (
         <Modal title={about} close={() => setAbout('')}>
@@ -64,9 +66,7 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
         </Modal>
       )}
       <header className="topbar__inner">
-        <span className="logo">
-          <AudioLines /> SYNQ
-        </span>
+        <span className="logo synq-login-mark" aria-label="SYNQ"><SynqMark /><span>synq</span></span>
         <div className="login-nav">
           {Object.keys(info).map((k) => (
             <button key={k} onClick={() => setAbout(k)}>
@@ -75,7 +75,10 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
             </button>
           ))}
         </div>
-        <span className="demo-pill">{data.label}</span>
+        <span className="demo-pill synq-login-state">
+          {auth.mode === 'user' && <i aria-hidden="true" />}
+          {auth.mode === 'demo' ? data.label : auth.mode === 'user' ? 'Cont conectat' : 'Acces privat'}
+        </span>
       </header>
       <main className="entry">
         <div className="pitch">
@@ -105,7 +108,7 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
         </div>
         <section className="access stack">
           <p className="kicker">
-            <AudioLines size={22} /> SYNQ
+            <span aria-hidden="true" /> SPAȚIU DE LUCRU
           </p>
           <h2>{auth.mode === 'demo' ? 'Alege un profil' : 'Acces în cont'}</h2>
           <div className="roles">
@@ -127,9 +130,9 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
             })}
           </div>
           <div className="identity">
-            <b>{(auth.name || names[role]).slice(0, 2).toUpperCase()}</b>
+            <b>{auth.mode === 'demo' || auth.name ? displayName.slice(0, 2).toUpperCase() : <ShieldCheck size={19} aria-hidden />}</b>
             <span>
-              {auth.name || names[role]}
+              {displayName}
               <small>{auth.mode === 'demo' ? 'Profil demonstrativ' : roles[role]}</small>
             </span>
           </div>

@@ -65,7 +65,7 @@ function Discover({ auth, lang, onConversation, onProfile }: DiscoverProps) {
     } catch { if (requestId.current === id) setError(t(lang, ['Căutarea nu a fost confirmată. Verifică sesiunea și încearcă din nou.', 'We couldn’t complete the search. Check your session and try again.'])) }
     finally { if (requestId.current === id) setBusy(false) }
   }
-  return <section className="sd" aria-label={t(lang, ['Descoperă parteneri', 'Discover partners'])}>
+  return <section className="sd sd-discover" aria-label={t(lang, ['Descoperă parteneri', 'Discover partners'])}>
     <header className="sd-heading"><div>
       <span className="sd-overline">{t(lang, ['REȚEAUA SYNQ', 'SYNQ NETWORK'])}</span>
       <h1>{t(lang, ['Descoperă parteneri', 'Discover partners'])}</h1>

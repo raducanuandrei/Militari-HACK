@@ -1,3 +1,4 @@
+import { BadgeCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { connectRequest, type ConnectedLanguage, type DealTerms } from './connect/memberDeals'
 import { Campaigns } from './insights/CampaignDashboard'
@@ -62,7 +63,7 @@ export function ConnectedDossiers({ language, onOpenThread }: { language: Connec
   if (!result.dossiers.length) return <section className="synq-dossier"><h2>{t('Niciun dosar încă', 'No dossiers yet')}</h2><p>{t('După ce ambele părți agreează o ofertă, versiunea finală apare aici.', 'Once both parties agree on an offer, the final revision appears here.')}</p></section>
   return <section className="synq-dossier-stack" aria-label={t('Dosare','Dossiers')}>
     {result.dossiers.map(item => <article className="synq-dossier" key={item.id}>
-      <header><span>{t('Termeni agreați, nesemnați', 'Terms agreed, not signed')} · v{item.acceptedVersion}</span><h2>{item.terms.service}</h2></header>
+      <header><span><BadgeCheck size={17} aria-hidden />{t('Termeni agreați, nesemnați', 'Terms agreed, not signed')} · v{item.acceptedVersion}</span><h2>{item.terms.service}</h2></header>
       <DossierDetails item={item} language={language} viewer={result.viewer} />
       <button className="synq-dossier-thread" type="button" onClick={() => onOpenThread(item.threadId)}>{t('Deschide negocierea','Open negotiation')}</button>
     </article>)}
