@@ -18,15 +18,15 @@ if (!origin || !/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !root || !process
       return {c,p};
     };
     const brand=await make('brand'), artist=await make('artist'), other=await make('wrong-account');
-    const login = async ({p}, role) => {
-      await p.goto(origin);
-      if(role) await p.getByRole('button',{name:role,exact:true}).click();
-      await p.getByRole('button',{name:'Intră în SYNQ'}).click();
-      if(await p.getByRole('button',{name:'EN',exact:true}).isVisible()) await p.getByRole('button',{name:'EN',exact:true}).click();
+    const openWorkspace = async ({p}, view = '') => {
+      await p.goto(origin + '/' + view);
+      await p.getByRole('navigation', {name: 'Navigare principală'}).waitFor();
+      await p.getByRole('button', {name: 'EN', exact: true}).click();
     };
-    await login(artist,'Artist');
+    await openWorkspace(artist, '#profile');
     const profile=artist.p.getByRole('form',{name:'Private profile'});
     await profile.getByLabel('Private name').fill('QA Private Artist');
+    await profile.getByLabel('Private role').selectOption('artist');
     await profile.getByLabel('Industry').selectOption({index:1});
     await profile.getByLabel('Goal').selectOption({index:1});
     await profile.getByRole('button',{name:'Save private profile'}).click();
@@ -39,7 +39,7 @@ if (!origin || !/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !root || !process
     await listing.getByRole('checkbox').check();
     await listing.getByRole('button',{name:/publish/i}).click();
     await artist.p.getByRole('button',{name:/unlist profile/i}).waitFor();
-    await login(brand);
+    await openWorkspace(brand);
     await brand.p.getByRole('link',{name:'Discover',exact:true}).click();
     await brand.p.getByLabel('Name or alias').fill('Mara Demo');
     await brand.p.getByRole('button',{name:'Search by name'}).click();
@@ -79,7 +79,6 @@ if (!origin || !/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !root || !process
     await brand.p.getByText('Break-even customers: 29').waitFor();
     await brand.p.screenshot({path:'SYNQ-Dosar-desktop.png'});
     await brand.p.reload();
-    await brand.p.getByRole('button',{name:'Intră în SYNQ'}).click();
     await brand.p.getByText('Terms agreed, not signed · v2').waitFor();
     const accepted=await brand.c.request.get(origin+api+'/deals/'+tid+'/dossier');
     const archive=await accepted.json();

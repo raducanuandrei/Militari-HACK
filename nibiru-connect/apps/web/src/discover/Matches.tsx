@@ -7,6 +7,8 @@ import { categories, goals, pick, request, roles } from './model'
 import type { Language, MemberRole, Pair } from './model'
 import { optionLabel } from './options'
 import { GroundedResearch } from './GroundedResearch'
+import { cityLimit, objectives, type Preferences } from '../personalization/model'
+import { SaveFilterDefaults } from '../personalization/PreferenceEditor'
 
 const markets = {
   RO: ['România', 'Romania'], GB: ['Regatul Unit', 'United Kingdom'], US: ['Statele Unite', 'United States'],
@@ -26,11 +28,15 @@ const copy: Record<Failure, Pair> = {
 const roleChoices = Object.keys(roles) as MemberRole[]
 const t = pick
 
-export function Matches({ auth, lang }: { auth: boolean; lang: Language }) {
+export function Matches({ auth, lang, preferences, savePreferences }: {
+  auth: boolean; lang: Language; preferences?: Preferences | null; savePreferences?: (value: Preferences) => Promise<void>
+}) {
+  const objective = preferences && objectives[preferences.intent]
   const [mode, setMode] = useState<Mode>('catalog')
-  const [role, setRole] = useState<MemberRole>('artist')
-  const [category, setCategory] = useState(categories[0][0])
-  const [goal, setGoal] = useState(goals[0][0])
+  const [role, setRole] = useState<MemberRole>(objective && objective.target !== 'festival' ? objective.target : 'artist')
+  const [category, setCategory] = useState(preferences?.category ?? categories[0][0])
+  const [city, setCity] = useState(preferences?.city ?? '')
+  const [goal, setGoal] = useState(objective?.goal ?? goals[0][0])
   const [genre, setGenre] = useState('')
   const [artistType, setArtistType] = useState('')
   const [market, setMarket] = useState<Market>('RO')
@@ -72,7 +78,7 @@ export function Matches({ auth, lang }: { auth: boolean; lang: Language }) {
   function close() { setDrawer(false); source.current?.focus() }
   async function search(event: FormEvent) {
     event.preventDefault()
-    if (!auth || (mode === 'live' && online !== true) || active.current) return
+    if (!auth || (mode === 'live' && (online !== true || !category)) || active.current) return
     clear()
     const controller = new AbortController()
     const deadline = window.setTimeout(() => controller.abort(), mode === 'live' ? 55000 : 10000)
@@ -80,7 +86,8 @@ export function Matches({ auth, lang }: { auth: boolean; lang: Language }) {
     setPending(true)
     try {
       const sourceData = asDiscovery(await request(mode === 'live' ? 'live' : 'discover', {
-        title: 'SYNQ', category, goal, targetKind: role, genres: genre ? [genre] : [], artistType: role === 'artist' ? artistType : '',
+        title: 'SYNQ', category: category || 'Oricare', goal, targetKind: role, genres: genre ? [genre] : [],
+        artistType: role === 'artist' ? artistType : '', city: mode === 'catalog' ? city.trim() : '',
         market: mode === 'live' ? market : 'RO', webResearch: mode === 'live',
       }, controller.signal))
       if (sourceData.mode !== mode) throw new Error('Unexpected search mode')
@@ -107,6 +114,7 @@ export function Matches({ auth, lang }: { auth: boolean; lang: Language }) {
             {roleChoices.map(value => <option value={value} key={value}>{t(lang, roles[value])}</option>)}
           </select></label>
           <label>{t(lang, ['Domeniu', 'Industry'])}<select value={category} onChange={event => { clear(); setCategory(event.target.value) }}>
+            <option value="">{t(lang, mode === 'catalog' ? ['Oricare', 'Any'] : ['Alege o nișă', 'Choose an industry'])}</option>
             {categories.map(pair => <option value={pair[0]} key={pair[0]}>{t(lang, pair)}</option>)}
           </select></label>
           <label>{t(lang, ['Obiectiv', 'Goal'])}<select value={goal} onChange={event => { clear(); setGoal(event.target.value) }}>
@@ -122,8 +130,13 @@ export function Matches({ auth, lang }: { auth: boolean; lang: Language }) {
           {mode === 'live' && <label>{t(lang, ['Piață', 'Market'])}<select value={market} onChange={event => { clear(); setMarket(event.target.value as Market) }}>
             {(Object.keys(markets) as Market[]).map(value => <option value={value} key={value}>{t(lang, markets[value])}</option>)}
           </select></label>}
-          <button type="submit" className="sd-action sd-primary" disabled={pending || !auth || (mode === 'live' && online !== true)}><Search size={16} aria-hidden />{t(lang, ['Caută potriviri', 'Find matches'])}</button>
+          {mode === 'catalog' && <label>{t(lang, ['Oraș preferat', 'Preferred city'])}
+            <input maxLength={cityLimit} value={city} onChange={event => { clear(); setCity(event.target.value) }} />
+          </label>}
+          <button type="submit" className="sd-action sd-primary" disabled={pending || !auth || (mode === 'live' && (online !== true || !category))}><Search size={16} aria-hidden />{t(lang, ['Caută potriviri', 'Find matches'])}</button>
         </form>
+        {mode === 'catalog' && preferences && savePreferences && objective?.target === role && objective.goal === goal
+          && <SaveFilterDefaults language={lang} initial={preferences} category={category} city={city} save={savePreferences} />}
         <p className="sd-note">{mode === 'catalog' ? t(lang, ['Catalogul românesc arată precedente, nu disponibilitate ori tarife confirmate.', 'The Romanian catalog shows precedents, not confirmed availability or rates.'])
           : t(lang, ['Caută identități publice prin Wikidata și idei prin Gemini. Nu trimitem datele din profil, bugetul sau mesajele.', 'Find public identities through Wikidata and ideas through Gemini. We don’t send your profile, budget or messages.'])}</p>
       </aside>
@@ -157,7 +170,7 @@ export function Matches({ auth, lang }: { auth: boolean; lang: Language }) {
           {compareRows.map(row => <MatchReport key={row.id} raw={row} lang={lang} compact />)}
         </div> : selected ? <>
           <MatchReport raw={selected} lang={lang} />
-          {mode === 'catalog' && <GroundedResearch key={selected.id} lang={lang} enabled={online === true} payload={{
+          {mode === 'catalog' && category && <GroundedResearch key={selected.id} lang={lang} enabled={online === true} payload={{
             title: 'SYNQ', category, goal, targetKind: role, genres: genre ? [genre] : [], artistType: role === 'artist' ? artistType : '',
             market: 'RO', partnerName: selected.name,
           }} />}

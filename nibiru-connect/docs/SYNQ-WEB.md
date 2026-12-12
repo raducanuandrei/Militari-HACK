@@ -2,6 +2,12 @@
 
 **Bază Git:** Radu, `feature/connect-hub-isolated`, `24d7af1`. Aplicația integrată este în `nibiru-connect/`. Donor pentru profiluri, acces și module: `release/synq-v1`. Nu porni și vechiul `nibiru-sync/` pentru acest test. `NibiruSync.html` rămâne demo-ul arhivat, nu este buildul autentificat.
 
+## Login și Discover
+
+Pe web, utilizatorul alege rolul, obiectivul și, opțional, nișa și orașul. Rezumatul arată destinația din Discover. După autentificare poate porni căutarea din Potriviri sau din catalogul de festivaluri. Orașul preferat influențează ordinea precedentelor documentate. Preferințele se pot modifica în Discover și Profil. Pentru un cont cu preferințe deja salvate, autentificarea le păstrează.
+
+Auth0 Universal Login primește ecranul dorit și limba aplicației. Activează româna și engleza în tenantul de staging pentru aceleași limbi și pe ecranul găzduit. Verifică separat crearea contului și recuperarea parolei pe conexiunea Auth0 folosită de staging.
+
 ## Fluxul de probă
 
 1. **Artist:** intră în cont, salvează profilul privat, apoi publică separat un alias, serviciul și tariful. Profilul privat nu intră în căutare.
@@ -30,4 +36,4 @@ Catalogul documentat și membrii listați nu necesită Gemini. În modul online,
 
 ### Test automat cu browser local
 
-Testul `qa/browser-flow.example.cjs` cere Chromium, pachetul `playwright-core` și o instanță locală pornită cu `qa/test-server.py`. Fixture-ul generează trei sesiuni fictive, pornește numai pe loopback și nu contactează furnizori externi. Folosește `SYNQ_TEST_ORIGIN=https://127.0.0.1:38714`, un director temporar gol în `SYNQ_TEST_SESSION_DIR`, o pereche TLS strict locală în `SYNQ_TEST_TLS_KEY` și `SYNQ_TEST_TLS_CERT`, plus `CHROMIUM` către executabil. Rulează buildul web, pornește fixture-ul, apoi rulează testul într-un director temporar pentru capturi. Nu folosi fixture-ul pe un server accesibil de pe internet.
+Testul `qa/browser-flow.example.cjs` cere Chromium, pachetul `playwright-core` și o instanță locală pornită cu `qa/test-server.py`. Fixture-ul generează sesiuni fictive, pornește numai pe loopback și nu contactează furnizori externi. Folosește `SYNQ_TEST_ORIGIN=https://127.0.0.1:38714`, un director temporar gol în `SYNQ_TEST_SESSION_DIR`, o pereche TLS strict locală în `SYNQ_TEST_TLS_KEY` și `SYNQ_TEST_TLS_CERT`, plus `CHROMIUM` către executabil. Rulează buildul web, pornește fixture-ul, apoi rulează testul într-un director temporar pentru capturi. Rulează și `qa/onboarding-flow.example.cjs` pentru traseele RO/EN, preferințe și catalogul de festivaluri. Nu folosi fixture-ul pe un server accesibil de pe internet.

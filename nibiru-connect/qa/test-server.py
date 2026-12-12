@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as state:
             return JSONResponse({'fixture': 'external provider intentionally disabled'}, status_code=503)
         return await call_next(request)
 
-    for role in ('brand', 'artist', 'wrong-account'):
+    for role in ('brand', 'artist', 'wrong-account', 'onboarding-artist', 'onboarding-festival'):
         session = {'sub': 'auth0|synthetic-synq-' + role, 'user': 'SYNQ QA ' + role}
         file = root / role
         fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

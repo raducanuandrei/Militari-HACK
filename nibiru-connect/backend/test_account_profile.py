@@ -85,3 +85,29 @@ class AccountProfileTest(unittest.TestCase):
         self.assertFalse(self.path.exists())
         revised = {**PROFILE, "name": " Studio Nord ", "details": {"rateEur": "1200,50", "portfolio": "Primul concert"}}
         self.assertEqual(self.a.post(PREFIX, json={**self.save, "profile": revised}).json()["profile"], PROFILE)
+
+    def test_discovery_preferences_are_private_revisioned_and_independent(self):
+        path = PREFIX + "/discovery"
+        self.assertEqual(self.login().get(path).status_code, 401)
+        empty = self.a.get(path).json()
+        self.assertIsNone(empty["preferences"])
+        self.assertFalse(self.path.exists())
+        prefs = {"role": "festival", "intent": "find_sponsors", "category": "", "city": "București"}
+        payload = {**empty, "preferences": prefs}
+        self.assertEqual(self.a.post(path, json={**payload, "preferences": {**prefs, "intent": "play_festivals"}}).status_code, 422)
+        self.assertEqual(self.a.post(path, json={**payload, "preferences": {**prefs, "city": "Cluj\n"}}).status_code, 422)
+        self.assertEqual(self.a.post(path, json=payload, headers={"Origin": "https://other.invalid"}).status_code, 403)
+
+        saved = self.a.post(path, json=payload)
+        self.assertEqual(saved.status_code, 200)
+        self.assertIn("no-store", saved.headers["cache-control"])
+        self.assertEqual(saved.json()["preferences"], prefs)
+        self.assertEqual(self.login("a").get(path).json(), saved.json())
+        self.assertIsNone(self.b.get(path).json()["preferences"])
+        self.assertEqual(self.b.post(path, json=payload).status_code, 409)
+        self.assertEqual(self.a.post(path, json=payload).status_code, 409)
+
+        self.assertEqual(self.a.post(PREFIX, json=self.save).json()["profile"], PROFILE)
+        self.assertEqual(self.a.get("/api/v1/partners/connect/directory").json()["published"], [])
+        self.assertEqual(self.a.post(path, json={**saved.json(), "preferences": None}).json(), empty)
+        self.assertEqual(self.a.get(PREFIX).json()["profile"], PROFILE)

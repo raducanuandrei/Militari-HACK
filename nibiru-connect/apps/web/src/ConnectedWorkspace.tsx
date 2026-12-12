@@ -4,11 +4,16 @@ import { SynqMark } from './components/SynqMark'
 import { ConnectedHub } from './connect/ConnectedHub'
 import { ConnectedDossiers } from './ConnectedDossiers'
 import { MemberDiscover, MemberProfile } from './discover/MemberDiscover'
+import { PreferenceEditor } from './personalization/PreferenceEditor'
+import { PreferenceSummary } from './personalization/PreferenceFields'
+import { LanguageSwitch } from './personalization/language'
+import { useLanguage } from './personalization/useLanguage'
+import { usePreferences } from './personalization/usePreferences'
+import type { Preferences } from './personalization/model'
 import type { Profile } from './Portal'
 import './styles/editorial.css'
 import './styles/connectedWorkspace.css'
 
-type Lang = 'ro' | 'en'
 type View = 'discover' | 'connect' | 'campaigns' | 'profile'
 const views = ['discover', 'connect', 'campaigns', 'profile'] as const
 const labels = {
@@ -20,40 +25,54 @@ const viewFromURL = () => {
   const part = location.hash.slice(1)
   return views.find(key => key === part) ?? 'discover'
 }
-function storedLang(): Lang {
-  try { return localStorage.getItem('synq:language') === 'en' ? 'en' : 'ro' }
-  catch { return 'ro' }
-}
 
 export function ConnectedWorkspace({ profile }: { profile: Profile }) {
-  const [language, setLanguage] = useState<Lang>(storedLang)
+  const [language, setLanguage] = useLanguage()
   const [view, setView] = useState<View>(viewFromURL)
   const [activeThreadId, setActiveThreadId] = useState<string>()
+  const [editing, setEditing] = useState(false)
+  const [notice, setNotice] = useState(false)
+  const [filterVersion, setFilterVersion] = useState(0)
+  const { data, failed, save, retry } = usePreferences()
+  const preferences = data?.preferences ?? null
   const t = (romanian: string, english: string) => language === 'ro' ? romanian : english
+
   useEffect(() => {
-    const update = () => setView(viewFromURL())
+    const update = () => { setView(viewFromURL()); setEditing(false); setNotice(false) }
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
-  useEffect(() => {
-    if (location.hash) return
-    const controller = new AbortController()
-    void fetch('/api/v1/partners/account-profile', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
-      .then(async response => response.ok ? response.json() : null)
-      .then((result: { profile?: unknown } | null) => {
-        if (!controller.signal.aborted && result?.profile === null && !location.hash) location.hash = 'profile'
-      }).catch(() => undefined)
-    return () => controller.abort()
-  }, [])
-  useEffect(() => {
-    document.documentElement.lang = language
-    try { localStorage.setItem('synq:language', language) } catch { /* preference is optional */ }
-  }, [language])
 
   function navigate(next: View) {
+    if (next !== view) { setEditing(false); setNotice(false) }
     setView(next)
     if (location.hash !== '#' + next) location.hash = next
   }
+
+  async function savePreferences(value: Preferences | null) {
+    await save(value)
+    setEditing(false)
+    setNotice(true)
+    setFilterVersion(version => version + 1)
+  }
+
+  const preferencePanel = (view === 'discover' || view === 'profile') && <section className="sd sd-panel synq-pref-panel" aria-labelledby="synq-pref-heading">
+    <h2 id="synq-pref-heading">{view === 'profile' ? t('Preferințe Discover', 'Discover preferences') : t('Obiectivul tău', 'Your goal')}</h2>
+    {!data && !failed && <p role="status">{t('Se încarcă preferințele…', 'Loading preferences…')}</p>}
+    {failed && <>
+      <p role="alert">{t('Preferințele nu sunt disponibile momentan.', 'Your preferences are temporarily unavailable.')}</p>
+      <button type="button" className="sd-action" onClick={retry}>{t('Reîncearcă', 'Try again')}</button>
+    </>}
+    {data && (editing ? <PreferenceEditor language={language} initial={preferences} save={savePreferences} cancel={() => setEditing(false)} /> : <>
+      {preferences && <PreferenceSummary language={language} preferences={preferences} />}
+      <div className="synq-pref-actions">
+        <button type="button" className="sd-action" onClick={() => { setNotice(false); setEditing(true) }}>
+          {preferences ? t('Editează preferințele', 'Edit preferences') : t('Alege un obiectiv', 'Choose a goal')}
+        </button>
+      </div>
+    </>)}
+    {notice && <p role="status">{t('Preferințe actualizate.', 'Preferences updated.')}</p>}
+  </section>
 
   return <div className="synq-workspace">
     <aside className="synq-rail">
@@ -72,18 +91,17 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
     <div className="synq-content">
       <header className="synq-masthead">
         <div><p className="synq-masthead-context"><span>SYNQ</span> / {t('Spațiu de lucru', 'Workspace')}</p><h1>{labels[language][view]}</h1></div>
-        <div className="synq-lang" role="group" aria-label={t('Limba aplicației','App language')}>
-          {(['ro','en'] as const).map(key => <button key={key} type="button" lang={key}
-            aria-pressed={language === key} onClick={() => setLanguage(key)}>{key.toUpperCase()}</button>)}
-        </div>
+        <LanguageSwitch language={language} change={setLanguage} />
       </header>
       <main className="synq-workspace-main" aria-label={labels[language][view]}>
-        {view === 'discover' && <MemberDiscover auth lang={language} onConversation={threadId => {
-          setActiveThreadId(threadId)
-          navigate('connect')
-        }} />}
-        {view === 'connect' && <ConnectedHub language={language} activeThreadId={activeThreadId} goToDossiers={() => navigate('campaigns')} />}
-        {view === 'profile' && <MemberProfile auth lang={language} initialRole={profile.role} />}
+        {preferencePanel}
+        {view === 'discover' && (data || failed) && <MemberDiscover key={filterVersion + ':' + (preferences?.intent ?? '')}
+          auth lang={language} preferences={preferences} savePreferences={save} onConversation={threadId => {
+            setActiveThreadId(threadId)
+            navigate('connect')
+          }} />}
+        {view === 'connect' && <ConnectedHub language={language} activeThreadId={activeThreadId} preferences={preferences} goToDossiers={() => navigate('campaigns')} />}
+        {view === 'profile' && (data || failed) && <MemberProfile auth lang={language} initialRole={preferences?.role} />}
         {view === 'campaigns' && <ConnectedDossiers language={language} onOpenThread={threadId => {
           setActiveThreadId(threadId)
           navigate('connect')

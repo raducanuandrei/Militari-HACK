@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import type { Account } from './model'
 import { formatEur } from '../engine/pricing'
 
-export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Modal({ title, close, children, closeLabel = 'Închide' }: { title: string; close: () => void; children: ReactNode; closeLabel?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current!
@@ -23,7 +23,7 @@ export function Modal({ title, close, children }: { title: string; close: () => 
       <div className="flow">
         <div className="between">
           <h2>{title}</h2>
-          <button className="square" aria-label="Închide" onClick={close}>
+          <button className="square" aria-label={closeLabel} onClick={close}>
             <X size={20} />
           </button>
         </div>

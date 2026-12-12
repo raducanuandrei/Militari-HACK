@@ -248,11 +248,14 @@ def _partner(
 
 def catalog_partners(brief: EventBrief, *, limit: int = 3) -> list[Partner]:
     """Deterministic and provider-free. Preserve the legacy three-card helper default."""
-    niche = NICHES.get(normalize(brief.category))
-    if not niche:
+    category = normalize(brief.category)
+    niche = NICHES.get(category)
+    if not niche and category != "oricare":
         return []
     goal = GOALS.get(normalize(brief.goal))
     city = normalize(brief.city)
+    city = {"bucharest": "bucuresti", "cluj napoca": "cluj"}.get(city, city)
+    city_keys = {city, "cluj napoca"} if city == "cluj" else {city}
     crowd = set(normalize(f"{brief.title} {brief.audience}").split())
     channels = set(normalize(brief.contribution).split())
     genres = _genres(brief)
@@ -262,7 +265,7 @@ def catalog_partners(brief: EventBrief, *, limit: int = 3) -> list[Partner]:
     for row in CATALOG:
         name = normalize(row.name)
         ident = normalize(_id(row.target_kind, row.name))
-        if (row.target_kind != brief.targetKind or niche not in row.niches or not name
+        if (row.target_kind != brief.targetKind or (niche and niche not in row.niches) or not name
                 or name in seen or ident in seen or f" {name} " in event_title):
             continue
         if brief.targetKind == "artist" and brief.artistType and row.artist_type != brief.artistType:
@@ -281,7 +284,7 @@ def catalog_partners(brief: EventBrief, *, limit: int = 3) -> list[Partner]:
             continue
         seen.update((name, ident))
         ranked.append(_partner(
-            row, brief, matched=matched, city_fit=bool(city and city in row.cities),
+            row, brief, matched=matched, city_fit=bool(city and city_keys.intersection(row.cities)),
             goal_fit=bool(goal and goal in row.goals), audience=audience,
             channels=sorted(channels.intersection(row.channels)),
         ))

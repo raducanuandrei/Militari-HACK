@@ -1,3 +1,4 @@
+import { messageStarter, type Preferences } from '../personalization/model'
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { ArrowLeft, FileText, Info, MessageCircle, RefreshCw, Search, Send } from 'lucide-react'
 import { ConnectedDeal } from './ConnectedDeal'
@@ -42,8 +43,8 @@ function useAuthenticatedInbox() {
   return { state, error, busy, generation, refresh: () => refresh(n => n + 1) }
 }
 
-export function ConnectedHub({ language, activeThreadId, goToDossiers }: {
-  language: ConnectedLanguage; activeThreadId?: string; goToDossiers?: () => void
+export function ConnectedHub({ language, activeThreadId, goToDossiers, preferences }: {
+  language: ConnectedLanguage; activeThreadId?: string; goToDossiers?: () => void; preferences?: Preferences | null
 }) {
   const t = (ro: string, en: string) => language === 'ro' ? ro : en
   const inbox = useAuthenticatedInbox()
@@ -117,7 +118,7 @@ export function ConnectedHub({ language, activeThreadId, goToDossiers }: {
     </aside>
     {active && inbox.state ? <ThreadWorkspace
       key={inbox.state.viewer + ':' + active.threadId}
-      language={language} viewer={inbox.state.viewer} thread={active} refresh={inbox.refresh} generation={inbox.generation}
+      language={language} preferences={preferences} viewer={inbox.state.viewer} thread={active} refresh={inbox.refresh} generation={inbox.generation}
       details={details} rightPane={rightPane} showDetails={showDetails} hideDetails={hideDetails} goToDossiers={goToDossiers}
       back={() => { choose(null); requestAnimationFrame(() => lookup.current?.focus()) }} />
       : <section className="chat synq-c-empty"><MessageCircle size={25} aria-hidden /><h3>{t('Alege o conversație', 'Choose a conversation')}</h3>
@@ -125,10 +126,11 @@ export function ConnectedHub({ language, activeThreadId, goToDossiers }: {
   </section>
 }
 
-function ThreadWorkspace({ language, viewer, thread, refresh, generation, details, rightPane, back, showDetails, hideDetails, goToDossiers }: {
+function ThreadWorkspace({ language, viewer, thread, refresh, generation, details, rightPane, back, showDetails, hideDetails, goToDossiers, preferences }: {
   language: ConnectedLanguage
   viewer: string
   thread: ConnectedThread
+  preferences?: Preferences | null
   refresh: () => void
   generation: number
   details: RefObject<HTMLButtonElement | null>
@@ -140,6 +142,7 @@ function ThreadWorkspace({ language, viewer, thread, refresh, generation, detail
 }) {
   const t = (ro: string, en: string) => language === 'ro' ? ro : en
   const [message, setMessage] = useState('')
+  const starter = messageStarter(language, preferences ?? null, thread.counterpartRole)
   const [sent, setSent] = useState(false)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState(false)
@@ -234,6 +237,10 @@ function ThreadWorkspace({ language, viewer, thread, refresh, generation, detail
           <button type="submit" className="primary" disabled={!message.trim() || sending}><Send size={16} aria-hidden />
             {t('Trimite răspunsul', 'Send reply')}</button>
         </div> : <p>{t('Profilul nu mai primește mesaje. Poți citi conversația existentă.', 'This profile is no longer receiving messages. You can read the existing chat.')}</p>}
+        {thread.revision && starter && <button type="button" className="synq-c-refresh" disabled={sending || Boolean(message.trim())}
+          onClick={() => { setMessage(starter); setSent(false) }}>
+          {t('Folosește un mesaj de pornire', 'Use a message starter')}
+        </button>}
         {sent && <small role="status">{t('Mesaj trimis în SYNQ.', 'Message sent in SYNQ.')}</small>}
         {sendError && <p role="alert" className="synq-c-error">{t('Mesajul nu a fost confirmat. Actualizează conversația și încearcă din nou.', 'Message not confirmed. Refresh the chat and try again.')}</p>}
       </form>

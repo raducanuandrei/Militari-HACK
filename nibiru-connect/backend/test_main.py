@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import patch, AsyncMock
 
 import httpx
+from authlib.integrations.base_client.errors import OAuthError
+from fastapi.responses import RedirectResponse
 
 with patch.dict(os.environ, {"AUTH_DISABLED": "true"}):
     from .main import app
@@ -40,3 +42,23 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status_code, 200 if budget > 0 else 502)
                 if budget > 0:
                     self.assertNotIn("status", response.json()["brief"])
+
+
+    async def test_hosted_signup_login_and_oauth_return(self):
+        with patch("backend.main.demo", False), patch.dict(os.environ, {"AUTH0_CALLBACK": "https://synq.example/api/v1/callback"}), \
+             patch("backend.main.oauth", create=True) as provider:
+            provider.auth0.authorize_redirect = AsyncMock(return_value=RedirectResponse("https://auth.example/authorize"))
+            await self.client.get("/api/v1/login?mode=signup&lang=en")
+            self.assertEqual(provider.auth0.authorize_redirect.await_args.kwargs, {"ui_locales": "en", "screen_hint": "signup"})
+            await self.client.get("/api/v1/login?mode=login&lang=ro")
+            self.assertEqual(provider.auth0.authorize_redirect.await_args.kwargs, {"ui_locales": "ro"})
+            self.assertEqual((await self.client.get("/api/v1/login?lang=other")).status_code, 422)
+            provider.auth0.authorize_access_token = AsyncMock(side_effect=OAuthError(error="access_denied"))
+            cancelled = await self.client.get("/api/v1/callback")
+            self.assertEqual(cancelled.headers["location"], "/?auth=failed")
+            provider.auth0.authorize_access_token = AsyncMock(return_value={"userinfo": {"sub": "synthetic", "nickname": "Test SYNQ"}})
+            completed = await self.client.get("/api/v1/callback")
+            self.assertEqual(completed.headers["location"], "/?auth=complete#discover")
+            session = await self.client.get("/api/v1/session")
+            self.assertEqual(session.json()["mode"], "user")
+            self.assertEqual(session.json()["name"], "Test SYNQ")

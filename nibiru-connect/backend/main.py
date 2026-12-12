@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
+from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.starlette_client import OAuth
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -72,22 +73,30 @@ def session(request: Request):
 
 
 @app.get(api + "/login")
-async def login(request: Request):
+async def login(request: Request, mode: Literal["login", "signup"] = "login",
+                lang: Literal["ro", "en"] = "ro"):
     if demo:
         return RedirectResponse("/")
-    return await oauth.auth0.authorize_redirect(request, os.environ["AUTH0_CALLBACK"])
+    options = {"ui_locales": lang}
+    if mode == "signup":
+        options["screen_hint"] = "signup"
+    return await oauth.auth0.authorize_redirect(request, os.environ["AUTH0_CALLBACK"], **options)
 
 
 @app.get(api + "/callback")
 async def callback(request: Request):
     if not demo:
-        token = await oauth.auth0.authorize_access_token(request)
+        try:
+            token = await oauth.auth0.authorize_access_token(request)
+        except OAuthError:
+            return RedirectResponse("/?auth=failed", headers={"Cache-Control": "no-store"})
         identity = token.get("userinfo") or {}
         subject = identity.get("sub")
         if not isinstance(subject, str) or not subject.strip():
             raise HTTPException(401, "Identitatea nu a putut fi confirmată")
         request.session["sub"] = subject
-        request.session["user"] = identity.get("nickname") or "Partener"
+        request.session["user"] = identity.get("nickname") or "SYNQ"
+        return RedirectResponse("/?auth=complete#discover", headers={"Cache-Control": "no-store"})
     return RedirectResponse("/")
 
 
