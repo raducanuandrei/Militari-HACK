@@ -1,0 +1,16 @@
+.nb-watch{color:inherit;border:1px solid rgba(201,170,255,.26);background:#100a1c;border-radius:16px;padding:12px 14px}
+.nb-watch p{margin:4px 0;color:#c7bad6;line-height:1.45;font-size:.88rem;overflow-wrap:anywhere}
+.nb-watch-inline{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.nb-watch-inline p{flex-basis:100%}
+.nb-watch-inline p:empty{display:none}
+.nb-watch-inbox{margin:12px 0}
+.nb-watch-inbox summary,.nb-watch-date,.nb-watch-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.nb-watch-inbox summary{cursor:pointer;list-style:none;font-weight:650}
+.nb-watch-count{border-radius:100px;padding:.2rem .55rem;background:#3e2267}
+.nb-watch-feed{display:grid;gap:10px;margin-top:8px}
+.nb-watch-feed article{padding:10px;border:1px solid rgba(201,170,255,.23);border-radius:12px;min-width:0;overflow-wrap:anywhere}
+.nb-watch-row{display:flex;flex-wrap:wrap;gap:8px}
+.nb-watch-btn,.nb-watch-date input{background:#241441;color:#faf4ff;border:1px solid #634a84;border-radius:12px;padding:0 12px;font:inherit;max-width:100%}
+.nb-watch-btn:disabled{opacity:.55}
+.nb-watch-date{flex-wrap:wrap;font-size:.9rem}
+.nb-watch-date input{min-height:44px;color-scheme:dark}

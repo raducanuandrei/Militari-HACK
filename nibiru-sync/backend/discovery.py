@@ -1,0 +1,352 @@
+"""Source-backed partnership discovery; intentionally does not predict ROI."""
+import os
+import re
+import unicodedata
+from datetime import date
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .discovery_catalog import CATALOG, PORTRAITS, PROFESSIONAL_PAGES, Precedent
+from .discovery_gemini import ResearchResult, research_web
+from .discovery_web import discover_web
+
+router = APIRouter(prefix="/api/v1/partners", tags=["parteneri"])
+TargetKind = Literal["brand", "artist", "creator"]
+
+
+class EventBrief(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(min_length=1, max_length=120)
+    category: str = Field(min_length=1, max_length=80)
+    city: str = Field(default="", max_length=100)
+    audience: str = Field(default="", max_length=240)
+    goal: str = Field(default="", max_length=120)
+    contribution: str = Field(default="", max_length=500)
+    webResearch: bool = Field(default=False, strict=True)
+    targetKind: TargetKind = 'brand'
+    genre: str = Field(default="", max_length=100)
+    eventDate: date | None = None
+    budgetEur: float | None = Field(default=None, ge=0, le=10_000_000, allow_inf_nan=False, strict=True)
+    excludeNames: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=100)
+    excludeIds: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=100)
+
+    @field_validator("eventDate", mode="before")
+    @classmethod
+    def iso_date(cls, value):
+        if value is not None and not isinstance(value, date) and not (
+            isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
+        ):
+            raise ValueError("Alege o dată calendaristică.")
+        return value
+
+
+class ResearchBrief(EventBrief):
+    partnerName: str = Field(default="", max_length=120)
+
+
+class Evidence(BaseModel):
+    title: str
+    url: str
+    detail: str
+
+
+class Partner(BaseModel):
+    id: str
+    fit: int | None = Field(default=None, ge=0, le=100)
+    risk: int | None = Field(default=None, ge=0, le=100)
+    pros: list[str] = Field(default_factory=list)
+    cons: list[str] = Field(default_factory=list)
+    costEur: float | None = None
+    contactUrl: str | None = None
+    imageUrl: str | None = None
+    name: str
+    category: str
+    website: str
+    rationale: str
+    activation: str
+    evidence: list[Evidence]
+    targetKind: TargetKind = 'brand'
+
+
+class DiscoveryResult(BaseModel):
+    partners: list[Partner]
+    reserve: list[Partner] = Field(default_factory=list)
+    hasMore: bool = False
+    mode: str = "catalog"
+    notice: str = (
+        "Selecție din catalog, pe baza nișei. Genul, orașul și publicul ordonează rezultatele. Nu confirmă interesul, "
+        "disponibilitatea sau câștigurile unei colaborări noi."
+    )
+
+
+def normalize(text: str) -> str:
+    deaccented = "".join(
+        ch for ch in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(ch)
+    )
+    return " ".join(re.findall(r"[a-z0-9]+", deaccented))
+
+
+NICHES = {
+    "muzica si festivaluri": "music",
+    "muzica": "music",
+    "festivaluri": "music",
+    "music": "music",
+    "sport si fitness": "sport",
+    "sport": "sport",
+    "fitness": "sport",
+    "business si tehnologie": "business",
+    "business": "business",
+    "tech": "business",
+    "food lifestyle": "food",
+    "food si lifestyle": "food",
+    "food": "food",
+    "cultura si comunitate": "culture",
+    "cultura": "culture",
+    "culture": "culture",
+}
+
+GOALS = {
+    "expunere": "exposure",
+    "clienti noi": "acquisition",
+    "finantare": "finance",
+    "produse si servicii": "goods",
+    "exposure": "exposure",
+    "acquisition": "acquisition",
+    "finance": "finance",
+    "goods": "goods",
+}
+
+
+def _id(kind: str, name: str) -> str:
+    return kind + "-" + normalize(name).replace(" ", "-")
+
+
+def _excluded(brief: EventBrief) -> set[str]:
+    return {normalize(text) for text in brief.excludeNames + brief.excludeIds}
+
+
+def _partner(
+    row: Precedent, brief: EventBrief, *, genre_fit: bool, city_fit: bool, goal_fit: bool,
+    audience: list[str], channels: list[str],
+) -> Partner:
+    # Fit = explained heuristic weights, not a probability.
+    # Risk = open verification items, not a judgment about the person.
+    pros = [row.source_title]
+    cons = []
+    fit = 30
+    risk = 40  # availability and cost are both unknown in this catalog
+    if genre_fit:
+        fit += 20
+        pros.append("Gen sau format comun: " + brief.genre + ".")
+    elif brief.genre:
+        risk += 15
+        cons.append("Genul ales nu este documentat în acest profil.")
+    if city_fit:
+        fit += 15
+        pros.append("Precedent în orașul ales.")
+    elif brief.city:
+        risk += 10
+        cons.append("Nu avem un precedent local pentru orașul ales.")
+    if goal_fit:
+        fit += 10
+        pros.append("Format potrivit pentru obiectivul tău.")
+    elif brief.goal:
+        risk += 10
+        cons.append("Confirmă dacă obiectivul tău intră în tipul de colaborări acceptat.")
+    if audience:
+        fit += min(len(audience) * 5, 15)
+        pros.append("Teme comune cu evenimentul: " + ", ".join(audience[:3]) + ".")
+    elif brief.audience:
+        risk += 10
+        cons.append("Nu avem informații despre suprapunerea publicului.")
+    if channels:
+        fit += min(len(channels) * 5, 10)
+        pros.append("Ai o contribuție relevantă: " + ", ".join(channels[:2]) + ".")
+
+    contact = PROFESSIONAL_PAGES.get(row.name)
+    if not contact:
+        risk += 15
+        cons.append("Canalul de colaborare trebuie confirmat.")
+    when = " pentru " + brief.eventDate.strftime("%d.%m.%Y") if brief.eventDate else ""
+    if brief.budgetEur is None:
+        cost = "Costul nu este confirmat."
+    else:
+        ceiling = f"{brief.budgetEur:,.2f}".rstrip("0").rstrip(".").replace(",", " ").replace(".", ",")
+        cost = f"Încadrarea în bugetul de {ceiling} € nu este confirmată."
+    if not cons:
+        year = re.search(r"\b20[0-9]{2}\b", row.source_title)
+        if year:
+            cons.append(f"Precedent din {year[0]}; cere condițiile actuale.")
+    cons.extend(["Disponibilitate neconfirmată" + when + ".", cost])
+    return Partner(
+        id=_id(row.target_kind, row.name), name=row.name, category=row.vertical,
+        website=row.website, activation=row.activation, targetKind=brief.targetKind,
+        fit=fit, risk=risk, pros=pros, cons=cons, contactUrl=contact, imageUrl=PORTRAITS.get(row.name),
+        rationale=" ".join(pros[1:] or pros),
+        evidence=[Evidence(title=row.source_title, url=row.source_url, detail=row.source_summary)],
+    )
+
+
+def catalog_partners(brief: EventBrief, *, limit: int = 3) -> list[Partner]:
+    """Deterministic and provider-free. Preserve the legacy three-card helper default."""
+    niche = NICHES.get(normalize(brief.category))
+    if not niche:
+        return []
+    goal = GOALS.get(normalize(brief.goal))
+    city = normalize(brief.city)
+    crowd = set(normalize(f"{brief.title} {brief.audience}").split())
+    channels = set(normalize(brief.contribution).split())
+    genre = set(normalize(brief.genre).split())
+    event_title = f" {normalize(brief.title)} "
+    seen = _excluded(brief)
+    ranked: list[Partner] = []
+    for row in CATALOG:
+        name = normalize(row.name)
+        ident = normalize(_id(row.target_kind, row.name))
+        if (row.target_kind != brief.targetKind or niche not in row.niches or not name
+                or name in seen or ident in seen or f" {name} " in event_title):
+            continue
+        if row.name == "Selly" and " beach please " in event_title:
+            continue  # documented organizer, not a new external prospect
+        audience = sorted(crowd.intersection(row.signals))
+        genre_fit = bool(genre and genre.issubset(set(row.signals) | set(normalize(row.vertical).split())))
+        if row.name == "Ovvy" and not (audience or genre_fit):
+            continue
+        seen.update((name, ident))
+        ranked.append(_partner(
+            row, brief, genre_fit=genre_fit, city_fit=bool(city and city in row.cities),
+            goal_fit=bool(goal and goal in row.goals), audience=audience,
+            channels=sorted(channels.intersection(row.channels)),
+        ))
+    # Where all signals tie, prefer a precise genre over a broader festival reference.
+    ranked.sort(key=lambda hit: (
+        -(hit.fit or 0), hit.risk or 0,
+        normalize(hit.category.partition("·")[2]) != normalize(brief.genre), hit.name.casefold(),
+    ))
+    return ranked[:max(0, limit)]
+
+
+PUBLIC_NICHES = {
+    "music": "Muzică și festivaluri",
+    "sport": "Sport și fitness",
+    "business": "Business și tehnologie",
+    "food": "Food și lifestyle",
+    "culture": "Cultură și comunitate",
+}
+PUBLIC_CITIES = {
+    "bucuresti": "București",
+    "cluj": "Cluj-Napoca",
+    "cluj napoca": "Cluj-Napoca",
+    "constanta": "Constanța",
+    "timisoara": "Timișoara",
+    "iasi": "Iași",
+    "online": "online, România",
+    "costinesti": "Costinești",
+    "bontida": "Bonțida",
+    "brasov": "Brașov",
+}
+PUBLIC_GOALS = {
+    "exposure": "expunere",
+    "acquisition": "atragere de clienți noi",
+    "finance": "parteneriat cu buget",
+    "goods": "parteneriat în produse sau servicii",
+}
+
+
+@router.post("/discover", response_model=DiscoveryResult)
+async def discover(brief: EventBrief, request: Request, response: Response) -> DiscoveryResult:
+    response.headers["Cache-Control"] = "no-store"
+    choices = catalog_partners(brief, limit=11)
+    local = DiscoveryResult(partners=choices[:5], reserve=choices[5:10], hasMore=len(choices) > 10)
+    if not brief.webResearch:
+        return local
+    key = os.getenv("NIBIRU_BRAVE_ANSWERS_KEY", "").strip()
+    if (
+        not key
+        or os.getenv("NIBIRU_ENABLE_LIVE_RESEARCH") != "1"
+        or not (request.scope.get("session") or {}).get("sub")
+        or request.headers.get("sec-fetch-site") == "cross-site"
+    ):
+        local.notice = "Căutarea live nu este activă pentru această sesiune. " + local.notice
+        return local
+    niche = PUBLIC_NICHES.get(NICHES.get(normalize(brief.category), ""))
+    if not niche:
+        local.notice = "Alege o nișă acceptată pentru căutarea live. " + local.notice
+        return local
+    rows = await discover_web(
+        key,
+        niche,
+        PUBLIC_CITIES.get(normalize(brief.city), "România"),
+        PUBLIC_GOALS.get(GOALS.get(normalize(brief.goal), ""), "parteneriat de eveniment"),
+        target_kind=brief.targetKind,
+    )
+    title = f" {normalize(brief.title)} "
+    partners = []
+    seen = _excluded(brief)
+    for row in rows:
+        ident = _id(brief.targetKind, row["name"])
+        name = normalize(row["name"])
+        if not name or name in seen or normalize(ident) in seen or f" {name} " in title:
+            continue
+        seen.update((name, normalize(ident)))
+        partners.append(Partner(
+            id=ident, name=row["name"],
+            category="Precedent identificat online",
+            website=row["website"],
+            rationale="Rezultat de cercetare asistată de AI. Verifică precedentul pe pagina oficială înainte de ofertă.",
+            activation="Propune o activare similară, apoi confirmă contribuțiile și modul de măsurare cu partenerul.",
+            evidence=[Evidence(title="Sursa precedentului", url=row["url"], detail=row["observation"])],
+            targetKind=brief.targetKind,
+        ))
+    if partners:
+        return DiscoveryResult(
+            partners=partners,
+            mode="web",
+            notice=(
+                "Rezultate citate, identificate de AI prin Brave Answers; verifică sursele. "
+                "Nu confirmă interesul, disponibilitatea ori rezultate viitoare."
+            ),
+        )
+    local.notice = "Căutarea live nu a returnat rezultate citabile. " + local.notice
+    return local
+
+PUBLIC_GENRES = {normalize(label): label for label in (
+    "Trap", "Hip-hop", "Rap", "Pop", "Dance", "Folclor", "Stand-up", "Fitness",
+    "Gaming", "Gastronomie", "Tehnologie", "Cultură", "Alergare", "Video", "Lifestyle",
+    "Rock", "Electronică", "Jazz",
+)}
+
+
+@router.post("/research", response_model=ResearchResult)
+async def research(brief: ResearchBrief, request: Request, response: Response) -> ResearchResult:
+    response.headers["Cache-Control"] = "private, no-store"
+    subject = (request.scope.get("session") or {}).get("sub")
+    if not subject or os.getenv("AUTH_DISABLED", "false").lower() == "true":
+        raise HTTPException(401, "Cercetarea Gemini necesită un cont autentificat.")
+    origin = request.headers.get("origin")
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin" or (
+        origin and origin != str(request.base_url).rstrip("/")
+    ):
+        raise HTTPException(403, "Cerere din altă origine.")
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Format JSON necesar.")
+    if not brief.webResearch:
+        raise HTTPException(422, "Cere explicit cercetarea Gemini.")
+    niche = PUBLIC_NICHES.get(NICHES.get(normalize(brief.category), ""))
+    if not niche:
+        raise HTTPException(422, "Alege o nișă acceptată pentru cercetare.")
+    partner = ""
+    if brief.partnerName:
+        partner = next((p.name for p in catalog_partners(brief, limit=len(CATALOG))
+                        if normalize(p.name) == normalize(brief.partnerName)), "")
+        if not partner:
+            raise HTTPException(422, "Alege un profil din catalogul acestei nișe.")
+    return await research_web(
+        subject=subject, kind=brief.targetKind, niche=niche,
+        city=PUBLIC_CITIES.get(normalize(brief.city), "România"),
+        goal=PUBLIC_GOALS.get(GOALS.get(normalize(brief.goal), ""), "parteneriat de eveniment"),
+        genre=PUBLIC_GENRES.get(normalize(brief.genre), ""), partner=partner,
+    )
