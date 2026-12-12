@@ -1,0 +1,290 @@
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowDown, ArrowRight, ArrowUpRight, CircleAlert, Layers, MessageCircle, Search, SlidersHorizontal, UserRound, X } from 'lucide-react'
+import { categories, feeLabel, goals, normalize, parseFee, pick, precedents, request, roles } from './model'
+import type { Directory, Language, ListingDraft, Member, MemberRole, Pair, Precedent, ProfileData } from './model'
+import { Matches } from './Matches'
+import './discover.css'
+
+type Shared = { auth: boolean; lang: Language }
+type DiscoverProps = Shared & { onConversation: (threadId: string) => void; onProfile?: () => void }
+const t = pick
+const names = Object.keys(roles) as MemberRole[]
+const clean = (name: string) => name.trim().replace(/\s+/gu, ' ')
+const displayCode = (id: string) => '#' + id.slice(-8)
+
+export function MemberDiscover(props: DiscoverProps) {
+  return <Discover key={String(props.auth)} {...props} />
+}
+function Discover({ auth, lang, onConversation, onProfile }: DiscoverProps) {
+  const [mode, setMode] = useState<'catalog' | 'members' | 'matches'>(() => auth ? 'members' : 'catalog')
+  const [role, setRole] = useState<MemberRole | ''>('')
+  const [query, setQuery] = useState('')
+  const [records, setRecords] = useState<Member[]>()
+  const [selectedMember, setSelectedMember] = useState<Member>()
+  const [selection, setSelection] = useState('')
+  const [compare, setCompare] = useState<string[]>([])
+  const [drawer, setDrawer] = useState(false)
+  const drawerSource = useRef<HTMLElement>(null)
+  const [viewer, setViewer] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const report = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (drawer) report.current?.querySelector<HTMLButtonElement>('.sd-drawer-close')?.focus()
+  }, [drawer])
+  const requestId = useRef(0)
+  const filtered = precedents.filter(entry => (!role || entry.role === role)
+    && normalize(entry.name + ' ' + entry.category.join(' ')).includes(normalize(query)))
+  const selectedCatalog = filtered.find(entry => entry.id === selection) ?? filtered[0]
+  const comparisons = filtered.filter(entry => compare.includes(entry.id))
+  const reset = () => { requestId.current++; setDrawer(false); setRecords(undefined); setSelectedMember(undefined); setError(''); setBusy(false); setCompare([]); setSelection('') }
+  function goToReport(source: HTMLElement) {
+    drawerSource.current = source
+    if (window.matchMedia('(min-width:731px) and (max-width:1180px)').matches) {
+      setDrawer(true)
+    } else if (window.matchMedia('(max-width:730px)').matches) {
+      report.current?.focus({ preventScroll: true })
+      report.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }
+  function closeDrawer() {
+    setDrawer(false)
+    drawerSource.current?.focus()
+  }
+  async function search(event: FormEvent) {
+    event.preventDefault()
+    if (mode !== 'members' || !auth || busy || clean(query).length < 2) return
+    const id = ++requestId.current
+    setBusy(true); setError(''); setRecords(undefined); setSelectedMember(undefined)
+    try {
+      const session = await request<Directory>('connect/directory')
+      const result = await request<{ viewer: string; members: Member[] }>('connect/members/search', { viewer: session.viewer, query: clean(query), role: role || null })
+      if (result.viewer !== session.viewer || !Array.isArray(result.members)) throw new Error('Session changed')
+      if (requestId.current !== id) return
+      setViewer(session.viewer); setRecords(result.members)
+    } catch { if (requestId.current === id) setError(t(lang, ['Căutarea nu a fost confirmată. Verifică sesiunea și încearcă din nou.', 'We couldn’t complete the search. Check your session and try again.'])) }
+    finally { if (requestId.current === id) setBusy(false) }
+  }
+  return <section className="sd sd-discover" aria-label={t(lang, ['Descoperă parteneri', 'Discover partners'])}>
+    <header className="sd-heading"><div>
+      <span className="sd-overline">{t(lang, ['REȚEAUA SYNQ', 'SYNQ NETWORK'])}</span>
+      <h1>{t(lang, ['Descoperă parteneri', 'Discover partners'])}</h1>
+      <p>{t(lang, ['Găsește un membru sau documentează o colaborare înainte să deschizi discuția.', 'Find a member or explore documented precedents before you start a conversation.'])}</p>
+    </div>{onProfile && auth && <button className="sd-action" onClick={onProfile}><UserRound size={17} />{t(lang, ['Profilul meu', 'My profile'])}</button>}</header>
+    <div className="sd-modes" aria-label={t(lang, ['Sursa rezultatelor', 'Results source'])}>
+      {(['members', 'matches', 'catalog'] as const).map(value => <button key={value} aria-pressed={mode === value} onClick={() => { if (value !== mode) { reset(); setMode(value); setQuery(''); setRole('') } }}>
+        {value === 'members' ? t(lang, ['Membri SYNQ', 'SYNQ members']) : value === 'matches' ? t(lang, ['Potriviri', 'Matches']) : t(lang, ['Catalog documentat', 'Documented catalog'])}</button>)}
+    </div>
+    {mode === 'matches' ? <Matches auth={auth} lang={lang} /> : <div className="sd-grid">
+      <aside className="sd-panel sd-filters">
+        <h2><SlidersHorizontal size={17} aria-hidden />{t(lang, ['Filtre', 'Filters'])}</h2>
+        <form className="sd-stack" onSubmit={search}>
+          <label>{t(lang, ['Nume sau alias', 'Name or alias'])}
+            <input type="search" value={query} disabled={mode === 'members' && !auth} maxLength={70} onChange={event => { reset(); setQuery(event.target.value) }} placeholder={t(lang, ['Ex. numele artistului', 'E.g. an artist’s name'])} /></label>
+          <label>{t(lang, ['Rolul partenerului', 'Partner role'])}
+            <select value={role} onChange={event => { reset(); setRole(event.target.value as MemberRole | '') }}>
+              <option value="">{t(lang, ['Toate rolurile', 'All roles'])}</option>
+              {names.map(value => <option key={value} value={value}>{t(lang, roles[value])}</option>)}</select></label>
+          {mode === 'members' && <button className="sd-action sd-primary" type="submit" disabled={!auth || busy || clean(query).length < 2}><Search size={16} aria-hidden />{busy ? t(lang, ['Se caută…', 'Searching…']) : t(lang, ['Caută după nume', 'Search by name'])}</button>}
+        </form>
+        <p className="sd-note">{mode === 'members'
+          ? t(lang, ['Sunt găsiți doar membrii care au ales să apară. Numele de afișare nu certifică identitatea.', 'Only opt-in members appear. Display names do not verify identity.'])
+          : t(lang, ['Acestea sunt exemple documentate, nu rezultate live, oferte ori confirmări de disponibilitate.', 'These are documented precedents, not live results, offers, or confirmations of availability.'])}</p>
+      </aside>
+      <section className="sd-panel sd-results" aria-label={t(lang, ['Rezultate', 'Results'])}>
+        <div className="sd-title-line"><h2>{t(lang, ['Rezultate', 'Results'])}</h2>
+          <span className="sd-tag">{mode === 'catalog' ? filtered.length : records?.length ?? '–'}</span></div>
+        {mode === 'members' ? <>
+          {!auth && <Empty icon={<UserRound />} title={t(lang, ['Intră în cont pentru a găsi membri', 'Sign in to find members'])} />}
+          {auth && !records && !busy && !error && <Empty icon={<Search />} title={t(lang, ['Caută un partener după nume', 'Search for a partner by name'])} body={t(lang, ['Scrie cel puțin două litere pentru a vedea listările autentificate.', 'Enter at least two letters to see listings from signed-in members.'])} />}
+          {busy && <p role="status">{t(lang, ['Se caută membri…', 'Searching for members…'])}</p>}
+          {error && <p role="alert">{error}</p>}
+          {records?.length === 0 && <p role="status">{t(lang, ['Nu am găsit alt membru vizibil cu acest nume.', 'No other listed member matches that name.'])}</p>}
+          {records?.map(member => <button className="sd-row" key={member.partnerId} aria-pressed={selectedMember?.partnerId === member.partnerId}
+            onClick={event => { setSelectedMember(member); goToReport(event.currentTarget) }}>
+            <Avatar name={member.name} /><span><b>{member.name}</b><small>{t(lang, roles[member.role])} · {displayCode(member.partnerId)}</small></span><ArrowRight size={16} aria-hidden /></button>)}
+        </> : <>
+          {filtered.length === 0 && <Empty icon={<Search />} title={t(lang, ['Niciun precedent găsit', 'No matching precedent'])} body={t(lang, ['Schimbă numele sau rolul.', 'Try another name or role.'])} />}
+          {filtered.map(entry => <div className="sd-result-item" key={entry.id}>
+            <button type="button" className="sd-row" aria-pressed={selectedCatalog?.id === entry.id} onClick={event => { setSelection(entry.id); goToReport(event.currentTarget) }}>
+              <Avatar name={entry.name} image={entry.image} /><span><b>{entry.name}</b><small>{t(lang, entry.category)}</small></span><ArrowRight size={16} aria-hidden /></button>
+            <label className="sd-compare-check"><input type="checkbox" checked={compare.includes(entry.id)} disabled={compare.length >= 3 && !compare.includes(entry.id)} onChange={event => { const checked = event.target.checked; setCompare(previous => checked ? [...previous, entry.id].slice(0, 3) : previous.filter(id => id !== entry.id)); if (checked && compare.length >= 1) goToReport(event.currentTarget) }} /><span>{t(lang, ['Compară', 'Compare'])}</span></label>
+          </div>)}
+        </>}
+      </section>
+      <aside ref={report} className={'sd-panel sd-report' + (drawer ? ' sd-report-open' : '')} aria-label={t(lang, ['Raportul partenerului', 'Partner report'])} tabIndex={-1}
+        onKeyDown={event => { if (event.key === 'Escape' && drawer) closeDrawer() }}>
+        <button type="button" className="sd-action sd-drawer-close" onClick={closeDrawer}><X size={17} aria-hidden />{t(lang, ['Închide detaliile', 'Close details'])}</button>
+        {mode === 'members' ? selectedMember
+          ? <MemberReport key={selectedMember.partnerId + selectedMember.revision} member={selectedMember} viewer={viewer} lang={lang} onConversation={onConversation} />
+          : <Empty icon={<MessageCircle />} title={t(lang, ['Detaliile apar aici', 'Partner details appear here'])} body={t(lang, ['Alege un membru din rezultate pentru a vedea serviciul, tariful și mesajele.', 'Select a member to see their service, rate and messaging options.'])} />
+          : comparisons.length >= 2 ? <Compare entries={comparisons} lang={lang} clear={() => setCompare([])} />
+          : selectedCatalog ? <CatalogReport entry={selectedCatalog} lang={lang} /> : <Empty icon={<Layers />} title={t(lang, ['Niciun raport selectat', 'No report selected'])} />}
+      </aside>
+    </div>}
+  </section>
+}
+
+function Avatar({ name, image }: { name: string; image?: string }) {
+  return image ? <img className="sd-avatar" src={import.meta.env.BASE_URL + 'partner-portraits/' + image} alt="" width={50} height={50} />
+    : <span className="sd-avatar" aria-hidden>{name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toLocaleUpperCase()}</span>
+}
+function Empty({ icon, title, body }: { icon: ReactNode; title: string; body?: string }) {
+  return <div className="sd-empty"><i aria-hidden>{icon}</i><strong>{title}</strong>{body && <p>{body}</p>}</div>
+}
+function CatalogReport({ entry, lang }: { entry: Precedent; lang: Language }) {
+  return <article className="sd-stack"><div className="sd-cover"><img src={import.meta.env.BASE_URL + 'partner-portraits/' + entry.image} alt="" /></div>
+    <a className="sd-credit" href={entry.creditUrl} target="_blank" rel="noreferrer">{entry.credit} · {t(lang, ['arhivă', 'archive'])}</a>
+    <div><p className="sd-overline">{t(lang, ['CATALOG · PRECEDENT', 'CATALOG · PRECEDENT'])}</p><h2>{entry.name}</h2><small>{t(lang, entry.category)}</small></div>
+    <div className="sd-observation"><b>{t(lang, ['De ce merită o discuție', 'Why start a conversation'])}</b><p>{t(lang, entry.why)}</p></div>
+    <div className="sd-observation sd-check"><b><CircleAlert size={16} aria-hidden />{t(lang, ['Ce trebuie verificat', 'What to confirm'])}</b><p>{t(lang, entry.check)}</p></div>
+    <a className="sd-link" href={entry.source} target="_blank" rel="noreferrer">{t(lang, ['Vezi sursa', 'View source'])}<ArrowUpRight size={16} aria-hidden /></a>
+  </article>
+}
+function Compare({ entries, lang, clear }: { entries: Precedent[]; lang: Language; clear: () => void }) {
+  return <div className="sd-stack"><div className="sd-title-line"><h2>{t(lang, ['Comparație', 'Comparison'])}</h2><button className="sd-action" onClick={clear}>{t(lang, ['Golește', 'Clear'])}</button></div>
+    {entries.map(entry => <article key={entry.id} className="sd-observation"><div className="sd-title-line"><Avatar name={entry.name} image={entry.image} /><strong>{entry.name}</strong></div>
+      <p><b>{t(lang, ['Documentat: ', 'Documented: '])}</b>{t(lang, entry.why)}</p>
+      <p><b>{t(lang, ['De verificat: ', 'To confirm: '])}</b>{t(lang, entry.check)}</p>
+      <a className="sd-link" href={entry.source} target="_blank" rel="noreferrer">{t(lang, ['Sursa', 'Source'])}<ArrowUpRight size={15} aria-hidden /></a>
+      <a className="sd-credit" href={entry.creditUrl} target="_blank" rel="noreferrer">{entry.credit}</a>
+    </article>)}
+  </div>
+}
+function MemberReport({ member, lang, viewer, onConversation }: Omit<DiscoverProps, 'auth' | 'onProfile'> & { member: Member; viewer: string }) {
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const pending = useRef(false)
+  const attempt = useRef<{ text: string; key: string }>(null)
+  async function send(event: FormEvent) {
+    event.preventDefault()
+    const text = message.trim()
+    if (!text || text.length > 2000 || pending.current) return
+    pending.current = true; setBusy(true); setError('')
+    if (attempt.current?.text !== text) attempt.current = { text, key: crypto.randomUUID() }
+    try {
+      const result = await request<{ threadId: string }>('connect/messages', { viewer, partnerId: member.partnerId, revision: member.revision, requestId: attempt.current.key, message: text })
+      if (!/^[\w-]{20,64}$/.test(result.threadId)) throw new Error('Invalid thread')
+      onConversation(result.threadId)
+    } catch { setError(t(lang, ['Trimiterea nu a fost confirmată. Verifică lista din Connect; dacă profilul s-a schimbat, caută din nou.', 'Delivery was not confirmed. Check Connect; if the listing changed, search again.'])) }
+    finally { pending.current = false; setBusy(false) }
+  }
+  return <article className="sd-stack"><div className="sd-person"><Avatar name={member.name} /><div><p className="sd-overline">{t(lang, ['MEMBRU SYNQ', 'SYNQ MEMBER'])}</p><h2>{member.name}</h2><small>{t(lang, roles[member.role])} · {displayCode(member.partnerId)}</small></div></div>
+    <div className="sd-observation"><b>{feeLabel(lang, member.feeCents)}</b>{member.service && <p>{member.service}</p>}</div>
+    <p className="sd-note">{t(lang, ['Date publicate de membru. Confirmă codul și termenii înainte de a trimite informații private.', 'Member-published information. Confirm the code and terms before sharing private information.'])}</p>
+    <form className="sd-stack" onSubmit={send}><label>{t(lang, ['Mesaj pentru partener', 'Message for partner'])}<textarea rows={4} maxLength={2000} value={message} onChange={e => setMessage(e.target.value)} disabled={busy} /></label>
+      <button className="sd-action sd-primary" type="submit" disabled={busy || !message.trim()}><MessageCircle size={16} aria-hidden />{busy ? t(lang, ['Se trimite…', 'Sending…']) : t(lang, ['Trimite în Connect', 'Send in Connect'])}</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  </article>
+}
+
+type ProfileProps = Shared & { initialRole?: string; initialName?: string; onDone?: () => void }
+const mappedRole = (role?: string): MemberRole | '' => role && names.includes(role.toLowerCase() as MemberRole) ? role.toLowerCase() as MemberRole : ''
+export function MemberProfile(props: ProfileProps) {
+  return <ProfileWorkspace key={String(props.auth)} {...props} />
+}
+function ProfileWorkspace({ auth, lang, initialRole, initialName, onDone }: ProfileProps) {
+  const [account, setAccount] = useState<ProfileData>()
+  const [directory, setDirectory] = useState<Directory>()
+  const [reload, setReload] = useState(0)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!auth) return
+    const controller = new AbortController()
+    Promise.all([request<ProfileData>('account-profile', undefined, controller.signal), request<Directory>('connect/directory', undefined, controller.signal)]).then(([a, d]) => {
+      if (controller.signal.aborted) return
+      if (a.viewer !== d.viewer) { setFailed(true); return }
+      setAccount(a); setDirectory(d)
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [auth, reload])
+  const retry = () => { setFailed(false); setAccount(undefined); setDirectory(undefined); setReload(n => n + 1) }
+  return <section className="sd" aria-label={t(lang, ['Profilul meu', 'My profile'])}>
+    <header className="sd-heading"><div><p className="sd-overline">{t(lang, ['CONT SYNQ', 'SYNQ ACCOUNT'])}</p><h1>{t(lang, ['Profilul meu', 'My profile'])}</h1><p>{t(lang, ['Alege separat ce păstrezi privat și ce pot vedea ceilalți membri.', 'Choose separately what stays private and what other members can see.'])}</p></div>
+      {onDone && <button className="sd-action" onClick={onDone}>{t(lang, ['Mergi la Descoperă', 'Go to Discover'])}<ArrowRight size={17} aria-hidden /></button>}</header>
+    {!auth ? <p className="sd-panel">{t(lang, ['Intră în cont ca să salvezi profilul.', 'Sign in to save your profile.'])}</p>
+      : failed ? <div className="sd-panel sd-stack"><p role="alert">{t(lang, ['Profilul nu a putut fi încărcat.', 'We couldn’t load your profile.'])}</p><button className="sd-action" onClick={retry}>{t(lang, ['Reîncearcă', 'Try again'])}</button></div>
+      : !account || !directory ? <p className="sd-panel" role="status">{t(lang, ['Se încarcă profilul…', 'Loading profile…'])}</p>
+      : <div className="sd-profile-grid">
+        <PrivateEditor key={account.viewer + account.revision} account={account} lang={lang} initialRole={initialRole} initialName={initialName} saved={setAccount} />
+        <ListingEditor key={directory.viewer + directory.member?.revision} directory={directory} lang={lang} saved={member => setDirectory({ ...directory, member })} />
+      </div>}
+  </section>
+}
+
+function RoleSelect({ value, onChange, lang }: { value: MemberRole | ''; onChange: (value: MemberRole | '') => void; lang: Language }) {
+  return <select required value={value} onChange={event => onChange(event.target.value as MemberRole | '')}>
+    <option value="">{t(lang, ['Alege rolul', 'Choose a role'])}</option>{names.map(role => <option key={role} value={role}>{t(lang, roles[role])}</option>)}</select>
+}
+function PromptSelect({ options, val, set, lang }: { options: Pair[]; val: string; set: (value: string) => void; lang: Language }) {
+  return <select required value={val} onChange={event => set(event.target.value)}><option value="">{t(lang, ['Alege o opțiune', 'Choose an option'])}</option>
+    {options.map(pair => <option value={pair[0]} key={pair[0]}>{t(lang, pair)}</option>)}</select>
+}
+function PrivateEditor({ account, lang, initialRole, initialName, saved }: Omit<ProfileProps, 'auth' | 'onDone'> & { account: ProfileData; saved: (profile: ProfileData) => void }) {
+  const [name, setName] = useState(account.profile?.name ?? initialName ?? '')
+  const [role, setRole] = useState<MemberRole | ''>(account.profile?.role ?? mappedRole(initialRole))
+  const [category, setCategory] = useState(account.profile?.category ?? '')
+  const [goal, setGoal] = useState(account.profile?.goal ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (!role || !clean(name) || !category || !goal || busy) return
+    setBusy(true); setError(false)
+    try {
+      const result = await request<ProfileData>('account-profile', { viewer: account.viewer, revision: account.revision, profile: { name: clean(name), role, category, goal, ...(account.profile?.details && { details: account.profile.details }) } })
+      if (result.viewer !== account.viewer || !result.profile) throw new Error('Session changed')
+      saved(result)
+    } catch { setError(true) } finally { setBusy(false) }
+  }
+  return <form className="sd-panel sd-stack" aria-label={t(lang, ['Profil privat', 'Private profile'])} onSubmit={save}><h2>{t(lang, ['Profil privat', 'Private profile'])}</h2>
+    <p>{t(lang, ['Aceste date rămân pe contul tău. Salvarea nu te face vizibil în căutare.', 'These details stay with your account. Saving does not make you searchable.'])}</p>
+    <label>{t(lang, ['Nume privat', 'Private name'])}<input required maxLength={70} value={name} onChange={event => setName(event.target.value)} autoComplete="off" /></label>
+    <label>{t(lang, ['Rol privat', 'Private role'])}<RoleSelect lang={lang} value={role} onChange={setRole} /></label>
+    <label>{t(lang, ['Domeniu', 'Industry'])}<PromptSelect options={categories} lang={lang} val={category} set={setCategory} /></label>
+    <label>{t(lang, ['Obiectiv', 'Goal'])}<PromptSelect options={goals} lang={lang} val={goal} set={setGoal} /></label>
+    <button className="sd-action sd-primary" type="submit" disabled={busy || !clean(name) || !role || !goal || !category}>{t(lang, ['Salvează profilul privat', 'Save private profile'])}</button>
+    {account.revision && !error && <small role="status">{t(lang, ['Există un profil privat salvat.', 'A private profile is saved.'])}</small>}
+    {error && <small role="alert">{t(lang, ['Nu s-a salvat. Verifică datele și reîncarcă pagina.', 'Not saved. Check your details and reload.'])}</small>}
+  </form>
+}
+function ListingEditor({ directory, lang, saved }: { directory: Directory; lang: Language; saved: (member: Member | null) => void }) {
+  const listed = directory.member
+  const [name, setName] = useState(listed?.name ?? '')
+  const [role, setRole] = useState<MemberRole | ''>(listed?.role ?? '')
+  const [service, setService] = useState(listed?.service ?? '')
+  const [rate, setRate] = useState(listed?.feeCents == null ? '' : (listed.feeCents / 100).toFixed(2))
+  const [consent, setConsent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const feeCents = parseFee(rate)
+  const canPublish = consent && !!role && clean(name).length >= 2 && feeCents !== undefined && !busy
+  async function save(member: ListingDraft | null) {
+    if (busy) return
+    setBusy(true); setError('')
+    try {
+      const result = await request<Directory>('connect/members', { viewer: directory.viewer, revision: listed?.revision ?? null, member })
+      if (result.viewer !== directory.viewer || !!result.member !== !!member) throw new Error('Session changed')
+      saved(result.member)
+    } catch (failure) { setError(failure instanceof Error && failure.message === '422'
+      ? t(lang, ['Verifică numele, serviciul și tariful. Numele rezervate și adresele de e-mail nu se acceptă.', 'Check the name, service and rate. Reserved names and email addresses are not allowed.'])
+      : t(lang, ['Schimbarea nu a fost confirmată. Reîncarcă și încearcă din nou.', 'The change was not confirmed. Reload and try again.'])) }
+    finally { setBusy(false) }
+  }
+  return <form className="sd-panel sd-stack" aria-label={t(lang, ['Listare în SYNQ', 'SYNQ listing'])} onSubmit={event => { event.preventDefault(); if (canPublish && role) void save({ name: clean(name), role, service: service.trim(), feeCents }) }}>
+    <h2>{t(lang, ['Listare în SYNQ', 'SYNQ listing'])}</h2>
+    {listed && <small role="status">{t(lang, ['Vizibil: ', 'Listed: '])}{listed.name} · {displayCode(listed.partnerId)}</small>}
+    <p>{t(lang, ['Doar membrii autentificați pot vedea câmpurile de mai jos. Profilul privat și e-mailul nu se publică.', 'Only signed-in members can see the fields below. Your private profile and email are not published.'])}</p>
+    <label>{t(lang, ['Nume de afișare', 'Display name'])}<input required minLength={2} maxLength={70} value={name} onChange={event => setName(event.target.value)} autoComplete="off" /></label>
+    <label>{t(lang, ['Rol afișat', 'Listed role'])}<RoleSelect lang={lang} value={role} onChange={setRole} /></label>
+    <label>{t(lang, ['Serviciu oferit (opțional)', 'Service offered (optional)'])}<input maxLength={140} value={service} onChange={event => setService(event.target.value)} autoComplete="off" /></label>
+    <label>{t(lang, ['Tarif orientativ (EUR, opțional)', 'Indicative rate (EUR, optional)'])}<input maxLength={12} inputMode="decimal" value={rate} aria-invalid={feeCents === undefined} onChange={event => setRate(event.target.value)} autoComplete="off" /></label>
+    {feeCents === undefined && <small role="alert">{t(lang, ['Introdu un tarif cu cel mult două zecimale.', 'Enter a rate with up to two decimal places.'])}</small>}
+    <label className="sd-consent"><input type="checkbox" required checked={consent} onChange={event => setConsent(event.target.checked)} />{t(lang, ['Afișează aceste date membrilor SYNQ și permite-le să-mi scrie.', 'Show these details to SYNQ members and allow them to message me.'])}</label>
+    <div className="sd-actions"><button className="sd-action sd-primary" type="submit" disabled={!canPublish}>{listed ? t(lang, ['Actualizează listarea', 'Update listing']) : t(lang, ['Publică listarea', 'Publish listing'])}</button>
+      {listed && <button className="sd-action" type="button" disabled={busy} onClick={() => void save(null)}><ArrowDown size={16} aria-hidden />{t(lang, ['Retrage listarea', 'Unlist profile'])}</button>}</div>
+    {error && <small role="alert">{error}</small>}
+  </form>
+}

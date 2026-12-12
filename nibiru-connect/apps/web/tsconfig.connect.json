@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "es2023",
+    "types": ["node"],
+    "outDir": "../../backend/generated",
+    "skipLibCheck": true,
+    "ignoreDeprecations": "6.0"
+  },
+  "files": ["server.ts"]
+}

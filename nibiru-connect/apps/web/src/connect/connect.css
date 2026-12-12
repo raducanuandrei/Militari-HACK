@@ -1,0 +1,328 @@
+.hubnav button {
+  position: relative;
+}
+.hubnav .unread,
+.connect em {
+  background: var(--violet);
+  color: var(--text);
+  border-radius: 1em;
+  font: 700 11px/18px system-ui;
+  min-width: 18px;
+  text-align: center;
+  padding: 0 4px;
+}
+.hubnav .unread {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.connect {
+  display: grid;
+  grid-template-columns: minmax(222px, 23%) minmax(0, 1fr) minmax(246px, 25%);
+  height: clamp(540px, calc(100dvh - 228px), 900px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--raise);
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.45;
+  margin-bottom: 32px;
+}
+.connect > * {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.connect button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.connect button:hover {
+  background: var(--surface);
+}
+.connect button.primary {
+  background: var(--acid);
+  color: var(--bg);
+  padding: 11px;
+}
+.connect button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.connect small,
+.cf small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.connect h2 {
+  margin: 0 0 18px;
+  font-size: 21px;
+}
+.connectFilters,
+.deal,
+.inbox > p {
+  padding: 20px;
+}
+.connectFilters label,
+.write,
+.chat header,
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.connectFilters label,
+.connectFilters select,
+.write,
+.cf :is(input:not([type='checkbox']), textarea, select) {
+  background: var(--inset);
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  color: var(--text);
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+  color-scheme: dark;
+}
+.connectFilters input,
+.write textarea {
+  background: none;
+  color: var(--text);
+  border: none;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  padding: 0;
+  resize: none;
+}
+.connectFilters select {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.connect .thread {
+  display: flex;
+  text-align: left;
+  width: 100%;
+  justify-content: start;
+  gap: 12px;
+  border-radius: 0;
+  padding: 16px;
+  border-top: 1px solid var(--line);
+}
+.thread > span:last-child {
+  min-width: 0;
+  flex: 1;
+}
+.thread b {
+  display: flex;
+  justify-content: space-between;
+}
+.thread small,
+.chat header div small,
+.deal h3,
+.bubble h4,
+.connect a {
+  color: var(--sky);
+}
+.thread span span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--text-muted);
+  font-weight: 400;
+  margin-top: 4px;
+}
+.thread[aria-current] {
+  background: var(--surface);
+  box-shadow: inset 3px 0 var(--violet-bright);
+}
+.chat {
+  background: var(--inset);
+  border-inline: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+}
+.chat header {
+  background: var(--panel-hi);
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.chat header div {
+  flex: 1;
+  font-size: 16px;
+}
+.transcript {
+  overflow-y: auto;
+  flex: 1;
+  scrollbar-width: thin;
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.transcript article {
+  width: fit-content;
+  max-width: 87%;
+  margin-bottom: 20px;
+}
+.transcript article.out {
+  margin-left: auto;
+}
+.out > small {
+  text-align: right;
+}
+.bubble {
+  margin-top: 6px;
+  background: var(--panel-hi);
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px 16px 16px 16px;
+  white-space: pre-wrap;
+}
+.out .bubble {
+  background: var(--surface);
+  border-radius: 16px 4px 16px 16px;
+}
+.connect h4,
+.deal h3 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.connect dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.connect dt {
+  color: var(--text-muted);
+}
+.connect dd {
+  text-align: right;
+  margin: 0;
+}
+.connect dl :nth-last-child(-n + 2) {
+  border-top: 1px solid var(--line-strong);
+  padding-top: 10px;
+  color: var(--text);
+  font-size: 16px;
+}
+.connect summary,
+.cf summary,
+.write label {
+  cursor: pointer;
+}
+.connect details {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 10px 0;
+}
+.deal {
+  overflow-wrap: anywhere;
+}
+.deal h3 {
+  padding-top: 20px;
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.eligible {
+  color: var(--acid);
+}
+.composer {
+  padding: 10px 16px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.choices {
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 4px 0 8px;
+  font-size: 13px;
+}
+.choices button {
+  border: 1px solid var(--line);
+}
+.write label {
+  display: flex;
+  padding: 5px;
+}
+.write label:focus-within {
+  outline: 2px solid var(--sky);
+}
+.cf {
+  display: grid;
+  gap: 14px;
+  font-size: 14px;
+}
+.cf input[type='checkbox'] {
+  width: auto;
+  accent-color: var(--violet-bright);
+}
+.cf label > *:not([type='checkbox']) {
+  margin-top: 5px;
+}
+.connect .compactOnly {
+  display: none;
+}
+@media (max-width: 900px) {
+  .connect {
+    grid-template-columns: 1fr;
+    height: calc(100dvh - 240px);
+    min-height: 440px;
+  }
+  .connect .compactOnly {
+    display: inline-flex;
+  }
+  .connect:not(.showList) .inbox,
+  .connect:not(.showInfo) .deal,
+  .connect:not(.showChat) .chat {
+    display: none;
+  }
+  .transcript {
+    padding: 14px;
+  }
+  .transcript article {
+    max-width: 96%;
+  }
+  .chat header,
+  .composer {
+    padding: 8px;
+  }
+  .choices button {
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+}
+.popup .cf label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+}
+.connect .thread b {
+  overflow-wrap: anywhere;
+}
+.chat header div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connectFilters input::placeholder,
+.write textarea::placeholder {
+  color: var(--text-muted);
+}

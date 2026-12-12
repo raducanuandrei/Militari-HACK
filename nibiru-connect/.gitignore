@@ -1,0 +1,4 @@
+backend/generated/
+backend/*.sqlite3*
+__pycache__/
+backend/.env

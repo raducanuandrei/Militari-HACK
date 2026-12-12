@@ -1,0 +1,48 @@
+.synq-workspace {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(174px, 208px) minmax(0, 1fr);
+  background: var(--bg);
+  color: var(--text);
+}
+.synq-rail { position: sticky; top: 0; align-self: start; min-height: 100dvh; padding: 28px 17px 18px; background: var(--rail); color: var(--text); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; gap: 30px; }
+.synq-wordmark { display: flex; align-items: center; gap: 12px; padding: 0 10px; text-decoration: none; color: inherit; font-size: 30px; font-weight: 720; letter-spacing: -.08em; }
+.synq-rail nav { display: grid; gap: 5px; }
+.synq-rail nav a { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 8px 12px; color: var(--text-muted); text-decoration: none; border-radius: 12px; font-weight: 580; }
+.synq-rail nav a:hover { background: var(--hover); }
+.synq-rail nav a[aria-current] { background: var(--selection); color: var(--text); box-shadow: inset 3px 0 var(--violet-bright); }
+.synq-rail-account { margin-top: auto; padding: 0 10px; display: grid; gap: 2px; min-width: 0; }
+.synq-rail-account span { overflow-wrap: anywhere; font-weight: 650; }
+.synq-rail-account a { color: var(--text-muted); font-size: .85rem; }
+.synq-content { min-width: 0; }
+.synq-masthead { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 26px 15px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.synq-masthead p { margin-bottom: 5px; color: var(--text-muted); font-weight: 620; font-size: .73rem; letter-spacing: .035em; }
+.synq-masthead p span { color: var(--lavender); letter-spacing: .11em; font-weight: 750; }
+.synq-masthead h1 { font-size: clamp(1.5rem, 2.4vw, 1.94rem); letter-spacing: -.035em; }
+.synq-lang { display: flex; border-radius: 99px; padding: 3px; background: var(--inset); border: 1px solid var(--line); }
+.synq-lang button { width: 40px; min-height: 34px; border: 0; border-radius: 99px; background: transparent; color: var(--text-muted); cursor: pointer; font-size: .82rem; font-weight: 700; }
+.synq-lang button[aria-pressed=true] { background: var(--violet); color: white; }
+.synq-workspace-main { width: 100%; max-width: none; min-width: 0; padding: 20px clamp(14px, 2vw, 32px) 48px; }
+@media (max-width: 800px) {
+  .synq-workspace { display: block; }
+  .synq-rail { position: static; min-height: auto; padding: 9px 14px; gap: 10px; }
+  .synq-rail nav { display: flex; flex-wrap: wrap; }
+  .synq-rail nav a { padding-inline: 8px; font-size: .87rem; }
+  .synq-rail nav a svg { display: none; }
+  .synq-rail-account { display: flex; gap: 8px; align-items: center; }
+}
+.synq-dossier-stack { display: grid; gap: 16px; }
+.synq-dossier { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: var(--raise); max-width: 860px; }
+.synq-dossier header span { display: flex; align-items: center; gap: .45rem; color: var(--text-muted); margin-bottom: 5px; font-size: .86rem; }
+.synq-dossier header span svg { color: var(--acid); }
+.synq-dossier-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr)); gap: 13px; }
+.synq-dossier-terms div { background: var(--inset); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.synq-dossier-terms dt { color: var(--text-muted); font-weight: 650; font-size: .87rem; }
+.synq-dossier-terms dd { margin: 3px 0; overflow-wrap: anywhere; }
+.synq-dossier-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.synq-dossier button { border: 1px solid var(--line-strong); min-height: 40px; padding: 6px 12px; background: var(--surface); border-radius: 9px; cursor: pointer; }
+.synq-dossier button[aria-expanded=true] { background: var(--inset); }
+.synq-dossier .synq-dossier-thread { margin-top: 12px; color: white; background: var(--violet); }
+.synq-dossier-finance, .synq-dossier-insights { display: grid; gap: 8px; padding: 12px 0 0; }
+.synq-dossier-finance label { display: grid; max-width: 330px; gap: 3px; }
+.synq-dossier-finance input { font: inherit; border: 1px solid var(--line-strong); border-radius: 8px; min-height: 38px; padding: 6px 9px; color: var(--text); background: var(--surface); }
