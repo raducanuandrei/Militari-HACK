@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import './offer.css'
+import { GmailOutreach } from './GmailOutreach'
 
 export type OfferDraft = {
   title: string
@@ -190,12 +191,7 @@ Mulțumim!`
       </div>
       <details className="nib-offer-private">
         <summary>Mesaj de invitație</summary>
-        <div className="nib-offer-form">
-          <label>Text pentru partener
-            <textarea rows={5} value={invitation} readOnly onFocus={event => event.currentTarget.select()} />
-          </label>
-          <button type="button" className="nib-offer-secondary" onClick={() => void copy(invitation, 'Mesajul de invitație a fost copiat.')}>Copiază invitația</button>
-        </div>
+        <GmailOutreach subject={`Propunere de parteneriat: ${draft.title}`} invitation={invitation} />
       </details>
       <details className="nib-offer-private">
         <summary>Linkul meu de administrare</summary>

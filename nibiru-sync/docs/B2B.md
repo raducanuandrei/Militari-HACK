@@ -17,9 +17,9 @@ Deschide http://127.0.0.1:8000. Pe Windows folosește executabilul din `.venv/Sc
 
 ## Traseu
 1. Alege Branduri, Artiști sau Creatori, apoi definește evenimentul, publicul, obiectivul și ce poți aduce.
-2. Compară potriviri cu exemple publice citabile. Un precedent nu confirmă disponibilitatea, intenția sau interesul unui sponsor. Consultă [documentația căutării](B2B_DISCOVERY.md) pentru modul opțional cu cercetare pe web.
+2. Compară potriviri cu exemple publice citabile. Un precedent nu confirmă disponibilitatea, intenția sau interesul unui sponsor. Consultă [documentația căutării](B2B_DISCOVERY.md) și [planul de activare pentru live](RESEARCH_RELEASE.md).
 3. Vezi zona de acord calculată din ipotezele introduse de tine. Valorile nu sunt predicții. Un rezultat atribuit unei campanii nu dovedește că a fost incremental.
-4. Generează un link pentru partener și păstrează accesul de organizator separat. Răspunsurile se salvează pe același server; nu se trimite niciun mesaj automat. Linkul conferă acces oricui îl are; nu include date confidențiale ale echipei. Linkul localhost funcționează numai pe mașina serverului; un pilot extern necesită găzduire HTTPS și stocare persistentă.
+4. Generează un link pentru partener și păstrează accesul de organizator separat. Răspunsurile se salvează pe același server; nu se trimite nimic fără confirmarea utilizatorului. Linkul conferă acces oricui îl are; nu include date confidențiale ale echipei. Linkul localhost funcționează numai pe mașina serverului; un pilot extern necesită găzduire HTTPS și stocare persistentă.
 
 ## Limite
 Fluxul propune parteneri pentru activări și colaborări. Nu include rezervări confirmate, clipping, plăți sau marketing automat. AI-ul nu calculează profitul și nu inventează rate de conversie. Accesul prin link nu constituie semnătură sau contract. Cazurile publice sunt folosite ca exemple cu link, nu ca parteneriate Nibiru Sync.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asDiscovery, blankBrief, briefPayload, routeFromHash, secureUrl, skipPartner, invitation, interestsByKind, mergedGenres, tidyBrief } from './discoveryModel'
+import { asDiscovery, blankBrief, briefPayload, routeFromHash, secureUrl, skipPartner, invitation, livePayload, interestsByKind, mergedGenres, tidyBrief } from './discoveryModel'
 
 const example = { name: 'Brand', category: 'Sport', website: 'https://example.com', rationale: 'Context real', activation: 'O activare', evidence: [{ title: 'Sursa', url: 'https://example.com/case', detail: 'Caz' }] }
 
@@ -108,5 +108,37 @@ describe('Partner types and outreach', () => {
     expect(message).not.toContain('12345')
     expect(invitation({ ...brief, targetKind:'artist', artistType:'dj' }, partner)).toContain('set DJ')
     expect(invitation({ ...brief, targetKind:'creator' }, partner)).toContain('material despre eveniment')
+  })
+})
+
+describe('Separate live partner discovery', () => {
+  const entity = (qid: string) => ({
+    ...example, id: 'wd-' + qid, name: qid, fit: 100, risk: 0, costEur: 1,
+    evidence: [{ title: 'Wikidata', url: 'https://www.wikidata.org/wiki/' + qid, detail: 'Profil public' }],
+  })
+  it('only accepts corroborating QIDs and ignores unsupported score, fee and media fields', () => {
+    const data = asDiscovery({ mode:'live', hasMore:true, partners:[
+      { ...entity('Q12349'), portraitId:'artist-inna' },
+      { ...entity('Q2'), id:'wd-Q3' },
+      { ...entity('Q4'), imageUrl:'https://example.org/image.jpeg' },
+      { ...entity('Q5'), evidence:example.evidence },
+    ] })
+    expect(data.mode).toBe('live')
+    expect(data.hasMore).toBe(false)
+    expect(data.partners.map(p => p.name)).toEqual(['Q12349', 'Q4'])
+    expect(data.partners[0]).toMatchObject({ live:true, fit:null, risk:null, costEur:null, portrait:{ url:'/partner-portraits/artist-inna.jpg' } })
+    expect(data.partners[1].portrait).toBeUndefined()
+  })
+  it('limits live candidates to five plus three in reserve, without silent catalog refill', () => {
+    const data = asDiscovery({ mode:'live', hasMore:true, partners:Array.from({ length:10 }, (_,i) => entity('Q' + (i + 1))) })
+    expect(data.partners).toHaveLength(5)
+    expect(data.reserve).toHaveLength(3)
+    expect(skipPartner(data, 0).partners[0].id).toBe('wd-Q6')
+    expect(data.hasMore).toBe(false)
+  })
+  it('keeps internal notes and terms out of live requests', () => {
+    const req = livePayload({ ...blankBrief, title:'Festival', audience:'secret', contribution:'secret', eventDate:'2027-07-10', budgetEur:'123', genre:'Telecom' })
+    expect(req).toMatchObject({ title:'Festival', webResearch:true, genres:['Telecom'] })
+    for (const key of ['budgetEur','eventDate','contribution','audience']) expect(req).not.toHaveProperty(key)
   })
 })

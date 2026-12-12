@@ -17,6 +17,7 @@ export type Brief = {
 }
 export type Evidence = { title: string; url: string; detail: string }
 export type Partner = {
+  live?: true
   id: string
   fit: number | null
   risk: number | null
@@ -33,7 +34,7 @@ export type Partner = {
   concern?: string
   evidence: Evidence[]
 }
-export type Discovery = { partners: Partner[]; skipped?: Partner[]; reserve: Partner[]; hasMore: boolean; mode: 'web' | 'catalog'; notice: string }
+export type Discovery = { partners: Partner[]; skipped?: Partner[]; reserve: Partner[]; hasMore: boolean; mode: 'live' | 'web' | 'catalog'; notice: string }
 
 export const blankBrief: Brief = {
   title: '', category: '', city: '', audience: '', goal: '', contribution: '', targetKind: 'brand', genre: '', genres: [], artistType: '', eventDate: '', budgetEur: '',
@@ -74,9 +75,10 @@ function nameKey(name: string) {
 
 export function asDiscovery(value: unknown, exclude: Partner[] = []): Discovery {
   const data = object(value)
-  if (!Array.isArray(data.partners) || !['web', 'catalog'].includes(String(data.mode))) {
+  if (!Array.isArray(data.partners) || (data.mode !== 'live' && data.mode !== 'web' && data.mode !== 'catalog')) {
     throw new Error('Invalid discovery response')
   }
+  const live = data.mode === 'live'
   const partners: Partner[] = []
   const names = new Set(exclude.map(partner => nameKey(partner.name)))
   const ids = new Set(exclude.map(partner => partner.id).filter(Boolean))
@@ -84,6 +86,7 @@ export function asDiscovery(value: unknown, exclude: Partner[] = []): Discovery 
   for (const raw of [...data.partners, ...reserve]) {
     const row = object(raw)
     const id = displayText(row.id, 120)
+    if (live && !/^wd-Q[1-9]\d{0,11}$/.test(id)) continue
     const name = displayText(row.name, 120)
     const rationale = displayText(row.rationale)
     const activation = displayText(row.activation)
@@ -91,22 +94,25 @@ export function asDiscovery(value: unknown, exclude: Partner[] = []): Discovery 
       const item = object(source)
       const title = displayText(item.title, 160)
       const url = secureUrl(item.url)
+      if (live && url !== 'https://www.wikidata.org/wiki/' + id.slice(3)) return []
       return title && url ? [{ title, url, detail: displayText(item.detail) }] : []
     }).slice(0, 4) : []
     const key = nameKey(name)
     if (!key || ids.has(id) || names.has(key) || !rationale || !activation || !evidence.length) continue
     names.add(key)
     if (id) ids.add(id)
+    const portraitId = live ? displayText(row.portraitId, 120) : data.mode === 'catalog' ? id : ''
     partners.push({
-      id, fit: score(row.fit), risk: score(row.risk),
+      ...(live ? { live: true } as const : {}),
+      id, fit: live ? null : score(row.fit), risk: live ? null : score(row.risk),
       pros: reasons(row.pros), cons: reasons(row.cons),
-      contactUrl: secureUrl(row.contactUrl), portrait: data.mode === 'catalog' && Object.hasOwn(portraits, id) ? portraits[id] : undefined,
-      costEur: typeof row.costEur === 'number' && Number.isFinite(row.costEur) && row.costEur >= 0 ? row.costEur : null,
+      contactUrl: secureUrl(row.contactUrl), portrait: Object.hasOwn(portraits, portraitId) ? portraits[portraitId] : undefined,
+      costEur: !live && typeof row.costEur === 'number' && Number.isFinite(row.costEur) && row.costEur >= 0 ? row.costEur : null,
       name, category: displayText(row.category, 100), website: secureUrl(row.website),
       rationale, activation, concern: displayText(row.concern ?? row.risk, 260), evidence,
     })
   }
-  return { partners: partners.slice(0, 5), reserve: partners.slice(5), hasMore: data.hasMore === true, mode: data.mode === 'web' ? 'web' : 'catalog', notice: displayText(data.notice) }
+  return { partners: partners.slice(0, 5), reserve: partners.slice(5, live ? 8 : undefined), hasMore: !live && data.hasMore === true, mode: data.mode, notice: displayText(data.notice) }
 }
 
 export function routeFromHash(hash: string) {
@@ -171,6 +177,13 @@ export function tidyBrief(brief: Brief): Brief {
 export function briefPayload(brief: Brief) {
   const clean = tidyBrief(brief)
   return { ...clean, genre: clean.genres[0] ?? '', eventDate: clean.eventDate || null, budgetEur: clean.budgetEur ? Number(clean.budgetEur) : null }
+}
+
+// No budget, date or private notes are needed to identify public entities.
+// The title is used only by the first-party API to exclude the organizer.
+export function livePayload(brief: Brief) {
+  const { title, category, goal, city, targetKind, genre, genres, artistType } = briefPayload(brief)
+  return { title, category, goal, city, targetKind, genre, genres, artistType, webResearch: true }
 }
 
 export function skipPartner(discovery: Discovery, index: number, refill?: Discovery): Discovery {

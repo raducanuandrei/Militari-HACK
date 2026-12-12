@@ -17,8 +17,10 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .video import render, MEDIA
 from .discovery import router as discovery_router
+from .discovery_live import live_available, router as live_router
 from .offers import can_open_public_reply, router as offers_router
 from .watch import router as watch_router
+from .gmail import forget_session as forget_gmail, router as gmail_router
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
@@ -53,7 +55,11 @@ app.add_middleware(SessionMiddleware, secret_key=secrets.token_hex(32) if demo e
 def session(request: Request):
     authenticated = bool(request.session.get("sub"))
     name = request.session.get("user", "") if authenticated else ""
-    return {"mode": "demo" if demo else "user" if authenticated else "login", "name": name}
+    return {
+        "mode": "demo" if demo else "user" if authenticated else "login",
+        "name": name,
+        "liveResearchAvailable": live_available(request.session.get("sub")),
+    }
 
 
 @app.get(api + "/login")
@@ -78,6 +84,7 @@ async def callback(request: Request):
 
 @app.get(api + "/logout")
 def logout(request: Request):
+    forget_gmail(request)
     request.session.clear()
     return RedirectResponse("/")
 
@@ -213,7 +220,9 @@ def video(name: str):
 
 
 app.include_router(discovery_router)
+app.include_router(live_router)
 app.include_router(offers_router)
 app.include_router(watch_router)
+app.include_router(gmail_router)
 
 app.mount("/", StaticFiles(directory=ROOT.parent / "apps/web/dist", html=True, check_dir=False))
