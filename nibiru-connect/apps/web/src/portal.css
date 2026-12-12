@@ -336,7 +336,11 @@ small {
   background: #08060d;
   color: var(--text);
 }
-.synq-editorial-login:not([data-mode='demo']) .festival-bg {
+.synq-editorial-login[data-mode='demo'][data-role='Brand'] .festival-bg {
+  background: #100b18 url('/synq-editorial-stage.webp') 66% center / cover no-repeat;
+}
+.synq-editorial-login:not([data-mode='demo']) .festival-bg,
+.synq-editorial-login[data-mode='demo'][data-role='Artist'] .festival-bg {
   background: #100b18 url('/synq-editorial-console.webp') 66% center / cover no-repeat;
 }
 .landing.synq-editorial-login .festival-bg::after {

@@ -58,7 +58,7 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
   const [about, setAbout] = useState('')
   const displayName = auth.name || (auth.mode === 'demo' ? names[role] : 'Contul tău SYNQ')
   return (
-    <div className="landing synq-editorial-login" data-mode={auth.mode}>
+    <div className="landing synq-editorial-login" data-mode={auth.mode} data-role={roles[role]}>
       <div className="festival-bg" aria-hidden />
       {about && (
         <Modal title={about} close={() => setAbout('')}>
