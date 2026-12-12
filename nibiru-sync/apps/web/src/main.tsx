@@ -1,10 +1,10 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.tsx'
+import Discover from './partners/Discover'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Discover />
   </StrictMode>,
 )

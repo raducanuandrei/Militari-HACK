@@ -16,6 +16,11 @@ from pypdf import PdfReader
 from starlette.middleware.sessions import SessionMiddleware
 
 from .video import render, MEDIA
+from .discovery import router as discovery_router
+from .discovery_live import live_available, router as live_router
+from .offers import can_open_public_reply, router as offers_router
+from .watch import router as watch_router
+from .gmail import forget_session as forget_gmail, router as gmail_router
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
@@ -34,9 +39,10 @@ if not demo:
 @app.middleware("http")
 async def access(request: Request, call_next):
     path = request.url.path
-    if not demo and path.startswith(("/api/", "/media/")) and path not in {
+    recipient = can_open_public_reply(request.method, path)
+    if not demo and not recipient and path.startswith(("/api/", "/media/")) and path not in {
         api + "/session", api + "/login", api + "/callback"
-    } and not request.session.get("user"):
+    } and not request.session.get("sub"):
         return PlainTextResponse("Autentificare necesară", 401)
     return await call_next(request)
 
@@ -47,8 +53,13 @@ app.add_middleware(SessionMiddleware, secret_key=secrets.token_hex(32) if demo e
 
 @app.get(api + "/session")
 def session(request: Request):
-    name = request.session.get("user", "")
-    return {"mode": "demo" if demo else "user" if name else "login", "name": name}
+    authenticated = bool(request.session.get("sub"))
+    name = request.session.get("user", "") if authenticated else ""
+    return {
+        "mode": "demo" if demo else "user" if authenticated else "login",
+        "name": name,
+        "liveResearchAvailable": live_available(request.session.get("sub")),
+    }
 
 
 @app.get(api + "/login")
@@ -62,12 +73,18 @@ async def login(request: Request):
 async def callback(request: Request):
     if not demo:
         token = await oauth.auth0.authorize_access_token(request)
-        request.session["user"] = token["userinfo"].get("nickname") or "Partener"
+        identity = token.get("userinfo") or {}
+        subject = identity.get("sub")
+        if not isinstance(subject, str) or not subject:
+            raise HTTPException(401, "Identitatea nu a putut fi confirmată")
+        request.session["sub"] = subject
+        request.session["user"] = identity.get("nickname") or "Partener"
     return RedirectResponse("/")
 
 
 @app.get(api + "/logout")
 def logout(request: Request):
+    forget_gmail(request)
     request.session.clear()
     return RedirectResponse("/")
 
@@ -201,5 +218,11 @@ def video(name: str):
         raise HTTPException(404)
     return FileResponse(MEDIA / name, media_type="video/mp4")
 
+
+app.include_router(discovery_router)
+app.include_router(live_router)
+app.include_router(offers_router)
+app.include_router(watch_router)
+app.include_router(gmail_router)
 
 app.mount("/", StaticFiles(directory=ROOT.parent / "apps/web/dist", html=True, check_dir=False))

@@ -1,0 +1,97 @@
+.nib-offer {
+  --nib-offer-panel: #181126;
+  --nib-offer-border: #8c0dfc35;
+  --nib-offer-label: #c2b9d5;
+  --nib-offer-accent: #2ffe00;
+  --nib-offer-text: #f4f1ff;
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: max(24px, env(safe-area-inset-top)) 16px max(36px, env(safe-area-inset-bottom));
+  color: var(--nib-offer-text);
+  overflow-wrap: anywhere;
+}
+
+.nib-offer *, .nib-offer *::before, .nib-offer *::after { box-sizing: border-box; }
+.nib-offer p, .nib-offer h1, .nib-offer h2, .nib-offer dl, .nib-offer dd { margin: 0; }
+.nib-offer h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); line-height: 1.1; }
+.nib-offer h2, .nib-offer legend { font-size: 1.15rem; line-height: 1.3; font-weight: 720; }
+.nib-offer .nib-offer-eyebrow { color: #a894d2; font-size: .73rem; font-weight: 750; letter-spacing: .14em; margin-bottom: 8px; }
+.nib-offer-head, .nib-offer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.nib-offer-head { margin: 8px 0; }
+.nib-offer-card {
+  display: grid;
+  gap: 16px;
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid var(--nib-offer-border);
+  border-radius: 20px;
+  background: var(--nib-offer-panel);
+  box-shadow: 0 16px 40px #04030840;
+}
+.nib-offer .nib-offer-muted { color: var(--nib-offer-label); font-size: .95rem; line-height: 1.5; }
+.nib-offer .nib-offer-error { color: #ffb8cb; line-height: 1.5; }
+.nib-offer-status { display: grid; gap: 6px; border-left: 2px solid #78b3cf; padding: 8px 12px; line-height: 1.45; }
+.nib-offer-status span, .nib-offer-terms dd { white-space: pre-wrap; }
+.nib-offer small { color: var(--nib-offer-label); }
+.nib-offer small:empty { display: none; }
+.nib-offer-terms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.nib-offer-terms div { border: 1px solid #f4f1ff12; background: #04030850; padding: 12px; border-radius: 12px; }
+.nib-offer-terms div:nth-child(n + 3) { grid-column: span 2; }
+.nib-offer-terms dt { color: var(--nib-offer-label); font-size: .82rem; padding-bottom: 4px; }
+.nib-offer-terms dd { line-height: 1.45; }
+.nib-offer-form, .nib-offer-form label, .nib-offer-private label { display: grid; gap: 8px; }
+.nib-offer-form { gap: 16px; }
+.nib-offer-form label, .nib-offer-private label { color: var(--nib-offer-label); line-height: 1.35; }
+.nib-offer input:not([type=radio]), .nib-offer textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #bba8da40;
+  border-radius: 10px;
+  background: #0c0812;
+  color: var(--nib-offer-text);
+  font: inherit;
+  font-size: 1rem;
+}
+.nib-offer textarea { resize: vertical; }
+.nib-offer fieldset { display: grid; gap: 12px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.nib-offer legend { padding: 0; margin-bottom: 12px; }
+.nib-offer-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.nib-offer label.nib-offer-choice {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid #bba8da50;
+  border-radius: 999px;
+  color: var(--nib-offer-text);
+  cursor: pointer;
+}
+.nib-offer-choice:has(input:checked) { background: #7303ef25; border-color: #ba8bfd; }
+.nib-offer-choice input { accent-color: #ba8bfd; }
+.nib-offer .nib-offer-primary, .nib-offer .nib-offer-secondary {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  text-align: center;
+  font: inherit;
+  font-weight: 720;
+  line-height: 1.2;
+}
+.nib-offer .nib-offer-primary { background: var(--nib-offer-accent); color: #040308; }
+.nib-offer .nib-offer-primary:disabled { opacity: .48; cursor: not-allowed; }
+.nib-offer .nib-offer-secondary { background: #251738; border-color: #bba8da43; color: var(--nib-offer-text); }
+.nib-offer :is(button,input,textarea,a,summary):focus-visible { outline: 2px solid #c395ff; outline-offset: 3px; }
+.nib-offer .nib-offer-actions { justify-content: flex-start; }
+.nib-offer-private { border-top: 1px solid #f4f1ff20; padding-top: 4px; }
+.nib-offer-private summary { display: list-item; padding: 12px 0; min-height: 44px; cursor: pointer; }
+.nib-offer-private p { margin: 4px 0 8px; color: var(--nib-offer-label); font-size: .9rem; }
