@@ -19,6 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .video import render, MEDIA
 from .connect import routes
 from .account_profile import router as account_profile_router
+from .billing import WEBHOOK_PATH, router as billing_router, webhook_router as stripe_webhook_router
 from .contracts import router as contracts_router
 from .discovery import router as discovery_router
 from .discovery_live import live_available, router as live_router
@@ -45,8 +46,8 @@ if not demo:
 @app.middleware("http")
 async def access(request: Request, call_next):
     path = request.url.path
-    public_reply = can_open_public_reply(request.method, path)
-    if not demo and not public_reply and path.startswith(("/api/", "/media/")) and path not in {
+    public_api = can_open_public_reply(request.method, path) or (request.method == "POST" and path == WEBHOOK_PATH)
+    if not demo and not public_api and path.startswith(("/api/", "/media/")) and path not in {
         api + "/session", api + "/login", api + "/callback"
     } and not request.session.get("sub"):
         return PlainTextResponse("Autentificare necesară", 401, headers={"Cache-Control": "no-store, private"})
@@ -239,6 +240,8 @@ def video(name: str):
 
 app.include_router(routes(Brief, generate, demo))
 app.include_router(account_profile_router)
+app.include_router(billing_router)
+app.include_router(stripe_webhook_router)
 app.include_router(contracts_router)
 app.include_router(discovery_router)
 app.include_router(live_router)

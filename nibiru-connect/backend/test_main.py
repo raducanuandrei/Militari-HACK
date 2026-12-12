@@ -62,3 +62,18 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
             session = await self.client.get("/api/v1/session")
             self.assertEqual(session.json()["mode"], "user")
             self.assertEqual(session.json()["name"], "Test SYNQ")
+
+    async def test_only_the_stripe_post_webhook_is_public(self):
+        env = {
+            "AUTH_DISABLED": "false", "SYNQ_STRIPE_MODE": "test", "SYNQ_STRIPE_SECRET_KEY": "sk_test_example",
+            "SYNQ_STRIPE_WEBHOOK_SECRET": "whsec_example", "SYNQ_BILLING_ORIGIN": "https://synq.example",
+            "SYNQ_STRIPE_PRICE_MONTHLY": "price_samplemonth", "SYNQ_STRIPE_PRICE_ANNUAL": "price_sampleyear",
+        }
+        prefix = "/api/v1/partners/billing"
+        with patch("backend.main.demo", False), patch.dict(os.environ, env):
+            self.assertEqual((await self.client.get(prefix)).status_code, 401)
+            self.assertEqual((await self.client.post(prefix + "/checkout", json={"interval": "month"})).status_code, 401)
+            self.assertEqual((await self.client.get(prefix + "/webhook")).status_code, 401)
+            result = await self.client.post(prefix + "/webhook", content=b"{}")
+            self.assertEqual(result.status_code, 400)
+            self.assertEqual(result.json()["detail"], "stripe_signature_required")

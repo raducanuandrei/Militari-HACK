@@ -8,6 +8,10 @@ Pe web, utilizatorul alege rolul, obiectivul și, opțional, nișa și orașul. 
 
 Auth0 Universal Login primește ecranul dorit și limba aplicației. Activează româna și engleza în tenantul de staging pentru aceleași limbi și pe ecranul găzduit. Verifică separat crearea contului și recuperarea parolei pe conexiunea Auth0 folosită de staging.
 
+## Abonamente
+
+SYNQ Free și SYNQ Pro sunt disponibile în pagina Abonament după autentificare. Pentru prețuri, staging, webhooks, Customer Portal și lansarea live, vezi [configurarea Stripe pentru SYNQ](SYNQ-STRIPE.md).
+
 ## Fluxul de probă
 
 1. **Artist:** intră în cont, salvează profilul privat, apoi publică separat un alias, serviciul și tariful. Profilul privat nu intră în căutare.

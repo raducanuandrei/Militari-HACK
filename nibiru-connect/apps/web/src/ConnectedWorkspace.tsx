@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
-import { BriefcaseBusiness, Compass, MessagesSquare, UserRound } from 'lucide-react'
+import { BriefcaseBusiness, Compass, CreditCard, MessagesSquare, UserRound } from 'lucide-react'
 import { SynqMark } from './components/SynqMark'
+import { BillingPage } from './billing/BillingPage'
+import { SavedSearches } from './billing/SavedSearches'
+import type { Preset } from './billing/api'
 import { ConnectedHub } from './connect/ConnectedHub'
 import { ConnectedDossiers } from './ConnectedDossiers'
 import { MemberDiscover, MemberProfile } from './discover/MemberDiscover'
@@ -14,13 +17,13 @@ import type { Profile } from './Portal'
 import './styles/editorial.css'
 import './styles/connectedWorkspace.css'
 
-type View = 'discover' | 'connect' | 'campaigns' | 'profile'
-const views = ['discover', 'connect', 'campaigns', 'profile'] as const
+type View = 'discover' | 'connect' | 'campaigns' | 'profile' | 'billing'
+const views = ['discover', 'connect', 'campaigns', 'profile', 'billing'] as const
 const labels = {
-  ro: { discover: 'Descoperă', connect: 'Connect', campaigns: 'Campanii', profile: 'Profil' },
-  en: { discover: 'Discover', connect: 'Connect', campaigns: 'Campaigns', profile: 'Profile' },
+  ro: { discover: 'Descoperă', connect: 'Connect', campaigns: 'Campanii', profile: 'Profil', billing: 'Abonament' },
+  en: { discover: 'Discover', connect: 'Connect', campaigns: 'Campaigns', profile: 'Profile', billing: 'Subscription' },
 }
-const icons = { discover: Compass, connect: MessagesSquare, campaigns: BriefcaseBusiness, profile: UserRound }
+const icons = { discover: Compass, connect: MessagesSquare, campaigns: BriefcaseBusiness, profile: UserRound, billing: CreditCard }
 const viewFromURL = () => {
   const part = location.hash.slice(1)
   return views.find(key => key === part) ?? 'discover'
@@ -33,8 +36,9 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState(false)
   const [filterVersion, setFilterVersion] = useState(0)
+  const [activePreset, setActivePreset] = useState<Preset>()
   const { data, failed, save, retry } = usePreferences()
-  const preferences = data?.preferences ?? null
+  const preferences = activePreset?.preferences ?? data?.preferences ?? null
   const t = (romanian: string, english: string) => language === 'ro' ? romanian : english
 
   useEffect(() => {
@@ -49,8 +53,13 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
     if (location.hash !== '#' + next) location.hash = next
   }
 
-  async function savePreferences(value: Preferences | null) {
+  async function saveAsDefault(value: Preferences | null) {
     await save(value)
+    setActivePreset(undefined)
+  }
+
+  async function savePreferences(value: Preferences | null) {
+    await saveAsDefault(value)
     setEditing(false)
     setNotice(true)
     setFilterVersion(version => version + 1)
@@ -69,6 +78,10 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
         <button type="button" className="sd-action" onClick={() => { setNotice(false); setEditing(true) }}>
           {preferences ? t('Editează preferințele', 'Edit preferences') : t('Alege un obiectiv', 'Choose a goal')}
         </button>
+        {activePreset && <button type="button" className="sd-action" onClick={() => {
+          setActivePreset(undefined)
+          setFilterVersion(version => version + 1)
+        }}>{t('Revino la filtrele implicite', 'Restore default filters')}</button>}
       </div>
     </>)}
     {notice && <p role="status">{t('Preferințe actualizate.', 'Preferences updated.')}</p>}
@@ -95,13 +108,19 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
       </header>
       <main className="synq-workspace-main" aria-label={labels[language][view]}>
         {preferencePanel}
+        {view === 'billing' && <BillingPage language={language} />}
+        {view === 'discover' && data && <SavedSearches language={language} preferences={preferences}
+          goToBilling={() => navigate('billing')} apply={preset => {
+            setActivePreset(preset)
+            setFilterVersion(version => version + 1)
+          }} />}
         {view === 'discover' && (data || failed) && <MemberDiscover key={filterVersion + ':' + (preferences?.intent ?? '')}
-          auth lang={language} preferences={preferences} savePreferences={save} onConversation={threadId => {
+          auth lang={language} preferences={preferences} savePreferences={saveAsDefault} onConversation={threadId => {
             setActiveThreadId(threadId)
             navigate('connect')
           }} />}
         {view === 'connect' && <ConnectedHub language={language} activeThreadId={activeThreadId} preferences={preferences} goToDossiers={() => navigate('campaigns')} />}
-        {view === 'profile' && (data || failed) && <MemberProfile auth lang={language} initialRole={preferences?.role} />}
+        {view === 'profile' && (data || failed) && <MemberProfile auth lang={language} initialRole={data?.preferences?.role} />}
         {view === 'campaigns' && <ConnectedDossiers language={language} onOpenThread={threadId => {
           setActiveThreadId(threadId)
           navigate('connect')
