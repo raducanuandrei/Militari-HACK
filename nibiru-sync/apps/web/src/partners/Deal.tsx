@@ -14,7 +14,7 @@ export type DealPartner = {
 }
 export type DealOfferDraft = { title: string; partnerName: string; cashAmount: number | null; cashPayer?: 'organizer' | 'partner'; activation: string; deliverables: string }
 
-type DealProps = { brief: DealBrief; partner: DealPartner; onBack: () => void; onOffer: (draft: DealOfferDraft) => void }
+type DealProps = { readOnly?: boolean; brief: DealBrief; partner: DealPartner; onBack: () => void; onOffer: (draft: DealOfferDraft) => void }
 
 const currency = new Intl.NumberFormat('ro-RO', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 const integer = new Intl.NumberFormat('ro-RO')
@@ -45,7 +45,7 @@ function sourceUrl(source: string) {
   } catch { return null }
 }
 
-function SponsorshipDeal({ brief, partner, onBack, onOffer }: DealProps) {
+function SponsorshipDeal({ brief, partner, onBack, onOffer, readOnly }: DealProps) {
   const [cash, setCash] = useState('')
   const [organizerCost, setOrganizerCost] = useState('')
   const [organizerTarget, setOrganizerTarget] = useState('')
@@ -153,16 +153,16 @@ function SponsorshipDeal({ brief, partner, onBack, onOffer }: DealProps) {
         <p>Oferta include contribuția solicitată {payerPossessive}, activarea și ce oferi. Calculele, marja și bugetele interne nu se trimit.</p>
         <label className="nb-deal-textfield">Activarea propusă<textarea rows={3} maxLength={1000} value={activation} onChange={(event) => setActivation(event.target.value)} /></label>
         <label className="nb-deal-textfield">Ce oferă organizatorul<textarea rows={3} maxLength={1000} value={deliverables} onChange={(event) => setDeliverables(event.target.value)} /></label>
-        <button type="button" className="nb-deal-next" disabled={!validOffer} onClick={() => onOffer({
+        {readOnly ? <p>Simulare locală. Nu poți crea sau distribui oferte în acest preview.</p> : <button type="button" className="nb-deal-next" disabled={!validOffer} onClick={() => onOffer({
           title: brief.title.trim().slice(0, 120), partnerName: partner.name.trim().slice(0, 120), cashAmount: cashCents === null ? null : cashCents / 100,
           activation: activation.trim(), deliverables: deliverables.trim(),
-        })}>Pregătește oferta <ArrowRight size={18} aria-hidden="true" /></button>
+        })}>Pregătește oferta <ArrowRight size={18} aria-hidden="true" /></button>}
       </section>
     </section>
   )
 }
 
-function BookingDeal({ brief, partner, onBack, onOffer }: DealProps) {
+function BookingDeal({ brief, partner, onBack, onOffer, readOnly }: DealProps) {
   const [cash, setCash] = useState('')
   const [activation, setActivation] = useState(partner.activation.slice(0, 1000))
   const [deliverables, setDeliverables] = useState(brief.contribution.slice(0, 1000))
@@ -188,11 +188,11 @@ function BookingDeal({ brief, partner, onBack, onOffer }: DealProps) {
         <summary>Ce merită confirmat înainte de acord</summary>
         <ul><li>Data, locația, durata și formatul apariției.</li><li>Onorariul, transportul și condițiile de promovare sau filmare.</li></ul>
       </details>
-      <button className="nb-deal-next" type="button" disabled={!valid} onClick={() => onOffer({
+      {readOnly ? <p>Simulare locală. Nu poți crea sau distribui oferte în acest preview.</p> : <button className="nb-deal-next" type="button" disabled={!valid} onClick={() => onOffer({
         title: brief.title.trim().slice(0,120), partnerName: partner.name.trim().slice(0,120),
         cashAmount: proposed === null ? null : proposed / 100, cashPayer: 'organizer',
         activation: activation.trim(), deliverables: deliverables.trim() || 'Detalii de stabilit împreună.',
-      })}>Pregătește oferta <ArrowRight size={18} aria-hidden="true" /></button>
+      })}>Pregătește oferta <ArrowRight size={18} aria-hidden="true" /></button>}
     </section>
   </section>
 }

@@ -10,6 +10,7 @@ import { WatchBrief, WatchInbox } from './Watch'
 import { PartnerDialog, Scoreboard } from './PartnerReport'
 import { BatchResearch, Research } from './Research'
 import { useResearch } from './useResearch'
+import { projectAsset, STATIC_PREVIEW } from './previewMode'
 import './discover.css'
 
 export type { Brief, Evidence, Partner } from './discoveryModel'
@@ -35,9 +36,12 @@ function Frame({ children, privateMode = false }: { children: ReactNode; private
           </svg>
           Nibiru Sync
         </a>
-        <span className="nb-kicker">{privateMode ? 'Ofertă privată' : 'B2B'}</span>
+        <span className="nb-kicker">{STATIC_PREVIEW ? 'PREVIEW PUBLIC' : privateMode ? 'Ofertă privată' : 'B2B'}</span>
       </header>
-      <main className="nb-main">{children}</main>
+      <main className="nb-main">
+        {STATIC_PREVIEW && <p className="nb-pages-banner" role="note">Preview public: explorezi catalogul și simulezi colaborări în browser. Nu există conturi, oferte partajate sau trimitere de mesaje. Nu introduce date confidențiale.</p>}
+        {children}
+      </main>
     </div>
   )
 }
@@ -206,9 +210,16 @@ function DiscoveryForm({ preview, liveAvailable, live, source, brief, update, su
   const sourceLabel = live ? 'Wikidata' : 'catalog'
   return (
     <form ref={form} className="nb-brief" id="brief" onSubmit={submit} aria-busy={pending}>
-      <h1 tabIndex={-1} data-nb-focus>Găsește următorul partener</h1>
-      <input className="nb-title" aria-label="Numele evenimentului" placeholder="Numele evenimentului" autoComplete="off" maxLength={120} required value={brief.title} onChange={(event) => update('title', event.target.value)} />
-      <img className="nb-hero" src="/festival.png" alt="" />
+      <div className="nb-intro">
+        <h1 tabIndex={-1} data-nb-focus>Găsește următorul partener</h1>
+        <p>Compară propunerile pentru evenimentul tău. Vezi ce se potrivește, ce merită verificat și cum să începi discuția.</p>
+        <img className="nb-hero" src={projectAsset('festival.png')} alt="" />
+      </div>
+      <div className="nb-fields">
+      <label className="nb-title-row">
+        <span className="nb-label">Ce organizezi?</span>
+        <input className="nb-title" aria-label="Numele evenimentului" placeholder="Numele evenimentului" autoComplete="off" maxLength={120} required value={brief.title} onChange={(event) => update('title', event.target.value)} />
+      </label>
       <fieldset className="nb-segments">
         <legend className="sr-only">Ce fel de partener cauți?</legend>
         {searchTarget.map(target => (
@@ -255,7 +266,7 @@ function DiscoveryForm({ preview, liveAvailable, live, source, brief, update, su
         <label><input type="checkbox" name="live" required disabled={pending} aria-describedby="nb-live-note" />Accept o căutare LIVE cu posibile costuri API</label>
         <p id="nb-live-note">Pentru profesioniști 18+. Căutăm parteneri din România în Wikidata. Gemini primește datele publice găsite și filtrele recunoscute, nu numele evenimentului, bugetul, data sau notițele. Ideile generate nu confirmă disponibilitatea.</p>
       </div>}
-      {!login && !live && <div className="nb-batch-toggle" key={providerId}>
+      {!login && !live && !STATIC_PREVIEW && <div className="nb-batch-toggle" key={providerId}>
         <label><input type="checkbox" name="research" value="yes" disabled={pending || preview} aria-describedby="nb-research-note" />Caută și cercetează pe web cu Gemini</label>
         <p id="nb-research-note">{preview
           ? 'În această versiune de test, căutarea LIVE și Gemini sunt dezactivate. Rezultatele provin din catalog.'
@@ -267,6 +278,7 @@ function DiscoveryForm({ preview, liveAvailable, live, source, brief, update, su
         ? <a className="nb-button nb-primary" href="/api/v1/login" onClick={rememberBrief}>Intră în cont <ArrowRight size={18} aria-hidden="true" /></a>
         : <button className="nb-button nb-primary" disabled={pending} type="submit">{pending && <LoaderCircle className="nb-spin" size={18} aria-hidden="true" />}{pending ? 'Căutăm parteneri…' : `Caută ${targetLabels[brief.targetKind].toLowerCase()}${live ? ' LIVE' : ''}`}</button>}
       <p className="nb-small" role="status">{pending ? 'Căutăm în ' + sourceLabel + '.' : 'Până la 5 propuneri din ' + sourceLabel + '.'}</p>
+      </div>
     </form>
   )
 }
@@ -459,13 +471,18 @@ function Shortlist({ preview, batch, discovery, brief, onSelect, startedAt, onEd
       setBusy(true)
       setStatus('Verificăm dacă există și alte opțiuni…')
       try {
-        const response = await fetch('/api/v1/partners/discover', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...briefPayload(brief), excludeNames: excluded.map(p => p.name), excludeIds: excluded.map(p => p.id).filter(Boolean) }),
-          signal: controller.signal,
-        })
-        if (!response.ok) throw new Error()
-        refill = asDiscovery(await response.json(), excluded)
+        const body = { ...briefPayload(brief), excludeNames: excluded.map(p => p.name), excludeIds: excluded.map(p => p.id).filter(Boolean) }
+        if (STATIC_PREVIEW) {
+          const { discoverPages } = await import('./pagesCatalog')
+          refill = asDiscovery(await discoverPages(body, controller.signal), excluded)
+        } else {
+          const response = await fetch('/api/v1/partners/discover', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body), signal: controller.signal,
+          })
+          if (!response.ok) throw new Error()
+          refill = asDiscovery(await response.json(), excluded)
+        }
         if (refill.mode !== discovery.mode) throw new Error('Unexpected discovery source')
       } catch {
         setStatus('Nu am putut actualiza lista. Am păstrat selecția. Încearcă din nou.')
@@ -504,6 +521,7 @@ function Shortlist({ preview, batch, discovery, brief, onSelect, startedAt, onEd
 }
 
 function initialBrief(): Brief {
+  if (STATIC_PREVIEW) return { ...blankBrief, targetKind: 'artist', category: categories[0], goal: goals[0] }
   try {
     const raw = sessionStorage.getItem(loginDraftKey)
     if (raw) {
@@ -529,7 +547,7 @@ function Workflow() {
   const [offer, setOffer] = useState<DealOfferDraft | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const [preview, setPreview] = useState(false)
+  const [preview, setPreview] = useState(STATIC_PREVIEW)
   const [liveAvailable, setLiveAvailable] = useState(false)
   const [live, setLive] = useState(false)
   const [login, setLogin] = useState(false)
@@ -538,6 +556,7 @@ function Workflow() {
 
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
+    if (STATIC_PREVIEW) return
     try { sessionStorage.removeItem(loginDraftKey) } catch { /* Draft recovery is optional. */ }
     const controller = new AbortController()
     void fetch('/api/v1/session', { signal: controller.signal, cache: 'no-store' })
@@ -621,6 +640,14 @@ function Workflow() {
     let timedOut = false
     const timeout = window.setTimeout(() => { timedOut = true; controller.abort() }, live ? 55_000 : 30_000)
     try {
+      if (STATIC_PREVIEW) {
+        const { discoverPages } = await import('./pagesCatalog')
+        const result = asDiscovery(await discoverPages(payload, controller.signal))
+        setSelectedIndex(0)
+        setBrief(current => ({ ...current, genres: payload.genres, genre: '' }))
+        setDiscovery(result)
+        return
+      }
       const response = await fetch(live ? '/api/v1/partners/live' : '/api/v1/partners/discover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -662,8 +689,8 @@ function Workflow() {
 
   return (
     <div className="nb-stage" ref={stageRef} tabIndex={-1}>
-      {partner && <div hidden={Boolean(offer)}><Deal brief={tidyBrief(brief)} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
-      {offer && <OfferComposer draft={offer} onBack={() => setOffer(null)} />}
+      {partner && <div hidden={Boolean(offer)}><Deal readOnly={STATIC_PREVIEW} brief={tidyBrief(brief)} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
+      {offer && !STATIC_PREVIEW && <OfferComposer draft={offer} onBack={() => setOffer(null)} />}
       {!partner && (discovery ? <Shortlist preview={preview} batch={batch} discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={tidyBrief(brief)} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => { batch.reset(); setDiscovery(null) }} />
         : <DiscoveryForm preview={preview} liveAvailable={liveAvailable} live={live} source={source} brief={brief} update={update} submit={submit} pending={pending || batch.pending} error={error} login={login} rememberBrief={rememberBrief} />)}
       {!discovery && !pending && <BatchResearch state={batch} />}
@@ -679,8 +706,9 @@ export default function Discover() {
     window.addEventListener('hashchange', refresh)
     return () => window.removeEventListener('hashchange', refresh)
   }, [])
+  if (STATIC_PREVIEW && route) return <Frame><section className="nb-empty"><h1>Link indisponibil în preview</h1><p>Ofertele private se deschid doar în aplicația conectată, nu pe GitHub Pages.</p><a className="nb-button" href="./">Deschide catalogul</a></section></Frame>
   if (route?.name === 'offer') return <Frame privateMode><OfferRecipient key={route.token} token={route.token} /></Frame>
   if (route?.name === 'manage') return <Frame privateMode><OfferOwner key={route.token} ownerToken={route.token} /></Frame>
-  if (new URLSearchParams(window.location.search).get('legacy') === '1') return <Suspense fallback={<p role="status">Se deschide versiunea anterioară…</p>}><Legacy /></Suspense>
+  if (!STATIC_PREVIEW && new URLSearchParams(window.location.search).get('legacy') === '1') return <Suspense fallback={<p role="status">Se deschide versiunea anterioară…</p>}><Legacy /></Suspense>
   return <Frame><Workflow /></Frame>
 }

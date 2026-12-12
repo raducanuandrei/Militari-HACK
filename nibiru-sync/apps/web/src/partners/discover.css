@@ -71,7 +71,7 @@ textarea.nb-input { resize:vertical; }
 .nb-options label,.nb-research p,.nb-research button,.nb-options[open] > p { display:block; margin-block:10px; }
 .nb-options .nb-input { margin-top:5px; font-size:1rem; }
 .nb-brief .nb-button { min-height:56px; font-size:1.22rem; }
-.nb-brief > .nb-small { text-align:center; font-size:.8rem; }
+.nb-fields > .nb-small { text-align:center; font-size:.8rem; }
 
 /* Touch rail. The active card has three layers below it. */
 .nb-carousel { position:relative; container-type:inline-size; min-width:0; }
@@ -259,3 +259,57 @@ body:has(.nb-report[open]) { overflow:hidden; }
 .nb-image-attribution { display:flex; flex-wrap:wrap; gap:0 12px; color:#e7d4ff; font-size:.87rem; }
 .nb-report-view .nb-image-attribution { margin:4px 0 -7px; }
 .nb-image-attribution a { display:inline-flex; align-items:center; min-height:40px; }
+
+.nb-pages-banner { margin: 0 0 16px; padding: 10px 12px; color: var(--text-muted); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: .82rem; }
+
+/* Keep the phone's field order, but use the available width on larger screens. */
+.nb-intro,.nb-fields,.nb-title-row { display:contents; }
+.nb-intro p,.nb-title-row > span { display:none; }
+.nb-intro h1 { order:-2; }
+.nb-title { order:-1; }
+@media (min-width:960px) {
+  .nb-top:has(+ .nb-main .nb-brief) { max-width:1200px; }
+  .nb-brief {
+    max-width:none; grid-template-columns:minmax(0,1fr) minmax(490px,1fr);
+    gap:clamp(28px,4vw,60px); align-items:start; padding-block:clamp(14px,5dvh,60px) 24px;
+  }
+  .nb-intro { display:grid; gap:20px; min-width:0; }
+  .nb-intro h1 { font-size:clamp(3.2rem,4.7vw,4.2rem); margin:0; text-wrap:balance; }
+  .nb-intro p { display:block; font-size:1.13rem; color:#d5c9e6; line-height:1.5; max-width:45ch; text-wrap:pretty; }
+  .nb-hero { aspect-ratio:1.7; max-height:none; margin:4px 0 0; border-radius:25px; box-shadow:0 12px 50px #51008d39; }
+  .nb-fields {
+    display:grid; min-width:0; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
+    background:linear-gradient(135deg,#250e40d6,#130821ea); border:var(--nb-border);
+    box-shadow:0 24px 70px #08011070; border-radius:28px; padding:clamp(18px,1.8vw,26px);
+  }
+  .nb-fields > * { grid-column:1/-1; }
+  .nb-title-row { display:grid; gap:5px; }
+  .nb-title-row > span { display:block; font-size:.96rem; font-weight:650; color:#e7d9fb; }
+  .nb-title { order:0; margin:0; background:#0f041b; border:1px solid #aa65e678; border-radius:14px; padding:10px 15px; font-size:1.07rem; min-height:48px; color:white; }
+  .nb-segments { margin:3px 0 2px; }
+  .nb-row { gap:10px; padding:7px 11px; min-height:60px; background:#3108599c; }
+  .nb-row:has(input:is([type=date],[type=number])) { grid-column:auto; }
+  .nb-row:has(input:is([type=date],[type=number])) .nb-chevron { display:none; }
+  .nb-row input[type=date]::-webkit-calendar-picker-indicator { opacity:1; cursor:pointer; }
+  .nb-icon { width:36px; height:36px; border-radius:11px; }
+  .nb-icon svg { width:20px; }
+  .nb-row input,.nb-row select,.nb-formatted { font-size:1rem; }
+  .nb-genre-picker .nb-genres-list { position:absolute; inset-inline:0; z-index:2; box-shadow:0 16px 30px #08011099; }
+  .nb-fields > .nb-small { font-size:.85rem; text-align:center; }
+  .nb-brief .nb-button { min-height:50px; font-size:1.1rem; }
+  .nb-options summary { min-height:36px; }
+  .nb-stage:has(.nb-brief) > .nb-watch { max-width:none; }
+  @supports (appearance:base-select) {
+    .nb-fields select,.nb-fields select::picker(select) { appearance:base-select; }
+    .nb-fields select::picker(select) { background:#1b092f; color:inherit; border:1px solid #9145ce; border-radius:14px; margin-block:6px; padding:4px; box-shadow:0 12px 32px #07020ecc; }
+    .nb-fields select::picker-icon { color:#dbb7ff; }
+    .nb-row:has(select) .nb-chevron { display:none; }
+    .nb-fields select option { padding:9px 12px; border-radius:10px; background:transparent; min-height:42px; }
+    .nb-fields select option:checked { background:#550cb0; }
+    .nb-fields select option:is(:hover,:focus-visible) { background:#7216d6; outline:none; }
+  }
+}
+@media (min-width:960px) and (max-height:820px) {
+  .nb-brief { padding-block:6px; }
+  .nb-fields { gap:7px; padding-block:16px; }
+}

@@ -2,7 +2,7 @@
 
 **Fluxul B2B curent:** [ghid de pornire și limite](docs/B2B.md). În aplicația integrată, ruta implicită deschide fluxul pentru organizatori și branduri. Documentația de mai jos descrie versiunea anterioară și HTML-ul offline, păstrate separat.
 
-**Test pe telefon:** [versiunea web Nibiru Sync](https://nibiru-sync-preview.vercel.app). Este un preview public al fluxului integrat, cu catalog documentat și fără chei, trimitere Gmail sau salvare de oferte. Fișierul HTML offline al echipei este o demonstrație separată.
+**Versiune publică pentru colegi:** [preview-ul curent](https://nibiru-sync-preview.vercel.app). Publicarea pe [GitHub Pages](https://raducanuandrei.github.io/Militari-HACK/) se activează din Settings → Pages → Source → GitHub Actions. Workflow-ul publică din `main` doar interfața și catalogul documentat. Nu include secrete, căutare Gemini, trimitere Gmail sau salvare de oferte. Pilotul backend este separat și are autentificare. Fișierul HTML offline al echipei este o demonstrație separată.
 
 **[DATE DEMO FICTIVE]**
 

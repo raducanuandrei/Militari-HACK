@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Generated only for the public read-only GitHub Pages build.
+/public/pages-catalog.json

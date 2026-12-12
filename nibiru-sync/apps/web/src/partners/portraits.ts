@@ -1,46 +1,48 @@
+import { projectAsset } from './previewMode'
+
 export const portraits: Record<string, { url: string; credit: string; creditUrl: string; logo?: boolean }> = {
   'artist-killa-fonic': {
-    url: '/partner-portraits/artist-killa-fonic.jpg',
+    url: projectAsset('/partner-portraits/artist-killa-fonic.jpg'),
     credit: 'Foto: Global Records · CC BY-SA 4.0',
-    creditUrl: '/partner-portraits/credits.html#artist-killa-fonic',
+    creditUrl: projectAsset('/partner-portraits/credits.html#artist-killa-fonic'),
   },
   'artist-delia': {
-    url: '/partner-portraits/artist-delia.jpg',
+    url: projectAsset('/partner-portraits/artist-delia.jpg'),
     credit: 'Foto: Nuță Lucian · CC BY-SA 2.0',
-    creditUrl: '/partner-portraits/credits.html#artist-delia',
+    creditUrl: projectAsset('/partner-portraits/credits.html#artist-delia'),
   },
   'artist-inna': {
-    url: '/partner-portraits/artist-inna.jpg',
+    url: projectAsset('/partner-portraits/artist-inna.jpg'),
     credit: 'Foto: Virgin Radio Romania · CC BY 3.0',
-    creditUrl: '/partner-portraits/credits.html#artist-inna',
+    creditUrl: projectAsset('/partner-portraits/credits.html#artist-inna'),
   },
   'artist-irina-rimes': {
-    url: '/partner-portraits/artist-irina-rimes.jpg',
+    url: projectAsset('/partner-portraits/artist-irina-rimes.jpg'),
     credit: 'Foto: Nuță Lucian · CC BY-SA 2.0',
-    creditUrl: '/partner-portraits/credits.html#artist-irina-rimes',
+    creditUrl: projectAsset('/partner-portraits/credits.html#artist-irina-rimes'),
   },
   'brand-lidl-romania': {
-    url: '/partner-portraits/brand-lidl-romania.png',
+    url: projectAsset('/partner-portraits/brand-lidl-romania.png'),
     credit: 'Siglă: Lidl România · sursă Wikimedia Commons',
-    creditUrl: '/partner-portraits/credits.html#brand-lidl-romania',
+    creditUrl: projectAsset('/partner-portraits/credits.html#brand-lidl-romania'),
     logo: true,
   },
   'brand-orange-romania': {
-    url: '/partner-portraits/brand-orange-romania.png',
+    url: projectAsset('/partner-portraits/brand-orange-romania.png'),
     credit: 'Siglă: Orange România · sursă Wikimedia Commons',
-    creditUrl: '/partner-portraits/credits.html#brand-orange-romania',
+    creditUrl: projectAsset('/partner-portraits/credits.html#brand-orange-romania'),
     logo: true,
   },
   'brand-banca-transilvania': {
-    url: '/partner-portraits/brand-banca-transilvania.png',
+    url: projectAsset('/partner-portraits/brand-banca-transilvania.png'),
     credit: 'Siglă: Banca Transilvania · sursă Wikimedia Commons',
-    creditUrl: '/partner-portraits/credits.html#brand-banca-transilvania',
+    creditUrl: projectAsset('/partner-portraits/credits.html#brand-banca-transilvania'),
     logo: true,
   },
   'brand-decathlon': {
-    url: '/partner-portraits/brand-decathlon.png',
+    url: projectAsset('/partner-portraits/brand-decathlon.png'),
     credit: 'Siglă: Decathlon · sursă Wikimedia Commons',
-    creditUrl: '/partner-portraits/credits.html#brand-decathlon',
+    creditUrl: projectAsset('/partner-portraits/credits.html#brand-decathlon'),
     logo: true,
   },
 }

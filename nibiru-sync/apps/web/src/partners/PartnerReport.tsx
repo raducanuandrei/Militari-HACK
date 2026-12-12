@@ -77,7 +77,7 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
   const [failed, setFailed] = useState(false)
   const channel = partner.contactUrl || (brief.targetKind === 'brand' || partner.live ? partner.website : '')
   const media = partner.portrait?.commons
-  const sample = partner.id ? musicPreview[partner.id] : undefined
+  const sample = musicPreview(brief.targetKind, partner)
   useLayoutEffect(() => {
     const modal = ref.current!
     modal.showModal()
@@ -169,7 +169,7 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
     </div>
     <footer className="nb-card-actions">
       <button type="button" className="nb-button" onClick={onClose}>Înapoi</button>
-      <button type="button" className="nb-button nb-primary" aria-label={`Pregătește oferta pentru ${partner.name}`} onClick={onAnalyze}>Pregătește oferta</button>
+      <button type="button" className="nb-button nb-primary" aria-label={`${preview ? "Simulează oferta" : "Pregătește oferta"} pentru ${partner.name}`} onClick={onAnalyze}>{preview ? "Simulează oferta" : "Pregătește oferta"}</button>
     </footer>
   </dialog>
 }
