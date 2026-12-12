@@ -90,7 +90,7 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
   return <div className="synq-workspace">
     <aside className="synq-rail">
       <a className="synq-wordmark" href="#discover" onClick={() => navigate('discover')} aria-label="SYNQ">
-        <SynqMark /><span>synq</span>
+        <SynqMark decorative />
       </a>
       <nav aria-label={t('Navigare principală','Main navigation')}>
         {views.map(key => {

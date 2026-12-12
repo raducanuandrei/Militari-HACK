@@ -111,3 +111,17 @@ class AccountProfileTest(unittest.TestCase):
         self.assertEqual(self.a.get("/api/v1/partners/connect/directory").json()["published"], [])
         self.assertEqual(self.a.post(path, json={**saved.json(), "preferences": None}).json(), empty)
         self.assertEqual(self.a.get(PREFIX).json()["profile"], PROFILE)
+
+    def test_new_goals_save_independently_per_role_and_keep_legacy_preferences(self):
+        path = PREFIX + "/discovery"
+        prior = self.a.get(path).json()
+        for role, intent in (("festival", "build_lineup"), ("festival", "find_headliner"),
+                             ("festival", "festival_coproduce"), ("brand", "brand_artist_ambassador"),
+                             ("artist", "artist_feature"), ("creator", "creator_festival_booking")):
+            proposed = {"role": role, "intent": intent, "category": "", "city": ""}
+            saved = self.a.post(path, json={**prior, "preferences": proposed})
+            self.assertEqual(saved.status_code, 200)
+            self.assertEqual(self.a.get(path).json()["preferences"], proposed)
+            prior = saved.json()
+        wrong = {"role": "brand", "intent": "find_headliner", "category": "", "city": ""}
+        self.assertEqual(self.a.post(path, json={**prior, "preferences": wrong}).status_code, 422)

@@ -7,8 +7,8 @@ import { Modal } from './hub/Common'
 import { events, ranking } from './hub/model'
 import { LanguageSwitch } from './personalization/language'
 import { useLanguage } from './personalization/useLanguage'
-import { accountRoles, readPending, storePending, type AccountRole, type Objective, type Preferences } from './personalization/model'
-import { LandingSummary, ObjectiveChoices, OptionalFilters, RoleChoices } from './personalization/PreferenceFields'
+import { accountRoles, objectives, readPending, storePending, type AccountRole, type Objective, type Preferences, type Target } from './personalization/model'
+import { LandingSummary, ObjectiveChoices, OptionalFilters, PartnerRoleSelect, RoleChoices } from './personalization/PreferenceFields'
 import { portable } from './runtime'
 import './styles/editorial.css'
 import './portal.css'
@@ -93,7 +93,7 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
       <p>{info[about]}</p>
     </Modal>}
     <header className="topbar__inner">
-      <span className="logo synq-login-mark" aria-label="SYNQ"><SynqMark /><span>synq</span></span>
+      <span className="logo synq-login-mark"><SynqMark /></span>
       <div className="login-nav">{navItems.map(key => <button key={key} type="button" onClick={() => setAbout(key)}>
         {key === 'help' && <HelpCircle size={16} aria-hidden />}{pick(language, nav[key])}
       </button>)}</div>
@@ -147,6 +147,7 @@ function Onboarding({ language, role, setRole, restore, authFailed }: {
   restore: Preferences | null; authFailed: boolean
 }) {
   const [step, setStep] = useState<'role' | 'objective' | 'preview' | 'access'>(restore ? 'preview' : 'role')
+  const [target, setTarget] = useState<Target | ''>(restore ? objectives[restore.intent].target : '')
   const [intent, setIntent] = useState<Objective | ''>(restore?.intent ?? '')
   const [category, setCategory] = useState(restore?.category ?? '')
   const [city, setCity] = useState(restore?.city ?? '')
@@ -180,14 +181,17 @@ function Onboarding({ language, role, setRole, restore, authFailed }: {
     {authFailed && <p role="alert">{t('Autentificarea nu s-a încheiat. Poți încerca din nou.', 'Sign-in didn’t finish. You can try again.')}</p>}
     {step === 'role' && <>
       <RoleChoices language={language} value={role} change={next => {
-        if (next !== role) { setRole(next); setIntent(''); setCategory(''); setCity('') }
+        if (next !== role) { setRole(next); setTarget(''); setIntent(''); setCategory(''); setCity('') }
       }} />
       <button type="button" className="btn btn--primary" disabled={!role} onClick={() => go('objective')}>
         {t('Continuă', 'Continue')}<ArrowRight size={20} aria-hidden />
       </button>
     </>}
     {step === 'objective' && role && <>
-      <ObjectiveChoices language={language} role={role} value={intent} change={setIntent} />
+      <PartnerRoleSelect language={language} value={target} change={next => {
+        if (next !== target) { setTarget(next); setIntent('') }
+      }} />
+      <ObjectiveChoices language={language} role={role} target={target} value={intent} change={setIntent} />
       <OptionalFilters language={language} category={category} city={city} changeCategory={setCategory} changeCity={setCity} />
       <button type="button" className="btn btn--primary" disabled={!intent} onClick={() => go('preview')}>
         {t('Vezi rezumatul', 'Preview your filters')}<ArrowRight size={20} aria-hidden />

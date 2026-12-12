@@ -59,3 +59,7 @@ Testul `qa/browser-flow.example.cjs` cere Chromium, pachetul `playwright-core` �
   two consenting test accounts through profile/listing/chat/accepted offer,
   isolation from unrelated accounts, and retention across an independent
   deployment. Do not copy production data into preview.
+
+### Cercetare comparativă pentru artiști
+
+Vezi [planul de cercetare și verificare a surselor](MATCH-RESEARCH.md).

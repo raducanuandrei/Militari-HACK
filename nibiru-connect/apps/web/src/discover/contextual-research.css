@@ -1,0 +1,17 @@
+.sd-discover-action-slot { min-block-size: 38px; }
+.sd-research-list {
+  margin: 7px 0 0;
+  padding-inline-start: 1.15rem;
+  display: grid;
+  gap: 7px;
+}
+
+.sd .sd-shortlist-status {
+  min-height: 36px;
+  padding: 8px 0;
+  color: var(--sd-muted);
+  font-size: 12px;
+}
+.sd .sd-shortlist-status strong { color: var(--sd-accent); }
+.sd .sd-compare-check { min-block-size: 44px; cursor: pointer; }
+.sd .sd-report[tabindex="-1"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }

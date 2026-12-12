@@ -108,11 +108,18 @@ def save(body: Update, request: Request, response: Response):
 
 
 # Preferences have their own revision so onboarding cannot overwrite a user's profile.
+# Stable product keys shared with personalization/model.ts so saved choices survive copy changes.
 INTENT_ROLE = {
-    "campaign_creators": "brand", "event_artists": "brand", "sponsor_festival": "brand",
-    "play_festivals": "artist", "artist_brands": "artist",
-    "paid_campaigns": "creator", "content_partners": "creator",
-    "find_sponsors": "festival", "build_lineup": "festival", "promote_festival": "festival",
+    key: role for role, keys in {
+        "brand": ("brand_copromote", "brand_cobuild", "event_artists", "brand_artist_ambassador",
+                  "campaign_creators", "creator_conversions", "sponsor_festival", "festival_activation"),
+        "artist": ("artist_brands", "artist_ambassadorship", "artist_feature", "artist_costage",
+                   "artist_release_content", "artist_video", "play_festivals", "artist_new_markets"),
+        "creator": ("paid_campaigns", "creator_affiliate", "creator_music_content", "creator_soundtrack",
+                    "content_partners", "creator_copromote", "creator_festival_coverage", "creator_festival_booking"),
+        "festival": ("find_sponsors", "festival_brand_activation", "build_lineup", "find_headliner",
+                     "promote_festival", "sell_festival_tickets", "festival_coproduce", "festival_exchange"),
+    }.items() for key in keys
 }
 
 

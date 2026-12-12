@@ -1,7 +1,7 @@
 import { Building2, Check, Music2, Tent, Video } from 'lucide-react'
 import { categories, pick, type Language } from '../discover/model'
-import { accountRoles, categoryLabel, cityLimit, destination, objectiveKeys, objectives, targetLabels } from './model'
-import type { AccountRole, Objective, Preferences } from './model'
+import { accountRoles, categoryLabel, cityLimit, destination, objectives, objectivesFor, targetKeys, targetLabels } from './model'
+import type { AccountRole, Objective, Preferences, Target } from './model'
 import './personalization.css'
 
 const roleIcons = { brand: Building2, artist: Music2, creator: Video, festival: Tent }
@@ -20,11 +20,24 @@ export function RoleChoices({ language, value, change }: {
   </div>
 }
 
-export function ObjectiveChoices({ language, role, value, change }: {
-  language: Language; role: AccountRole; value: Objective | ''; change: (intent: Objective) => void
+export function PartnerRoleSelect({ language, value, change }: {
+  language: Language; value: Target | ''; change: (role: Target | '') => void
 }) {
+  return <label className="synq-pref-target">{pick(language, ['Rolul partenerului', 'Partner role'])}
+    <select aria-label={pick(language, ['Rolul partenerului', 'Partner role'])} value={value} onChange={event => change(event.target.value as Target | '')}>
+      <option value="">{pick(language, ['Alege ce partener cauți', 'Choose the partner you’re looking for'])}</option>
+      {targetKeys.map(target => <option key={target} value={target}>{pick(language, targetLabels[target])}</option>)}
+    </select>
+  </label>
+}
+
+export function ObjectiveChoices({ language, role, target, value, change }: {
+  language: Language; role: AccountRole; target: Target | ''; value: Objective | ''; change: (intent: Objective) => void
+}) {
+  if (!target) return null
   return <div className="synq-objectives" role="group" aria-label={pick(language, ['Obiectivul tău', 'Your goal'])}>
-    {objectiveKeys.filter(intent => objectives[intent].role === role).map(intent =>
+    <span className="synq-pref-label">{pick(language, ['Obiectiv', 'Goal'])}</span>
+    {objectivesFor(role, target).map(intent =>
       <button key={intent} type="button" className="synq-choice" aria-pressed={value === intent}
         onClick={() => change(intent)}>{pick(language, objectives[intent].label)}
         {value === intent && <Check className="synq-choice-check" size={16} aria-hidden />}

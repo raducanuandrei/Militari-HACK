@@ -3,7 +3,11 @@ import { ArrowDown, ArrowRight, ArrowUpRight, CircleAlert, Layers, MessageCircle
 import { categories, feeLabel, goals, normalize, parseFee, pick, precedents, request, roles } from './model'
 import type { Directory, Language, ListingDraft, Member, MemberRole, Pair, Precedent, ProfileData } from './model'
 import { Matches } from './Matches'
+import { ContextualResearch, DiscoverActionSlot, ResearchComparison, ShortlistStatus } from './ContextualResearch'
+import { buildArtistResearch, compareArtistResearch, type ArtistResearchBrief } from './artistResearch'
+import type { Partner } from './matchData'
 import { festivals } from './festivals'
+import { asFestivalIntent, festivalContext, type FestivalIntent } from './festivalIntent'
 import { SaveFilterDefaults } from '../personalization/PreferenceEditor'
 import { accountRoles, cityLimit, messageStarter, objectives, type AccountRole, type Preferences } from '../personalization/model'
 import './discover.css'
@@ -25,6 +29,10 @@ function Discover({ auth, lang, onConversation, onProfile, preferences, savePref
   const [city, setCity] = useState(wantsFestivals ? preferences.city : '')
   const [industry, setIndustry] = useState(wantsFestivals ? preferences.category : '')
   const [catalogSubmitted, setCatalogSubmitted] = useState(false)
+  const [festivalOverride, setFestivalOverride] = useState<FestivalIntent>()
+  const savedFestivalIntent = asFestivalIntent(preferences?.intent)
+  const activeFestivalIntent = festivalOverride ?? savedFestivalIntent
+  const festivalBrief = activeFestivalIntent ? festivalContext(activeFestivalIntent) : undefined
   const [query, setQuery] = useState('')
   const [records, setRecords] = useState<Member[]>()
   const [selectedMember, setSelectedMember] = useState<Member>()
@@ -36,9 +44,18 @@ function Discover({ auth, lang, onConversation, onProfile, preferences, savePref
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const report = useRef<HTMLElement>(null)
+  const results = useRef<HTMLElement>(null)
+  const focusFestivalResults = useRef(false)
   useLayoutEffect(() => {
     if (drawer) report.current?.querySelector<HTMLButtonElement>('.sd-drawer-close')?.focus()
   }, [drawer])
+  useLayoutEffect(() => {
+    if (focusFestivalResults.current) {
+      focusFestivalResults.current = false
+      results.current?.focus({ preventScroll: true })
+      results.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [mode])
   const requestId = useRef(0)
   const searchingFestivals = mode === 'catalog' && role === 'festival'
   const selectedCity = normalize(city)
@@ -52,28 +69,44 @@ function Discover({ auth, lang, onConversation, onProfile, preferences, savePref
   const selectedCatalog = filtered.find(entry => entry.id === selection) ?? filtered[0]
   const comparisons = filtered.filter(entry => compare.includes(entry.id))
   const reset = () => { setCatalogSubmitted(false); requestId.current++; setDrawer(false); setRecords(undefined); setSelectedMember(undefined); setError(''); setBusy(false); setCompare([]); setSelection('') }
+  function openFestivalCatalog(nextIndustry: string, nextCity: string, intent?: FestivalIntent) {
+    reset()
+    focusFestivalResults.current = true
+    setFestivalOverride(intent)
+    setMode('catalog'); setRole('festival'); setQuery(''); setIndustry(nextIndustry); setCity(nextCity)
+    setCatalogSubmitted(true)
+  }
   function goToReport(source: HTMLElement) {
     drawerSource.current = source
     if (window.matchMedia('(min-width:731px) and (max-width:1180px)').matches) {
       setDrawer(true)
     } else if (window.matchMedia('(max-width:730px)').matches) {
-      report.current?.focus({ preventScroll: true })
-      report.current?.scrollIntoView({ block: 'nearest' })
+      requestAnimationFrame(() => {
+        if (drawerSource.current !== source || !source.isConnected) return
+        report.current?.focus({ preventScroll: true })
+        report.current?.scrollIntoView({ block: 'start' })
+      })
     }
   }
   function closeDrawer() {
     setDrawer(false)
     drawerSource.current?.focus()
   }
+  function clearComparison() { setCompare([]); closeDrawer() }
   async function search(event: FormEvent) {
     event.preventDefault()
     if (searchingFestivals && auth) { setCatalogSubmitted(true); return }
-    if (mode !== 'members' || !auth || busy || role === 'festival' || clean(query).length < 2) return
+    if (mode === 'members' && role === 'festival' && auth) {
+      openFestivalCatalog(industry, city)
+      setQuery(query.trim())
+      return
+    }
+    if (mode !== 'members' || !auth || busy || clean(query).length < 2) return
     const id = ++requestId.current
     setBusy(true); setError(''); setRecords(undefined); setSelectedMember(undefined)
     try {
       const session = await request<Directory>('connect/directory')
-      const result = await request<{ viewer: string; members: Member[] }>('connect/members/search', { viewer: session.viewer, query: clean(query), role: role || null })
+      const result = await request<{ viewer: string; members: Member[] }>('connect/members/search', { viewer: session.viewer, query: clean(query), role: role === 'festival' ? null : role || null })
       if (result.viewer !== session.viewer || !Array.isArray(result.members)) throw new Error('Session changed')
       if (requestId.current !== id) return
       setViewer(session.viewer); setRecords(result.members)
@@ -87,21 +120,22 @@ function Discover({ auth, lang, onConversation, onProfile, preferences, savePref
       <p>{t(lang, ['Găsește un membru sau documentează o colaborare înainte să deschizi discuția.', 'Find a member or explore documented precedents before you start a conversation.'])}</p>
     </div>{onProfile && auth && <button className="sd-action" onClick={onProfile}><UserRound size={17} />{t(lang, ['Profilul meu', 'My profile'])}</button>}</header>
     <div className="sd-modes" aria-label={t(lang, ['Sursa rezultatelor', 'Results source'])}>
-      {(['members', 'matches', 'catalog'] as const).map(value => <button key={value} aria-pressed={mode === value} onClick={() => { if (value !== mode) { reset(); setMode(value); setQuery(''); setRole(value === 'catalog' && wantsFestivals ? 'festival' : '') } }}>
+      {(['members', 'matches', 'catalog'] as const).map(value => <button key={value} aria-pressed={mode === value} onClick={() => { if (value !== mode) { reset(); setFestivalOverride(undefined); setMode(value); setQuery(''); setRole(value === 'catalog' && wantsFestivals ? 'festival' : '') } }}>
         {value === 'members' ? t(lang, ['Membri SYNQ', 'SYNQ members']) : value === 'matches' ? t(lang, ['Potriviri', 'Matches']) : t(lang, ['Catalog documentat', 'Documented catalog'])}</button>)}
     </div>
-    {mode === 'matches' ? <Matches auth={auth} lang={lang} preferences={wantsFestivals ? null : preferences} savePreferences={savePreferences} /> : <div className="sd-grid">
+    {mode === 'matches' ? <Matches auth={auth} lang={lang} preferences={preferences} savePreferences={savePreferences} onFestivalCatalog={openFestivalCatalog} /> : <div className="sd-grid">
       <aside className="sd-panel sd-filters">
         <h2><SlidersHorizontal size={17} aria-hidden />{t(lang, ['Filtre', 'Filters'])}</h2>
         <form className="sd-stack" onSubmit={search}>
-          <label>{searchingFestivals ? t(lang, ['Numele festivalului', 'Festival name']) : t(lang, ['Nume sau alias', 'Name or alias'])}
+          <label>{role === 'festival' ? t(lang, ['Numele festivalului', 'Festival name']) : t(lang, ['Nume sau alias', 'Name or alias'])}
             <input type="search" value={query} disabled={mode === 'members' && !auth} maxLength={70} onChange={event => { reset(); setQuery(event.target.value) }}
-              placeholder={searchingFestivals ? 'Electric Castle' : t(lang, ['Ex. numele artistului', 'E.g. an artist’s name'])} /></label>
+              placeholder={role === 'festival' ? 'Electric Castle' : t(lang, ['Ex. numele artistului', 'E.g. an artist’s name'])} /></label>
           <label>{t(lang, ['Rolul partenerului', 'Partner role'])}
-            <select value={role} onChange={event => { reset(); setRole(event.target.value as AccountRole | '') }}>
+            <select aria-label={t(lang, ['Rolul partenerului', 'Partner role'])} value={role} onChange={event => { reset(); setFestivalOverride(undefined); setRole(event.target.value as AccountRole | '') }}>
               <option value="">{t(lang, ['Toate rolurile', 'All roles'])}</option>
               {names.map(value => <option key={value} value={value}>{t(lang, roles[value])}</option>)}
-              {mode === 'catalog' && auth && <option value="festival">{t(lang, accountRoles.festival)}</option>}</select></label>
+              {auth && <option value="festival">{t(lang, ['Festival (catalog)', 'Festival (catalog)'])}</option>}</select></label>
+          {mode === 'members' && role === 'festival' && <p className="sd-note">{t(lang, ['Festivalurile sunt în catalogul documentat, nu în lista de membri.', 'Festivals are in the documented catalog, not in the member directory.'])}</p>}
           {searchingFestivals && <>
             <label>{t(lang, ['Nișă', 'Industry'])}<select value={industry} onChange={event => { reset(); setIndustry(event.target.value) }}>
               <option value="">{t(lang, ['Oricare', 'Any'])}</option>
@@ -113,20 +147,20 @@ function Discover({ auth, lang, onConversation, onProfile, preferences, savePref
               <Search size={16} aria-hidden />{t(lang, ['Caută festivaluri', 'Find festivals'])}
             </button>
           </>}
-          {mode === 'members' && <button className="sd-action sd-primary" type="submit" disabled={!auth || busy || clean(query).length < 2}><Search size={16} aria-hidden />{busy ? t(lang, ['Se caută…', 'Searching…']) : t(lang, ['Caută după nume', 'Search by name'])}</button>}
+          {mode === 'members' && <button className="sd-action sd-primary" type="submit" disabled={!auth || busy || (role !== 'festival' && clean(query).length < 2)}><Search size={16} aria-hidden />{busy ? t(lang, ['Se caută…', 'Searching…']) : t(lang, role === 'festival' ? ['Caută în catalogul de festivaluri', 'Search the festival catalog'] : ['Caută după nume', 'Search by name'])}</button>}
         </form>
-        {searchingFestivals && wantsFestivals && preferences && savePreferences
+        {searchingFestivals && savedFestivalIntent && activeFestivalIntent === savedFestivalIntent && preferences && savePreferences
           && <SaveFilterDefaults language={lang} initial={preferences} category={industry} city={city} save={savePreferences} />}
         <p className="sd-note">{mode === 'members'
           ? t(lang, ['Sunt găsiți doar membrii care au ales să apară. Numele de afișare nu certifică identitatea.', 'Only opt-in members appear. Display names do not verify identity.'])
           : t(lang, ['Acestea sunt exemple documentate, nu rezultate live, oferte ori confirmări de disponibilitate.', 'These are documented precedents, not live results, offers, or confirmations of availability.'])}</p>
       </aside>
-      <section className="sd-panel sd-results" aria-label={t(lang, ['Rezultate', 'Results'])}>
+      <section ref={results} tabIndex={-1} className="sd-panel sd-results" aria-label={t(lang, ['Rezultate', 'Results'])}>
         <div className="sd-title-line"><h2>{t(lang, ['Rezultate', 'Results'])}</h2>
           <span className="sd-tag">{mode === 'catalog' ? searchingFestivals && !catalogSubmitted ? '–' : filtered.length : records?.length ?? '–'}</span></div>
         {mode === 'members' ? <>
           {!auth && <Empty icon={<UserRound />} title={t(lang, ['Intră în cont pentru a găsi membri', 'Sign in to find members'])} />}
-          {auth && !records && !busy && !error && <Empty icon={<Search />} title={t(lang, ['Caută un partener după nume', 'Search for a partner by name'])} body={t(lang, ['Scrie cel puțin două litere pentru a vedea listările autentificate.', 'Enter at least two letters to see listings from signed-in members.'])} />}
+          {auth && role !== 'festival' && !records && !busy && !error && <Empty icon={<Search />} title={t(lang, ['Caută un partener după nume', 'Search for a partner by name'])} body={t(lang, ['Scrie cel puțin două litere pentru a vedea listările autentificate.', 'Enter at least two letters to see listings from signed-in members.'])} />}
           {busy && <p role="status">{t(lang, ['Se caută membri…', 'Searching for members…'])}</p>}
           {error && <p role="alert">{error}</p>}
           {records?.length === 0 && <p role="status">{t(lang, ['Nu am găsit alt membru vizibil cu acest nume.', 'No other listed member matches that name.'])}</p>}
@@ -134,26 +168,35 @@ function Discover({ auth, lang, onConversation, onProfile, preferences, savePref
             onClick={event => { setSelectedMember(member); goToReport(event.currentTarget) }}>
             <Avatar name={member.name} /><span><b>{member.name}</b><small>{t(lang, roles[member.role])} · {displayCode(member.partnerId)}</small></span><ArrowRight size={16} aria-hidden /></button>)}
         </> : <>
+          {searchingFestivals && festivalBrief && <div className="sd-observation" data-festival-brief="">
+            <h3>{t(lang, festivalBrief.label)}</h3>
+            <p>{t(lang, festivalBrief.check)}</p>
+          </div>}
           {searchingFestivals && !catalogSubmitted
             ? <Empty icon={<Search />} title={t(lang, ['Caută în catalogul de festivaluri', 'Search the festival catalog'])} />
             : filtered.length === 0 && <Empty icon={<Search />} title={t(lang, ['Niciun precedent găsit', 'No matching precedent'])}
               body={searchingFestivals ? t(lang, ['Încearcă alt nume sau altă nișă.', 'Try another name or industry.'])
                 : t(lang, ['Schimbă numele sau rolul.', 'Try another name or role.'])} />}
+          {filtered.length >= 2 && <ShortlistStatus lang={lang} names={comparisons.map(entry => entry.name)} />}
           {filtered.map(entry => <div className="sd-result-item" key={entry.id}>
             <button type="button" className="sd-row" aria-pressed={selectedCatalog?.id === entry.id} onClick={event => { setSelection(entry.id); goToReport(event.currentTarget) }}>
               <Avatar name={entry.name} image={entry.image} /><span><b>{entry.name}</b><small>{[t(lang, entry.category), entry.city].filter(Boolean).join(" · ")}</small></span><ArrowRight size={16} aria-hidden /></button>
-            <label className="sd-compare-check"><input type="checkbox" checked={compare.includes(entry.id)} disabled={compare.length >= 3 && !compare.includes(entry.id)} onChange={event => { const checked = event.target.checked; setCompare(previous => checked ? [...previous, entry.id].slice(0, 3) : previous.filter(id => id !== entry.id)); if (checked && compare.length >= 1) goToReport(event.currentTarget) }} /><span>{t(lang, ['Compară', 'Compare'])}</span></label>
+            <label className="sd-compare-check"><input type="checkbox" aria-label={t(lang, [`Compară ${entry.name}`, `Compare ${entry.name}`])} checked={compare.includes(entry.id)} disabled={compare.length >= 3 && !compare.includes(entry.id)} onChange={event => { const checked = event.target.checked; setCompare(previous => checked ? [...previous, entry.id].slice(0, 3) : previous.filter(id => id !== entry.id)); if (checked && compare.length >= 1) goToReport(event.currentTarget) }} /><span>{t(lang, ['Compară', 'Compare'])}</span></label>
           </div>)}
         </>}
       </section>
       <aside ref={report} className={'sd-panel sd-report' + (drawer ? ' sd-report-open' : '')} aria-label={t(lang, ['Raportul partenerului', 'Partner report'])} tabIndex={-1}
-        onKeyDown={event => { if (event.key === 'Escape' && drawer) closeDrawer() }}>
+        onKeyDown={event => {
+          if (event.key !== 'Escape') return
+          if (comparisons.length >= 2) clearComparison()
+          else if (drawer) closeDrawer()
+        }}>
         <button type="button" className="sd-action sd-drawer-close" onClick={closeDrawer}><X size={17} aria-hidden />{t(lang, ['Închide detaliile', 'Close details'])}</button>
         {mode === 'members' ? selectedMember
           ? <MemberReport key={selectedMember.partnerId + selectedMember.revision} member={selectedMember} viewer={viewer} lang={lang} onConversation={onConversation} preferences={preferences} />
           : <Empty icon={<MessageCircle />} title={t(lang, ['Detaliile apar aici', 'Partner details appear here'])} body={t(lang, ['Alege un membru din rezultate pentru a vedea serviciul, tariful și mesajele.', 'Select a member to see their service, rate and messaging options.'])} />
-          : comparisons.length >= 2 ? <Compare entries={comparisons} lang={lang} clear={() => setCompare([])} />
-          : selectedCatalog ? <CatalogReport key={selectedCatalog.id} entry={selectedCatalog} lang={lang} preferences={preferences} /> : <Empty icon={<Layers />} title={t(lang, ['Niciun raport selectat', 'No report selected'])} />}
+          : comparisons.length >= 2 ? <Compare entries={comparisons} lang={lang} clear={clearComparison} preferences={preferences} />
+          : selectedCatalog ? <CatalogReport entry={selectedCatalog} lang={lang} preferences={preferences} /> : <Empty icon={<Layers />} title={t(lang, ['Niciun raport selectat', 'No report selected'])} />}
       </aside>
     </div>}
   </section>
@@ -166,34 +209,52 @@ function Avatar({ name, image }: { name: string; image?: string }) {
 function Empty({ icon, title, body }: { icon: ReactNode; title: string; body?: string }) {
   return <div className="sd-empty"><i aria-hidden>{icon}</i><strong>{title}</strong>{body && <p>{body}</p>}</div>
 }
+function catalogArtist(entry: Precedent, lang: Language): Partner {
+  return {
+    id: entry.id, catalogKey: 'artist-' + entry.id, name: entry.name, category: t(lang, entry.category),
+    rationale: t(lang, entry.why), activation: t(lang, entry.check),
+    evidence: [{ title: t(lang, ['Sursa din catalog', 'Catalog source']), url: entry.source, detail: t(lang, entry.why) }],
+    fit: null, risk: null, costEur: null, pros: [], cons: [], contactUrl: '', website: '',
+  }
+}
+function catalogBrief(preferences?: Preferences | null): ArtistResearchBrief {
+  const objective = preferences && objectives[preferences.intent]
+  return {
+    targetRole: 'artist', requesterRole: preferences?.role, city: preferences?.city,
+    ...(objective && objective.target === 'artist' ? { intent: preferences?.intent, goal: objective.goal } : {}),
+  }
+}
 function CatalogReport({ entry, lang, preferences }: { entry: Precedent; lang: Language; preferences?: Preferences | null }) {
-  const [draft, setDraft] = useState('')
-  const starter = entry.role === 'festival' && messageStarter(lang, preferences ?? null, entry.role)
+  const research = entry.role === 'artist' ? buildArtistResearch(catalogArtist(entry, lang), catalogBrief(preferences), lang) : null
   return <article className="sd-stack">
     {entry.image && <div className="sd-cover"><img src={import.meta.env.BASE_URL + 'partner-portraits/' + entry.image} alt="" /></div>}
     {entry.creditUrl && <a className="sd-credit" href={entry.creditUrl} target="_blank" rel="noreferrer">{entry.credit} · {t(lang, ['arhivă', 'archive'])}</a>}
     <div><p className="sd-overline">{t(lang, ['CATALOG · PRECEDENT', 'CATALOG · PRECEDENT'])}</p><h2>{entry.name}</h2><small>{[t(lang, entry.category), entry.city].filter(Boolean).join(" · ")}</small></div>
-    <div className="sd-observation"><b>{t(lang, ['De ce merită o discuție', 'Why start a conversation'])}</b><p>{t(lang, entry.why)}</p></div>
-    <div className="sd-observation sd-check"><b><CircleAlert size={16} aria-hidden />{t(lang, ['Ce trebuie verificat', 'What to confirm'])}</b><p>{t(lang, entry.check)}</p></div>
-    <a className="sd-link" href={entry.source} target="_blank" rel="noreferrer">{t(lang, ['Vezi sursa', 'View source'])}<ArrowUpRight size={16} aria-hidden /></a>
-    {starter && <div className="sd-stack">
-      <button type="button" className="sd-action" onClick={() => setDraft(starter)} disabled={Boolean(draft.trim())}>
-        {t(lang, ['Pregătește un mesaj', 'Prepare a message'])}
-      </button>
-      {draft && <label>{t(lang, ['Ciornă pentru organizator', 'Draft for the organiser'])}
-        <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={6} maxLength={2000} />
-      </label>}
-    </div>}
+    {research ? <ContextualResearch research={research} lang={lang} /> : <>
+      <div className="sd-observation"><b>{t(lang, ['De ce merită o discuție', 'Why start a conversation'])}</b><p>{t(lang, entry.why)}</p></div>
+      <div className="sd-observation sd-check"><b><CircleAlert size={16} aria-hidden />{t(lang, ['Ce trebuie verificat', 'What to confirm'])}</b><p>{t(lang, entry.check)}</p></div>
+      <a className="sd-link" href={entry.source} target="_blank" rel="noreferrer">{t(lang, ['Vezi sursa', 'View source'])}<ArrowUpRight size={16} aria-hidden /></a>
+    </>}
+    <DiscoverActionSlot />
   </article>
 }
-function Compare({ entries, lang, clear }: { entries: Precedent[]; lang: Language; clear: () => void }) {
+function Compare({ entries, lang, clear, preferences }: { entries: Precedent[]; lang: Language; clear: () => void; preferences?: Preferences | null }) {
+  const brief = catalogBrief(preferences)
+  const comparison = entries.every(entry => entry.role === 'artist') ? compareArtistResearch(entries.map(entry => catalogArtist(entry, lang)), brief, lang) : null
   return <div className="sd-stack"><div className="sd-title-line"><h2>{t(lang, ['Comparație', 'Comparison'])}</h2><button className="sd-action" onClick={clear}>{t(lang, ['Golește', 'Clear'])}</button></div>
-    {entries.map(entry => <article key={entry.id} className="sd-observation"><div className="sd-title-line"><Avatar name={entry.name} image={entry.image} /><strong>{entry.name}</strong></div>
-      <p><b>{t(lang, ['Documentat: ', 'Documented: '])}</b>{t(lang, entry.why)}</p>
-      <p><b>{t(lang, ['De verificat: ', 'To confirm: '])}</b>{t(lang, entry.check)}</p>
-      <a className="sd-link" href={entry.source} target="_blank" rel="noreferrer">{t(lang, ['Sursa', 'Source'])}<ArrowUpRight size={15} aria-hidden /></a>
-      {entry.creditUrl && <a className="sd-credit" href={entry.creditUrl} target="_blank" rel="noreferrer">{entry.credit}</a>}
-    </article>)}
+    {comparison && <ResearchComparison comparison={comparison} lang={lang} />}
+    {entries.map(entry => {
+      const research = entry.role === 'artist' ? buildArtistResearch(catalogArtist(entry, lang), brief, lang) : null
+      return <article key={entry.id} className="sd-observation sd-stack">
+        <div className="sd-person"><Avatar name={entry.name} image={entry.image} /><h3>{entry.name}</h3></div>
+        {research ? <ContextualResearch research={research} lang={lang} compact /> : <>
+          <p><b>{t(lang, ['Documentat: ', 'Documented: '])}</b>{t(lang, entry.why)}</p>
+          <p><b>{t(lang, ['De verificat: ', 'To confirm: '])}</b>{t(lang, entry.check)}</p>
+          <a className="sd-link" href={entry.source} target="_blank" rel="noreferrer">{t(lang, ['Sursa', 'Source'])}<ArrowUpRight size={15} aria-hidden /></a>
+        </>}
+        {entry.creditUrl && <a className="sd-credit" href={entry.creditUrl} target="_blank" rel="noreferrer">{entry.credit}</a>}
+      </article>
+    })}
   </div>
 }
 function MemberReport({ member, lang, viewer, onConversation, preferences }: Omit<DiscoverProps, 'auth' | 'onProfile'> & { member: Member; viewer: string }) {
