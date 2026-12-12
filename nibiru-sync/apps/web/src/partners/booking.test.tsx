@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { LocaleProvider } from '../i18n/locale'
 import Deal from './Deal'
 import { bookingDraft, bookingPrice, bookingScenario, bookingTerms, emptyBooking, type BookingPackage } from './booking'
 import { blankBrief } from './discoveryModel'
@@ -24,6 +25,25 @@ describe('Booking packages for artists and creators', () => {
       deliverables: 'Format propus: Concert.\nProbă de sunet\nDrepturi solicitate: Promovare plătită · 90 de zile.\nExclusivitate de categorie solicitată. Categoria și perioada rămân de negociat.',
     })
     expect(bookingTerms(emptyBooking, '', '')).toBe('Detalii de stabilit împreună.')
+  })
+  it('localizes generated booking terms but never edits the organizer’s own notes', () => {
+    const terms = bookingTerms(sample, 'Event appearance', 'Probă de sunet', 'en')
+    expect(terms.split('\n')).toEqual([
+      'Proposed format: Event appearance.',
+      'Probă de sunet',
+      'Requested rights: Paid promotion · 90 days.',
+      'Category exclusivity requested. The category and period are open to negotiation.',
+    ])
+    expect(bookingTerms(emptyBooking, '', '', 'en')).toBe('Details to be agreed together.')
+    const html = renderToStaticMarkup(
+      <LocaleProvider initialLocale="en">
+        <Deal brief={{ ...blankBrief, targetKind: 'creator' }} partner={collaborator} onBack={() => {}} onOffer={() => {}} />
+      </LocaleProvider>,
+    )
+    expect(html).toContain('>Live stream</option>')
+    expect(html).toContain('>Paid promotion · 90 days</option>')
+    expect(html).toContain('Request category exclusivity')
+    expect(html).toContain('Propunere</textarea>')
   })
   it('keeps cents exact, respects the offer cap and never truncates an appended clause', () => {
     expect(make({ ...sample, base: '0,1', rightsFee: '0.2', exclusiveFee: '0,03' })?.cashAmount).toBe(0.33)
@@ -55,4 +75,14 @@ describe('Booking packages for artists and creators', () => {
     expect(render('brand')).toContain('Zona de acord')
     expect(render('brand')).not.toContain('Total propus partenerului')
   })
+})
+
+it('uses English sponsor controls but preserves the partner and proposal text', () => {
+  const html = renderToStaticMarkup(<LocaleProvider initialLocale="en">
+    <Deal brief={{ ...blankBrief, targetKind: 'brand' }} partner={collaborator} onBack={() => {}} onOffer={() => {}} />
+  </LocaleProvider>)
+  for (const text of ['Partnership analysis', 'Proposed amount', 'Agreement range', 'Organizer deliverables', 'Prepare an offer', collaborator.name, collaborator.activation]) {
+    expect(html).toContain(text)
+  }
+  expect(html).not.toMatch(/Zona de acord|Cost de livrare|Pregătește oferta|Onorariu propus/)
 })

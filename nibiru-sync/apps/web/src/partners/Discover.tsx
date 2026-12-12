@@ -993,7 +993,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
     <div className="nb-stage" ref={stageRef} tabIndex={-1}>
       <div hidden={tab !== 'discover' || welcome}>
         {storageFailed && !discovery && <p role="status" className="nb-alert">{t('Profilul nu s-a putut salva în browser. Schimbarea e valabilă doar până reîncarci pagina.', 'Could not save your profile in this browser. Changes will be lost on reload.')}</p>}
-        {partner && <div hidden={Boolean(offer)}><Deal readOnly={preview} brief={submittedBrief(brief, t('Proiect fără nume', 'Untitled project'))} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
+        {partner && <div hidden={Boolean(offer)}><Deal readOnly={preview} brief={tidyBrief(brief)} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
         {offer && !preview && <OfferComposer draft={offer} onBack={() => setOffer(null)} />}
         {planning !== null && <div hidden={!planning}>
           <StrategyPlanner brief={brief} market={market} close={() => setPlanning(false)} />

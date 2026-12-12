@@ -1,3 +1,5 @@
+import { LocaleProvider } from '../i18n/locale'
+import { BatchResearch, Research } from './Research'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { LiveLoading } from './LiveLoading'
@@ -28,4 +30,16 @@ it('uses the verified pro and open question rather than presenting a generated p
   expect(html).toContain('Gen comun: Trap')
   expect(html).toContain('Ce condiții are colaborarea?')
   expect(html).not.toContain('O idee generată')
+})
+
+it('localizes the market and the independent web research prompt with no placeholder data', () => {
+  const html = renderToStaticMarkup(<LocaleProvider initialLocale="en">
+    <LiveLoading kind="artist" market="GB" />
+    <Research onStart={() => {}} />
+    <BatchResearch state={{ active: true, pending: true, notice: '', result: undefined, reset() {}, async search() {} }} />
+  </LocaleProvider>)
+  for (const text of ['Finding artists', 'United Kingdom', 'up to 5', 'Start web search', 'API charges', '30 days', 'checking public sources']) {
+    expect(html).toContain(text)
+  }
+  expect(html).not.toMatch(/Regatul Unit|Căutăm|Verificăm|Opțional|<img/)
 })

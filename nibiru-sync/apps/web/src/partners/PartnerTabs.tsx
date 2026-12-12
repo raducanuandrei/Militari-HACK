@@ -4,6 +4,7 @@ import { useLocale } from '../i18n/locale'
 import { text } from '../i18n/messages'
 import { optionLabel } from '../i18n/options'
 import { ConnectInbox as Inbox } from './ConnectInbox'
+import { CampaignDashboard } from '../insights/CampaignDashboard'
 import { GmailConnection } from './GmailOutreach'
 import { projectAsset } from './previewMode'
 import { categories, goals } from './discoveryModel'
@@ -52,7 +53,7 @@ export function PartnerTabs({ current }: { current: PartnerTab }) {
 }
 
 export function ConnectView({ authenticated, resume, visible = true }: { authenticated: boolean; resume: string; visible?: boolean }) {
-  const { t } = useLocale()
+  const { locale, t } = useLocale()
   return <section className="nb-destination" aria-labelledby="nb-connect-title">
     <h1 id="nb-connect-title" tabIndex={-1} data-nb-focus>Connect</h1>
     <div className="nb-destination-panel">
@@ -65,6 +66,7 @@ export function ConnectView({ authenticated, resume, visible = true }: { authent
       </>}
       <a className="nb-button nb-primary" href="#discover">{resume}</a>
     </div>
+    {visible && <CampaignDashboard key={authenticated ? 'owner' : 'preview'} preview={!authenticated} lang={locale} />}
     {authenticated && visible && <WatchInbox />}
   </section>
 }

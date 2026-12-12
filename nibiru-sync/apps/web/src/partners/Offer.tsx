@@ -1,4 +1,4 @@
-import { useLocale } from '../i18n/locale'
+import { useLocale, type Locale } from '../i18n/locale'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import './offer.css'
 import { GmailOutreach } from './GmailOutreach'
@@ -8,6 +8,7 @@ import { FinancePanel } from './finance/Finance'
 import { useFinance, type Assumptions } from './finance/useFinance'
 import { OwnerFinance } from './finance/OwnerFinance'
 import { publicTerms, type Breakdown } from './finance/model'
+import { ContractPanel } from '../contracts/ContractPanel'
 
 export type OfferDraft = {
   title: string
@@ -31,6 +32,8 @@ type OfferSnapshot = {
   response: { action: ReplyAction; note: string; counterAmount: number | null; createdAt: string } | null
 }
 type Created = { ownerToken: string; recipientToken: string; expiresAt: string }
+// The recipient's language is fixed at submission, never stored in the offer.
+type SharedLink = Created & { language: Locale }
 
 const api = '/api/v1/partners/offers'
 function useOfferCopy() {
@@ -50,7 +53,7 @@ function useOfferCopy() {
   function readableDate(date: string) {
     return new Intl.DateTimeFormat(tag, { dateStyle: 'medium' }).format(new Date(date))
   }
-  return { t, responseLabels, money, readableDate }
+  return { locale, t, responseLabels, money, readableDate }
 }
 
 // Store codes, not translated or server-provided messages. Switching language
@@ -79,9 +82,10 @@ function failureCode(error: unknown): FailureCode {
   return error instanceof OfferError ? error.code : 'other'
 }
 
-function offerLink(kind: 'offer' | 'manage', token?: string) {
+function offerLink(kind: 'offer' | 'manage', token?: string, locale?: Locale) {
   const link = new URL(window.location.href)
   link.search = ''
+  if (kind === 'offer' && locale) link.searchParams.set('lang', locale)
   link.hash = token ? kind + '=' + encodeURIComponent(token) : ''
   return link.toString()
 }
@@ -177,14 +181,14 @@ function ReplySummary({ snapshot }: { snapshot: OfferSnapshot }) {
 function RevisionForm({ snapshot, ownerToken, version, onCreated }: {
   snapshot: OfferSnapshot; ownerToken: string; version: number; onCreated: (token: string) => void
 }) {
-  const { t, money } = useOfferCopy()
+  const { t, money, locale } = useOfferCopy()
   const { offer, response } = snapshot
   const [amount, setAmount] = useState(String(offer.cashAmount ?? ''))
   const [activation, setActivation] = useState(offer.activation)
   const [deliverables, setDeliverables] = useState(offer.deliverables)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<FailureCode | ''>('')
-  const [created, setCreated] = useState<Created>()
+  const [created, setCreated] = useState<SharedLink>()
   const terms = { cashAmount: amount === '' ? null : Number(amount), activation: activation.trim(), deliverables: deliverables.trim() }
   const changed = terms.cashAmount !== offer.cashAmount || terms.activation !== offer.activation || terms.deliverables !== offer.deliverables
 
@@ -195,7 +199,7 @@ function RevisionForm({ snapshot, ownerToken, version, onCreated }: {
     setError('')
     try {
       const result = await request<Created>('/revisions', { ownerToken, ...terms })
-      setCreated(result)
+      setCreated({ ...result, language: locale })
       onCreated(result.ownerToken)
     } catch (failure) {
       setError(failureCode(failure))
@@ -250,6 +254,8 @@ export function OwnerStatus({ ownerToken, expectedId, breakdown, simulation }: {
       {error ? <p role="alert" className="nib-offer-error">{t(failures[error][0], failures[error][1])}</p> : (snapshot ? <>
         <p className="nib-offer-muted">{snapshot.offer.title} · {snapshot.offer.partnerName}{negotiation && ' · V' + version}</p>
         <ReplySummary snapshot={snapshot} />
+        {negotiation && <ContractPanel key={ownerToken} opportunityId={negotiation.id}
+          ownerToken={ownerToken} canRequest={snapshot.status === 'interested'} />}
         {negotiation && <>
           <details className="nib-offer-private">
             <summary>{t('Condițiile propuse', 'Proposed terms')} · V{version}</summary>
@@ -289,10 +295,10 @@ export function OfferOwner({ ownerToken, onBack }: { ownerToken: string; onBack?
   )
 }
 
-function ShareLinks({ created, draft }: { created: Created; draft: OfferDraft }) {
+function ShareLinks({ created, draft }: { created: SharedLink; draft: OfferDraft }) {
   const { t, readableDate } = useOfferCopy()
   const [message, setMessage] = useState<'copied' | 'manual'>()
-  const recipientLink = offerLink('offer', created.recipientToken)
+  const recipientLink = offerLink('offer', created.recipientToken, created.language)
   const invitation = t(`Bună, echipa ${draft.partnerName}! Vrem să vă propunem o colaborare pentru „${draft.title}”. Ideea de activare: ${draft.activation}
 
 Puteți răspunde sau propune alte condiții în SYNQ, fără cont:
@@ -346,20 +352,22 @@ export function OfferComposer({ draft, onBack }: {
   draft: DealOfferDraft; onBack: () => void
 }) {
   const finance = useFinance(draft.simulation)
-  const { t, money } = useOfferCopy()
-  const [created, setCreated] = useState<Created>()
+  const { t, money, locale } = useOfferCopy()
+  const [created, setCreated] = useState<SharedLink>()
   const [error, setError] = useState<FailureCode | ''>('')
   const [pending, setPending] = useState(false)
-  const [terms, setTerms] = useState(() => ({ activation: draft.activation, deliverables: draft.deliverables }))
+  const [terms, setTerms] = useState(() => ({ title: draft.title.trim(), activation: draft.activation, deliverables: draft.deliverables }))
+  const shareable = publicTerms({ ...draft, ...terms, title: terms.title.trim() })
+  const valid = Boolean(shareable.title && shareable.activation && shareable.deliverables)
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || created) return
+    if (pending || created || !valid) return
     setPending(true)
     setError('')
     try {
-      const result = await request<Created>('', publicTerms({ ...draft, ...terms }))
-      setCreated(result)
+      const result = await request<Created>('', shareable)
+      setCreated({ ...result, language: locale })
     } catch (failure) {
       setError(failureCode(failure))
     } finally { setPending(false) }
@@ -372,25 +380,29 @@ export function OfferComposer({ draft, onBack }: {
       action={<button type="button" className="nib-offer-secondary" onClick={onBack}>{t('Înapoi', 'Back')}</button>}
     >
       {created ? <>
-        <ShareLinks created={created} draft={publicTerms({ ...draft, ...terms })} />
+        <ShareLinks created={created} draft={shareable} />
         <OwnerStatus key={created.ownerToken} ownerToken={created.ownerToken} breakdown={draft.breakdown} simulation={finance.inputs} />
       </> : <>
         <FinancePanel finance={finance} payer={draft.cashPayer ?? 'partner'} partnerName={draft.partnerName}
           proposedCents={parseEuroCents(String(draft.cashAmount ?? ''))} breakdown={draft.breakdown} />
         <form className="nib-offer-card nib-offer-form" onSubmit={event => void create(event)}>
           <div>
-            <h2>{draft.title}</h2>
+            {draft.title.trim() ? <h2>{shareable.title}</h2> : (
+              <label>{t('Numele proiectului pentru partener', 'Project name for the partner')}
+                <input required maxLength={120} disabled={pending} value={terms.title} onChange={event => setTerms({ ...terms, title: event.target.value })} />
+              </label>
+            )}
             <p className="nib-offer-muted">{t('Pentru', 'For')} {draft.partnerName} · {money(draft.cashAmount)}</p>
           </div>
           <label>{t('Activarea propusă', 'Proposed activation')}
-            <textarea required maxLength={1000} rows={3} value={terms.activation} onChange={event => setTerms({ ...terms, activation: event.target.value })} />
+            <textarea required disabled={pending} maxLength={1000} rows={3} value={terms.activation} onChange={event => setTerms({ ...terms, activation: event.target.value })} />
           </label>
           <label>{t('Ce include oferta', 'Deliverables')}
-            <textarea required maxLength={1000} rows={4} value={terms.deliverables} onChange={event => setTerms({ ...terms, deliverables: event.target.value })} />
+            <textarea required disabled={pending} maxLength={1000} rows={4} value={terms.deliverables} onChange={event => setTerms({ ...terms, deliverables: event.target.value })} />
           </label>
           <p className="nib-offer-muted">{t('Doar aceste condiții intră în ofertă; costurile, marja și calculele tale interne nu se trimit. Nu include date personale sau termeni confidențiali.', 'Only these terms will be shared. Internal costs, margins and calculations stay private. Do not include personal data or confidential terms.')}</p>
           {error && <p className="nib-offer-error" role="alert">{t(failures[error][0], failures[error][1])}</p>}
-          <button className="nib-offer-primary" disabled={pending || !terms.activation.trim() || !terms.deliverables.trim()}>{pending ? t('Se creează…', 'Creating…') : t('Creează link privat', 'Create private link')}</button>
+          <button className="nib-offer-primary" disabled={pending || !valid}>{pending ? t('Se creează…', 'Creating…') : t('Creează link privat', 'Create private link')}</button>
         </form>
       </>}
     </OfferFrame>

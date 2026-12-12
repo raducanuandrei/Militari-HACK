@@ -1,3 +1,4 @@
+import type { Locale } from '../i18n/locale'
 import type { PriceBreakdown } from '../engine/types'
 import { MAX_CENTS, parseEuroCents, payerCosts, scenarioEconomics } from './economics'
 import type { DealOfferDraft } from './Deal'
@@ -10,6 +11,18 @@ export const usageTerms = {
   paid90: 'Promovare plătită · 90 de zile',
   custom: 'Altă perioadă, de negociat',
 } as const
+
+const englishUsage: Record<keyof typeof usageTerms, string> = {
+  none: 'No usage rights requested',
+  organic: 'Organic posting',
+  paid30: 'Paid promotion · 30 days',
+  paid90: 'Paid promotion · 90 days',
+  custom: 'Other period, to be negotiated',
+}
+
+export function usageOptions(locale: Locale) {
+  return locale === 'en' ? englishUsage : usageTerms
+}
 
 export type BookingPackage = {
   base: string
@@ -63,13 +76,15 @@ export function bookingScenario(totalCents: number | null, expenses: string, mar
   return scenarioEconomics(costs, margin, customers, revenuePerCustomer)
 }
 
-export function bookingTerms(input: BookingPackage, format: string, notes: string) {
+export function bookingTerms(input: BookingPackage, format: string, notes: string, locale: Locale = 'ro') {
+  const en = locale === 'en'
   return [
-    format && 'Format propus: ' + format + '.',
+    format && (en ? 'Proposed format: ' : 'Format propus: ') + format + '.',
     notes.trim(),
-    input.usage !== 'none' && 'Drepturi solicitate: ' + usageTerms[input.usage] + '.',
-    input.exclusive && 'Exclusivitate de categorie solicitată. Categoria și perioada rămân de negociat.',
-  ].filter(Boolean).join('\n') || 'Detalii de stabilit împreună.'
+    input.usage !== 'none' && (en ? 'Requested rights: ' : 'Drepturi solicitate: ') + usageOptions(locale)[input.usage] + '.',
+    input.exclusive && (en ? 'Category exclusivity requested. The category and period are open to negotiation.'
+      : 'Exclusivitate de categorie solicitată. Categoria și perioada rămân de negociat.'),
+  ].filter(Boolean).join('\n') || (en ? 'Details to be agreed together.' : 'Detalii de stabilit împreună.')
 }
 
 // Keep internal assumptions out of the public, versioned six-field offer.

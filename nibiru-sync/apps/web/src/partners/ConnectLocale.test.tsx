@@ -35,3 +35,21 @@ it('localizes private calendar exports while keeping the project and partner int
   expect(event).toContain('CLASS:PRIVATE')
   expect(event).not.toMatch(/ATTENDEE|Atelier|Afiș/)
 })
+
+it.each(['ro', 'en'] as const)('requests a missing title only before creating a private link (%s)', locale => {
+  const render = (title: string) => renderToStaticMarkup(
+    <LocaleProvider initialLocale={locale}><OfferComposer draft={{ ...draft, title }} onBack={() => {}} /></LocaleProvider>,
+  )
+  const label = locale === 'en' ? 'Project name for the partner' : 'Numele proiectului pentru partener'
+  const untitled = render('  ')
+  expect(untitled).toContain(label)
+  expect(untitled).toMatch(/<input[^>]*required[^>]*value=""/)
+  expect(untitled).toMatch(/<button class="nib-offer-primary" disabled/)
+  expect(untitled).not.toMatch(/Untitled project|Proiect fără nume|Eveniment fără nume/)
+  for (const term of [draft.partnerName, draft.activation, draft.deliverables]) expect(untitled).toContain(term)
+  // A deliberately typed name is data, even if it matches a UI fallback.
+  const named = render('Untitled project')
+  expect(named).toContain('<h2>Untitled project</h2>')
+  expect(named).not.toContain(label)
+  expect(named).not.toMatch(/<button class="nib-offer-primary" disabled/)
+})

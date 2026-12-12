@@ -1,3 +1,4 @@
+import { useLocale } from '../i18n/locale'
 import { useEffect, useRef, useState } from 'react'
 import { defaultLiveMarket, livePayload, secureUrl } from './discoveryModel'
 import type { Brief, LiveMarket } from './discoveryModel'
@@ -41,10 +42,21 @@ function asResearch(data: { answer?: unknown; sources?: unknown; suggestionsHtml
   return { answer: data.answer, sources, suggestions: checkedSuggestions(data.suggestionsHtml) }
 }
 
+const failures = {
+  auth: ['Ai nevoie de un cont autorizat pentru căutarea web.', 'An authorized account is required for web search.'],
+  quota: ['Limita de căutări web a fost atinsă.', 'The web search limit has been reached.'],
+  unavailable: ['Căutarea Gemini nu este activă pentru această sesiune.', 'Gemini search is unavailable in this session.'],
+  missing: ['Nu am primit un rezultat web cu surse verificabile.', 'No web results with verifiable sources were returned.'],
+  invalid: ['Nu putem afișa în siguranță rezultatul web acum.', 'We can’t safely display the web result right now.'],
+} as const
+
 export function useResearch() {
+  const { t } = useLocale()
   const [pending, setPending] = useState(false)
   const [result, setResult] = useState<ResearchData>()
-  const [notice, setNotice] = useState('')
+  const [failure, setFailure] = useState<keyof typeof failures>()
+  const notice = failure ? t(failures[failure][0], failures[failure][1])
+    + t(' Celelalte rezultate nu se schimbă.', ' Other results remain unchanged.') : ''
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
   function reset() {
@@ -52,7 +64,7 @@ export function useResearch() {
     request.current = null
     setPending(false)
     setResult(undefined)
-    setNotice('')
+    setFailure(undefined)
   }
   async function search(brief: Brief, partnerName?: string, market: LiveMarket = defaultLiveMarket) {
     if (request.current) return
@@ -61,7 +73,7 @@ export function useResearch() {
     const timeout = window.setTimeout(() => controller.abort(), 45000)
     setPending(true)
     setResult(undefined)
-    setNotice('')
+    setFailure(undefined)
     try {
       const response = await fetch('/api/v1/partners/research', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -70,17 +82,14 @@ export function useResearch() {
       })
       if (request.current !== controller) return
       if (!response.ok) {
-        const message = response.status === 401 || response.status === 403 ? 'Ai nevoie de un cont autorizat pentru căutarea web.'
-          : response.status === 429 ? 'Limita de căutări web a fost atinsă.'
-          : response.status === 503 ? 'Căutarea Gemini nu este activă pentru această sesiune.'
-          : 'Nu am primit un rezultat web cu surse verificabile.'
-        setNotice(message + ' Celelalte rezultate nu se schimbă.')
+        setFailure(response.status === 401 || response.status === 403 ? 'auth'
+          : response.status === 429 ? 'quota' : response.status === 503 ? 'unavailable' : 'missing')
         return
       }
       const data = asResearch(await response.json())
       if (request.current === controller) setResult(data)
     } catch {
-      if (request.current === controller) setNotice('Nu putem afișa în siguranță rezultatul web acum. Celelalte rezultate nu se schimbă.')
+      if (request.current === controller) setFailure('invalid')
     } finally {
       clearTimeout(timeout)
       if (request.current === controller) {

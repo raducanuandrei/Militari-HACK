@@ -1,3 +1,5 @@
+import { useLocale } from '../i18n/locale'
+import { optionLabel } from '../i18n/options'
 import { liveMarkets } from './discoveryModel'
 import type { LiveMarket, TargetKind } from './discoveryModel'
 
@@ -31,16 +33,19 @@ export function PartnerArt({ category, index }: { category: string; index: numbe
 }
 
 const slots = [0, 1, 2, 3, 4]
-const targets: Record<TargetKind, string> = { artist: 'artiști', brand: 'branduri', creator: 'creatori' }
+const targets: Record<TargetKind, [string, string]> = {
+  artist: ['artiști', 'artists'], brand: ['branduri', 'brands'], creator: ['creatori', 'creators'],
+}
 
 // One announcement, not five fake results. Reuse the real rail's geometry but
 // keep all placeholder slots out of the accessibility tree and tab order.
 export function LiveLoading({ kind, market }: { kind: TargetKind; market: LiveMarket }) {
+  const { t, locale } = useLocale()
   return <section className="nb-result nb-pending">
-    <p className="nb-small nb-live-note">LIVE · {liveMarkets[market]} · Wikidata + Gemini</p>
+    <p className="nb-small nb-live-note">LIVE · {optionLabel(locale, liveMarkets[market])} · Wikidata + Gemini</p>
     <div role="status" aria-atomic="true">
-      <h1 tabIndex={-1} data-nb-focus>Căutăm {targets[kind]}…</h1>
-      <p className="nb-small">Verificăm profilurile publice. Vei vedea până la 5 propuneri, fiecare cu un raport.</p>
+      <h1 tabIndex={-1} data-nb-focus>{t('Căutăm', 'Finding')} {t(...targets[kind])}…</h1>
+      <p className="nb-small">{t('Verificăm profilurile publice. Vei vedea până la 5 propuneri, fiecare cu un raport.', 'Checking public profiles. You’ll see up to 5 suggestions, each with a report.')}</p>
     </div>
     <div className="nb-pending-rail" aria-busy="true" aria-hidden="true">
       <div className="nb-shortlist">

@@ -1,0 +1,45 @@
+.nib-contract, .nib-contract-section, .nib-contract-box, .nib-contract-version {
+  display: grid;
+  gap: 12px;
+}
+
+.nib-contract {
+  border-top: 1px solid #f4f1ff20;
+  padding-top: 16px;
+}
+
+.nib-contract h3, .nib-contract ul {
+  margin: 0;
+}
+
+.nib-contract h3 { font-size: 1rem; }
+.nib-contract button { justify-self: start; }
+.nib-contract button:disabled { opacity: .48; cursor: not-allowed; }
+.nib-contract ul { padding-inline-start: 20px; }
+.nib-contract dt, .nib-contract-version { color: var(--nib-offer-label); font-size: .9rem; }
+.nib-contract dd { white-space: pre-wrap; }
+
+.nib-contract-facts, .nib-contract-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+
+.nib-contract .nib-contract-box, .nib-contract fieldset.nib-contract-group {
+  border: 1px solid #bba8da40;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.nib-contract .nib-contract-group legend { padding-inline: 5px; margin-bottom: 0; }
+.nib-contract select {
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #bba8da40;
+  border-radius: 10px;
+  background: #0c0812;
+  color: var(--nib-offer-text);
+  font: inherit;
+}
+
+.nib-contract select:focus-visible { outline: 2px solid #c395ff; outline-offset: 3px; }
