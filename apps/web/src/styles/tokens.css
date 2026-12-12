@@ -1,0 +1,19 @@
+/* Paleta Deal Room. Sursa adevărului: README.md, secțiunea „Paleta de culori”. */
+:root {
+  --bg: #040308;
+  --surface: #25034e;
+  --violet: #7303ef;
+  --violet-bright: #8c0dfc;
+  --acid: #2ffe00;
+  --sky: #78b3cf;
+
+  /* neutre derivate pentru lizibilitate */
+  --text: #f4f1ff;
+  --text-muted: #b8b0d6;
+
+  /* gradientul e permis doar în hero */
+  --hero-gradient: linear-gradient(135deg, var(--violet) 0%, var(--violet-bright) 60%, var(--sky) 120%);
+
+  --focus-ring: 0 0 0 3px var(--violet-bright);
+  --radius: 14px;
+}
