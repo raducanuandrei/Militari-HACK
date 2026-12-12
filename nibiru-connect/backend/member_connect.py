@@ -116,14 +116,12 @@ def _context(request, response):
 @contextmanager
 def _store(write=False):
     if not write:
-        path = offers._db_path()
-        if not path.exists():
-            yield None
-            return
         db = None
         try:
-            db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-            db.row_factory = sqlite3.Row
+            db = offers._connection(readonly=True)
+            if db is None:
+                yield None
+                return
             # One read snapshot: a concurrent accept cannot appear alongside an older versions list.
             db.execute("BEGIN")
             if not db.execute("SELECT 1 FROM sqlite_master WHERE name='synq_listings'").fetchone():

@@ -6,6 +6,8 @@ import os
 import re
 import secrets
 import sqlite3
+
+from . import durable_db
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -194,18 +196,33 @@ CREATE TABLE IF NOT EXISTS partner_offers (
 """
 
 
-@contextmanager
-def _db():
+def _connection(*, readonly=False):
+    remote = durable_db.remote_config()
+    if remote:
+        return durable_db.connect_remote(remote)
     path = _db_path()
-    db = None
-    try:
+    if readonly:
+        try:
+            uri = path.resolve(strict=True).as_uri()
+        except FileNotFoundError:
+            return None
+        db = sqlite3.connect(uri + "?mode=ro", uri=True, timeout=5.0)
+    else:
         path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         if not path.exists():
             # Prevent permissive umask from making an initially empty DB readable by other users.
             fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
             os.close(fd)
         db = sqlite3.connect(path, timeout=5.0)
-        db.row_factory = sqlite3.Row
+    db.row_factory = sqlite3.Row
+    return db
+
+
+@contextmanager
+def _db():
+    db = None
+    try:
+        db = _connection()
         db.execute(_CREATE)
         yield db
         db.commit()
@@ -266,15 +283,11 @@ def _has_revisions(db: sqlite3.Connection) -> bool:
 
 def _inbox_rows(scope: str, limit: int) -> list[sqlite3.Row]:
     # The read-only inbox does not initialize, migrate, or write offer storage.
-    path = _db_path()
     db = None
     try:
-        try:
-            uri = path.resolve(strict=True).as_uri()
-        except FileNotFoundError:
+        db = _connection(readonly=True)
+        if db is None:
             return []
-        db = sqlite3.connect(uri + "?mode=ro", uri=True, timeout=5.0)
-        db.row_factory = sqlite3.Row
         if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'partner_offers'").fetchone() is None:
             return []
         # Show a single row per negotiation. The historical tokens still open

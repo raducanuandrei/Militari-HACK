@@ -37,3 +37,21 @@ Catalogul documentat și membrii listați nu necesită Gemini. În modul online,
 ### Test automat cu browser local
 
 Testul `qa/browser-flow.example.cjs` cere Chromium, pachetul `playwright-core` și o instanță locală pornită cu `qa/test-server.py`. Fixture-ul generează sesiuni fictive, pornește numai pe loopback și nu contactează furnizori externi. Folosește `SYNQ_TEST_ORIGIN=https://127.0.0.1:38714`, un director temporar gol în `SYNQ_TEST_SESSION_DIR`, o pereche TLS strict locală în `SYNQ_TEST_TLS_KEY` și `SYNQ_TEST_TLS_CERT`, plus `CHROMIUM` către executabil. Rulează buildul web, pornește fixture-ul, apoi rulează testul într-un director temporar pentru capturi. Rulează și `qa/onboarding-flow.example.cjs` pentru traseele RO/EN, preferințe și catalogul de festivaluri. Nu folosi fixture-ul pe un server accesibil de pe internet.
+
+### Vercel preview
+
+- Keep the existing public alias on the old deployment until this candidate
+  passes authentication and data persistence checks. Use `nibiru-connect/`
+  as the deployment root; run the Vite build before serving the Python app.
+- Scope `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`,
+  `AUTH0_CALLBACK`, `SESSION_SECRET`, `TURSO_DATABASE_URL`,
+  `TURSO_AUTH_TOKEN` to the intended Vercel environment. Keep secrets server-side.
+  Register the exact tested HTTPS callback in Auth0, never wildcard callbacks.
+  Leave demo mode and Gemini disabled.
+- Use an empty, isolated test database. The Vercel runtime does not fall back
+  to local disk when remote storage is missing. The SQLite configuration above
+  is only for local or persistent single-instance environments.
+- Before moving the public alias, verify actual Auth0 registration/sign-in,
+  two consenting test accounts through profile/listing/chat/accepted offer,
+  isolation from unrelated accounts, and retention across an independent
+  deployment. Do not copy production data into preview.

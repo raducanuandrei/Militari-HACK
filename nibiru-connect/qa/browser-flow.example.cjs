@@ -47,6 +47,7 @@ if (!origin || !/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !root || !process
     await brand.p.screenshot({path:'SYNQ-Discover-desktop.png'});
     await brand.p.getByLabel('Message for partner').fill('QA: Are you available for our summer event?');
     await brand.p.getByRole('button',{name:'Send in Connect'}).click();
+    await brand.p.getByRole('button',{name:'Propose offer',exact:true}).waitFor();
     const api = '/api/v1/partners/connect';
     const inbox = await brand.c.request.get(origin+api+'/inbox');
     assert.equal(inbox.status(),200);

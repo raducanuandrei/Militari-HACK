@@ -1,0 +1,5 @@
+[tool.vercel]
+entrypoint = "backend.main:app"
+
+[tool.vercel.scripts]
+build = "npm --prefix apps/web ci && npm --prefix apps/web run build"

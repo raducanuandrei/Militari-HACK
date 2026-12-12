@@ -57,7 +57,7 @@
 .synq-landing-summary { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; }
 .synq-landing-summary p { margin: 0; color: var(--text-muted); font-size: .88rem; }
 .synq-landing-summary p strong { color: var(--text); }
-.synq-pref-panel { margin-bottom: 14px; }
+.sd.synq-pref-panel { min-height: 0; margin-bottom: 14px; }
 .synq-pref-panel .synq-pref-actions { margin-top: 6px; }
 .synq-auth-actions { justify-content: space-between; }
 .synq-auth-actions button {
