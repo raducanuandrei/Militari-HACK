@@ -2,6 +2,12 @@ import { useLocale } from '../i18n/locale'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import './offer.css'
 import { GmailOutreach } from './GmailOutreach'
+import type { DealOfferDraft } from './Deal'
+import { parseEuroCents } from './economics'
+import { FinancePanel } from './finance/Finance'
+import { useFinance, type Assumptions } from './finance/useFinance'
+import { OwnerFinance } from './finance/OwnerFinance'
+import { publicTerms, type Breakdown } from './finance/model'
 
 export type OfferDraft = {
   title: string
@@ -168,7 +174,9 @@ function ReplySummary({ snapshot }: { snapshot: OfferSnapshot }) {
   )
 }
 
-function RevisionForm({ snapshot, ownerToken, version }: { snapshot: OfferSnapshot; ownerToken: string; version: number }) {
+function RevisionForm({ snapshot, ownerToken, version, onCreated }: {
+  snapshot: OfferSnapshot; ownerToken: string; version: number; onCreated: (token: string) => void
+}) {
   const { t, money } = useOfferCopy()
   const { offer, response } = snapshot
   const [amount, setAmount] = useState(String(offer.cashAmount ?? ''))
@@ -186,7 +194,9 @@ function RevisionForm({ snapshot, ownerToken, version }: { snapshot: OfferSnapsh
     setPending(true)
     setError('')
     try {
-      setCreated(await request<Created>('/revisions', { ownerToken, ...terms }))
+      const result = await request<Created>('/revisions', { ownerToken, ...terms })
+      setCreated(result)
+      onCreated(result.ownerToken)
     } catch (failure) {
       setError(failureCode(failure))
     } finally { setPending(false) }
@@ -220,7 +230,10 @@ function RevisionForm({ snapshot, ownerToken, version }: { snapshot: OfferSnapsh
   </details>
 }
 
-export function OwnerStatus({ ownerToken, expectedId }: { ownerToken: string; expectedId?: string }) {
+export function OwnerStatus({ ownerToken, expectedId, breakdown, simulation }: {
+  ownerToken: string; expectedId?: string; breakdown?: Breakdown; simulation?: Assumptions
+}) {
+  const [revisedToken, setRevisedToken] = useState<string>()
   const { t, responseLabels, readableDate } = useOfferCopy()
   const offer = useOffer('/owner/' + encodeURIComponent(ownerToken))
   const { snapshot } = offer
@@ -251,7 +264,12 @@ export function OwnerStatus({ ownerToken, expectedId }: { ownerToken: string; ex
           {negotiation.revised && <p className="nib-offer-muted">{t('Există o versiune mai nouă. Folosește linkul ei de administrare.', 'A newer version is available. Use its management link.')}</p>}
         </>}
       </> : <p role="status">{t('Se verifică răspunsul…', 'Checking for a reply…')}</p>)}
-      {!error && snapshot?.status === 'counter' && negotiation && <RevisionForm key={ownerToken} snapshot={snapshot} ownerToken={ownerToken} version={version + 1} />}
+      {!error && snapshot?.status === 'counter' && negotiation && <RevisionForm key={ownerToken} snapshot={snapshot} ownerToken={ownerToken} version={version + 1} onCreated={setRevisedToken} />}
+      {!error && snapshot && negotiation && (!negotiation.revised || revisedToken) &&
+        <OwnerFinance key={revisedToken ?? ownerToken} ownerToken={revisedToken ?? ownerToken}
+          opportunityId={negotiation.id} revision={revisedToken ? version + 1 : version}
+          partnerName={snapshot.offer.partnerName} breakdown={revisedToken ? undefined : breakdown}
+          simulation={revisedToken ? undefined : simulation} />}
     </section>
   )
 }
@@ -265,7 +283,7 @@ export function OfferOwner({ ownerToken, onBack }: { ownerToken: string; onBack?
       action={onBack ? <button className="nib-offer-secondary" onClick={onBack}>{t('Înapoi', 'Back')}</button>
         : <a className="nib-offer-secondary" href={offerLink('manage')}>{t('Acasă', 'Home')}</a>}
     >
-      <OwnerStatus ownerToken={ownerToken} />
+      <OwnerStatus key={ownerToken} ownerToken={ownerToken} />
       <p className="nib-offer-muted">{t('Acesta este linkul tău de administrare. Nu îl trimite partenerului.', 'This is your private management link. Do not send it to your partner.')}</p>
     </OfferFrame>
   )
@@ -324,7 +342,10 @@ Thank you!`)
   )
 }
 
-export function OfferComposer({ draft, onBack }: { draft: OfferDraft; onBack: () => void }) {
+export function OfferComposer({ draft, onBack }: {
+  draft: DealOfferDraft; onBack: () => void
+}) {
+  const finance = useFinance(draft.simulation)
   const { t, money } = useOfferCopy()
   const [created, setCreated] = useState<Created>()
   const [error, setError] = useState<FailureCode | ''>('')
@@ -337,15 +358,7 @@ export function OfferComposer({ draft, onBack }: { draft: OfferDraft; onBack: ()
     setPending(true)
     setError('')
     try {
-      // Only public terms are forwarded, even if a caller has private deal data.
-      const result = await request<Created>('', {
-        title: draft.title,
-        partnerName: draft.partnerName,
-        cashAmount: draft.cashAmount,
-        ...(draft.cashPayer ? { cashPayer: draft.cashPayer } : {}),
-        activation: terms.activation.trim(),
-        deliverables: terms.deliverables.trim(),
-      })
+      const result = await request<Created>('', publicTerms({ ...draft, ...terms }))
       setCreated(result)
     } catch (failure) {
       setError(failureCode(failure))
@@ -359,9 +372,11 @@ export function OfferComposer({ draft, onBack }: { draft: OfferDraft; onBack: ()
       action={<button type="button" className="nib-offer-secondary" onClick={onBack}>{t('Înapoi', 'Back')}</button>}
     >
       {created ? <>
-        <ShareLinks created={created} draft={{ ...draft, ...terms }} />
-        <OwnerStatus ownerToken={created.ownerToken} />
-      </> : (
+        <ShareLinks created={created} draft={publicTerms({ ...draft, ...terms })} />
+        <OwnerStatus key={created.ownerToken} ownerToken={created.ownerToken} breakdown={draft.breakdown} simulation={finance.inputs} />
+      </> : <>
+        <FinancePanel finance={finance} payer={draft.cashPayer ?? 'partner'} partnerName={draft.partnerName}
+          proposedCents={parseEuroCents(String(draft.cashAmount ?? ''))} breakdown={draft.breakdown} />
         <form className="nib-offer-card nib-offer-form" onSubmit={event => void create(event)}>
           <div>
             <h2>{draft.title}</h2>
@@ -377,7 +392,7 @@ export function OfferComposer({ draft, onBack }: { draft: OfferDraft; onBack: ()
           {error && <p className="nib-offer-error" role="alert">{t(failures[error][0], failures[error][1])}</p>}
           <button className="nib-offer-primary" disabled={pending || !terms.activation.trim() || !terms.deliverables.trim()}>{pending ? t('Se creează…', 'Creating…') : t('Creează link privat', 'Create private link')}</button>
         </form>
-      )}
+      </>}
     </OfferFrame>
   )
 }

@@ -21,3 +21,7 @@ Codex a implementat navigarea, sumarul, salvarea locală și editarea campaniilo
 ## Extinderea B2B
 
 Un agent GPT-6.3 Astra (Ultra) a planificat fluxul și punctele de integrare. Patru agenți GPT-6.2 Sol (High) au implementat traseul de descoperire, catalogul cu surse, analiza economică și răspunsul la ofertă; integrarea și verificările au fost coordonate separat. Exemplele de campanii sunt referințe publice, nu date despre rezultate ale produsului și nu indică relații cu brandurile. Nu au fost importate cod sau date din proiectele alternative studiate. Modul de căutare opțional nu este necesar pentru a parcurge fluxul cu exemplele publice incluse; nu prezentați catalogul drept căutare web live.
+
+## Finance Core & Deal Economics
+
+Patru agenți GPT-6.3 Astra (Ultra) au lucrat în paralel la calcule și modele, backend, interfață, respectiv teste de integrare. Asistentul principal a verificat baza Git, a coordonat integrarea și testarea. Nu s-au adăugat dependențe de producție pentru acest modul.

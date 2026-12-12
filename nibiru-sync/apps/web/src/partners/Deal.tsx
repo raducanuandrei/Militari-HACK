@@ -1,7 +1,13 @@
 import { useId, useState } from 'react'
 import { ArrowDownUp, ArrowLeft, ArrowRight, Banknote, ExternalLink, Handshake, Info, Target } from 'lucide-react'
 import { calculateDeal, parseCustomers, parseEuroCents } from './economics'
-import { bookingDraft, bookingPrice, bookingScenario, bookingTerms, emptyBooking, usageTerms, type BookingPackage } from './booking'
+import { bookingDraft, bookingPrice, bookingTerms, emptyBooking, usageTerms, type BookingPackage } from './booking'
+import type { OfferDraft } from './Offer'
+import { FinancePanel } from './finance/Finance'
+import { useFinance, type Assumptions } from './finance/useFinance'
+import { labels } from './finance/labels'
+import { useLocale } from '../i18n/locale'
+import type { Breakdown } from './finance/model'
 import './deal.css'
 
 export type DealBrief = { title: string; category: string; city: string; audience: string; goal: string; contribution: string; targetKind?: 'brand' | 'artist' | 'creator'; eventDate?: string | null; budgetEur?: number | string | null }
@@ -13,28 +19,25 @@ export type DealPartner = {
   activation: string
   evidence: { title: string; url: string; detail: string }[]
 }
-export type DealOfferDraft = { title: string; partnerName: string; cashAmount: number | null; cashPayer?: 'organizer' | 'partner'; activation: string; deliverables: string }
+// Keep draft-only information out of the public, versioned Connect offer.
+export type DealOfferDraft = OfferDraft & { breakdown?: Breakdown; simulation?: Assumptions }
 
 type DealProps = { readOnly?: boolean; brief: DealBrief; partner: DealPartner; onBack: () => void; onOffer: (draft: DealOfferDraft) => void }
 
-const currency = new Intl.NumberFormat('ro-RO', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 })
-const integer = new Intl.NumberFormat('ro-RO')
-const euro = (value: number | null) => value === null ? 'Necunoscut' : currency.format(value / 100)
-const clients = (value: number) => integer.format(value)
-
-function MoneyField({ label, hint, value, onChange, kind = 'money' }: { label: string; hint?: string; value: string; onChange: (value: string) => void; kind?: 'money' | 'clients' }) {
+function MoneyField({ label, hint, value, onChange }: { label: string; hint?: string; value: string; onChange: (value: string) => void }) {
+  const { locale: lang } = useLocale()
   const id = useId()
-  const invalid = Boolean(value.trim()) && (kind === 'money' ? parseEuroCents(value) : parseCustomers(value)) === null
+  const invalid = Boolean(value.trim()) && parseEuroCents(value) === null
   return (
     <div className="nb-deal-field">
       <label htmlFor={id}>{label}</label>
       {hint && <div className="nb-deal-fieldhint" id={`${id}-hint`}>{hint}</div>}
       <div className="nb-deal-inputwrap">
-        <input id={id} type="text" inputMode={kind === 'money' ? 'decimal' : 'numeric'} maxLength={14} placeholder="Nesetat" value={value}
+        <input id={id} type="text" inputMode="decimal" maxLength={14} placeholder={labels[lang].unknown} value={value}
           aria-invalid={invalid} aria-describedby={[hint && `${id}-hint`, invalid && `${id}-error`].filter(Boolean).join(' ') || undefined} onChange={(event) => onChange(event.target.value)} />
-        <span aria-hidden="true">{kind === 'money' ? 'EUR' : 'clienți'}</span>
+        <span aria-hidden="true">EUR</span>
       </div>
-      {invalid && <div id={`${id}-error`} className="nb-deal-error">{kind === 'money' ? 'Introdu o sumă între 0 și 10.000.000 €, cu cel mult două zecimale.' : 'Introdu un număr întreg între 0 și 1.000.000.'}</div>}
+      {invalid && <div id={`${id}-error`} className="nb-deal-error">{labels[lang].amountError}</div>}
     </div>
   )
 }
@@ -47,16 +50,17 @@ function sourceUrl(source: string) {
 }
 
 function SponsorshipDeal({ brief, partner, onBack, onOffer, readOnly }: DealProps) {
+  const finance = useFinance()
+  const euro = finance.money
   const [cash, setCash] = useState('')
   const [organizerCost, setOrganizerCost] = useState('')
   const [organizerTarget, setOrganizerTarget] = useState('')
   const [organizerSavings, setOrganizerSavings] = useState('')
   const [activationCost, setActivationCost] = useState('')
   const [productCost, setProductCost] = useState('')
-  const [margin, setMargin] = useState('')
-  const [customers, setCustomers] = useState('')
+  const { margin, customers } = finance.inputs
   const [activation, setActivation] = useState(partner.activation.slice(0, 1000))
-  const [deliverables, setDeliverables] = useState(brief.contribution.slice(0, 1000))
+  const [deliverables, setDeliverables] = useState('')
   const note = useId()
   const isTalent = brief.targetKind === 'artist' || brief.targetKind === 'creator'
   const payer = isTalent ? 'partener' : 'sponsor'
@@ -116,14 +120,13 @@ function SponsorshipDeal({ brief, partner, onBack, onOffer, readOnly }: DealProp
           <legend><Target size={16} aria-hidden="true" /> {payerLabel}</legend>
           <MoneyField label="Cost de activare" hint={`Personal, stand, transport sau promovare, separat de contribuția financiară a ${payerPossessive} și de produse.`} value={activationCost} onChange={setActivationCost} />
           <MoneyField label="Costul real al produselor oferite" value={productCost} onChange={setProductCost} />
-          <MoneyField label="Marjă per client nou" hint="Suma care rămâne după costurile variabile ale vânzării, nu valoarea comenzii." value={margin} onChange={setMargin} />
-          <MoneyField label="Clienți noi plătitori" hint="Ipoteza ta, nu o prognoză a aplicației." value={customers} onChange={setCustomers} kind="clients" />
         </fieldset>
       </div>
       </details>
       <div className="nb-deal-surface nb-deal-cash">
         <MoneyField label="Sumă propusă" hint={`Suma solicitată ${payerPossessive}, care merge către organizator. Lasă gol dacă rămâne de discutat.`} value={cash} onChange={setCash} />
       </div>
+      <FinancePanel finance={finance} partnerName={partner.name} payer="partner" proposedCents={cashCents} sponsor={result} />
       <section className="nb-deal-surface nb-deal-range" aria-labelledby={note}>
         <p className="nb-deal-kicker"><ArrowDownUp size={16} aria-hidden="true" /> Rezultatul scenariului</p>
         <div aria-live="polite" aria-atomic="true">
@@ -134,12 +137,6 @@ function SponsorshipDeal({ brief, partner, onBack, onOffer, readOnly }: DealProp
           {result.proposedFits !== null && <p className="nb-deal-fit"><strong>{result.proposedFits ? 'Oferta propusă se încadrează.' : 'Oferta propusă nu se încadrează.'}</strong></p>}
         </div>
         <dl className="nb-deal-metrics">{checks.map(([label, amount]) => <div key={label}><dt>{label}</dt><dd>{euro(amount)}</dd></div>)}</dl>
-        <div className="nb-deal-threshold">
-          <h3>Câți clienți noi acoperă costul?</h3>
-          <p>{result.breakEvenImpossible ? 'Niciun număr de clienți nu acoperă un cost pozitiv dacă marja este zero.'
-            : result.breakEvenCustomers !== null ? <><strong>{clients(result.breakEvenCustomers)}</strong> {result.breakEvenCustomers === 1 ? 'client nou plătitor' : 'clienți noi plătitori'}</>
-              : `Introdu suma propusă, costurile ${payerPossessive} și marja. Nu ai nevoie de o estimare de clienți pentru acest calcul.`}</p>
-        </div>
         <details className="nb-deal-details">
           <summary>Cum se calculează?</summary>
           <ul>
@@ -157,28 +154,27 @@ function SponsorshipDeal({ brief, partner, onBack, onOffer, readOnly }: DealProp
         {readOnly ? <p>Simulare locală. Nu poți crea sau distribui oferte în acest preview.</p> : <button type="button" className="nb-deal-next" disabled={!validOffer} onClick={() => onOffer({
           title: brief.title.trim().slice(0, 120), partnerName: partner.name.trim().slice(0, 120), cashAmount: cashCents === null ? null : cashCents / 100,
           activation: activation.trim(), deliverables: deliverables.trim(),
+          simulation: { ...finance.inputs, activationCost, productCost },
         })}>Pregătește oferta <ArrowRight size={18} aria-hidden="true" /></button>}
       </section>
     </section>
   )
 }
 
-const percent = new Intl.NumberFormat('ro-RO', { style: 'percent', maximumFractionDigits: 2 })
 const bookingFormats = {
   artist: ['Concert', 'DJ set', 'Apariție la eveniment', 'Conținut pentru social media'],
   creator: ['Clip scurt', 'Serie de postări', 'Transmisiune live', 'Apariție la eveniment'],
 }
 
 function BookingDeal({ brief, partner, onBack, onOffer, readOnly }: DealProps) {
+  const finance = useFinance()
+  const euro = finance.money
   const [fees, setFees] = useState(emptyBooking)
   const [format, setFormat] = useState('')
   const [activation, setActivation] = useState(partner.activation.slice(0, 1000))
-  const [deliverables, setDeliverables] = useState(brief.contribution.slice(0, 1000))
-  const [expenses, setExpenses] = useState('')
-  const [margin, setMargin] = useState('')
-  const [customers, setCustomers] = useState('')
-  const { totalCents, overLimit, invalid, knownCents } = bookingPrice(fees)
-  const scenario = bookingScenario(totalCents, expenses, margin, customers)
+  const [deliverables, setDeliverables] = useState('')
+  const { totalCents, overLimit, invalid, knownCents, ...breakdown } = bookingPrice(fees)
+  const { expenses } = finance.inputs
   const knownCosts = (knownCents ?? 0) + (parseEuroCents(expenses) ?? 0)
   const terms = bookingTerms(fees, format, deliverables)
   const draft = bookingDraft(fees, brief.title, partner.name, activation, terms)
@@ -226,6 +222,13 @@ function BookingDeal({ brief, partner, onBack, onOffer, readOnly }: DealProps) {
         <MoneyField label="Onorariu propus (opțional)" hint="Lasă gol pentru o cerere de preț. Scrie 0 doar când costul e zero." value={fees.base} onChange={base => setFees({ ...fees, base })} />
         {fees.usage !== 'none' && <MoneyField label="Supliment pentru drepturi" hint="Scrie 0 dacă este inclus în onorariu." value={fees.rightsFee} onChange={rightsFee => setFees({ ...fees, rightsFee })} />}
         {fees.exclusive && <MoneyField label="Supliment pentru exclusivitate" hint="Scrie 0 dacă este inclus în onorariu." value={fees.exclusiveFee} onChange={exclusiveFee => setFees({ ...fees, exclusiveFee })} />}
+        <label className="nb-booking-exclusive">
+          <input type="checkbox" checked={fees.otherFee !== undefined}
+            onChange={event => setFees({ ...fees, otherFee: event.target.checked ? '' : undefined })} />
+          {finance.t.addOther}
+        </label>
+        {fees.otherFee !== undefined && <MoneyField label={finance.t.other} hint={finance.t.otherHint}
+          value={fees.otherFee} onChange={otherFee => setFees({ ...fees, otherFee })} />}
         <div className="nb-booking-quote" role="status" aria-atomic="true">
           <h3>Total propus partenerului</h3>
           {overLimit || invalid ? <p className="nb-deal-error">{overLimit ? 'Pachetul depășește limita de 10.000.000 €.' : 'Verifică sumele introduse.'}</p>
@@ -233,28 +236,10 @@ function BookingDeal({ brief, partner, onBack, onOffer, readOnly }: DealProps) {
               : <p>{knownCents !== null && <>Subtotal cunoscut: <strong>{euro(knownCents)}</strong>. </>}Ceri o cotație pentru întregul pachet. Nu se trimite o sumă parțială.</p>}
           {budget !== null && <p>Buget intern: <strong>{euro(budget)}</strong>. Nu se trimite.{knownCosts > budget ? ' Costul depășește bugetul.' : ''}</p>}
         </div>
-        <details className="nb-deal-details nb-booking-assumptions">
-          <summary>În ce condiții se acoperă costul?</summary>
-          <div className="nb-deal-offer">
-            <p>Simulare internă, fără date de vânzări măsurate. Aceste cifre nu intră în ofertă.</p>
-            <MoneyField label="Alte costuri ale organizatorului" hint="Transport, producție, promovare. Scrie 0 dacă nu ai costuri suplimentare." value={expenses} onChange={setExpenses} />
-            <MoneyField label="Marjă per client nou" hint="Cât rămâne după costurile variabile ale vânzării." value={margin} onChange={setMargin} />
-            <MoneyField label="Clienți noi estimați" value={customers} onChange={setCustomers} kind="clients" />
-            <div className="nb-deal-threshold" aria-live="polite">
-              <h3>Scenariul tău</h3>
-              <p>Cost total: <strong>{euro(scenario.costCents)}</strong></p>
-              <p>{scenario.breakEvenImpossible ? 'O marjă zero nu acoperă un cost pozitiv.'
-                : scenario.breakEvenCustomers !== null ? <>Prag: <strong>{clients(scenario.breakEvenCustomers)} {scenario.breakEvenCustomers === 1 ? 'client nou' : 'clienți noi'}</strong></>
-                  : 'Completează prețul pachetului, celelalte costuri și marja pentru a calcula pragul.'}</p>
-              {scenario.netCents !== null && <p>Rezultat net estimat: <strong>{euro(scenario.netCents)}</strong></p>}
-              {scenario.roi !== null && <p>ROI estimat: <strong>{percent.format(scenario.roi)}</strong></p>}
-            </div>
-            <p>Rezultat net = clienți noi × marjă − cost total. ROI = rezultat net ÷ cost total, dacă acesta e pozitiv.</p>
-          </div>
-        </details>
-        {readOnly ? <p>Simulare locală. Nu poți crea sau distribui oferte în acest preview.</p> : <button className="nb-deal-next" type="button" disabled={!draft} onClick={() => draft && onOffer(draft)}>Pregătește oferta <ArrowRight size={18} aria-hidden="true" /></button>}
       </div>
     </div>
+    <FinancePanel finance={finance} partnerName={partner.name} payer="organizer" proposedCents={totalCents} breakdown={breakdown} />
+    {readOnly ? <p>Simulare locală. Nu poți crea sau distribui oferte în acest preview.</p> : <button className="nb-deal-next" type="button" disabled={!draft} onClick={() => draft && onOffer({ ...draft, breakdown, simulation: finance.inputs })}>Pregătește oferta <ArrowRight size={18} aria-hidden="true" /></button>}
   </section>
 }
 

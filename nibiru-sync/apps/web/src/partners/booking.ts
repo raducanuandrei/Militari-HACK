@@ -1,5 +1,7 @@
-import { calculateDeal, MAX_CENTS, parseCustomers, parseEuroCents } from './economics'
+import type { PriceBreakdown } from '../engine/types'
+import { MAX_CENTS, parseEuroCents, payerCosts, scenarioEconomics } from './economics'
 import type { DealOfferDraft } from './Deal'
+import type { Breakdown } from './finance/model'
 
 export const usageTerms = {
   none: 'Nu solicit drepturi de utilizare',
@@ -15,41 +17,50 @@ export type BookingPackage = {
   rightsFee: string
   exclusive: boolean
   exclusiveFee: string
+  /** Charge included in the proposed price, never the organizer's private expenses. */
+  otherFee?: string
 }
 
 export const emptyBooking: BookingPackage = {
   base: '', usage: 'none', rightsFee: '', exclusive: false, exclusiveFee: '',
 }
 
-// No seeded fee, no automatic commercial rights and no demo multipliers.
-// An add-on outside the requested scope costs nothing; a selected add-on
-// without a price makes the package a request for a quote, not a partial bid.
-export function bookingPrice(input: BookingPackage) {
-  const values = [input.base]
-  if (input.usage !== 'none') values.push(input.rightsFee)
-  if (input.exclusive) values.push(input.exclusiveFee)
-  const amounts = values.map(parseEuroCents)
-  const invalid = amounts.some((amount, index) => amount === null && values[index].trim() !== '')
+// An add-on outside the requested scope (undefined) costs nothing. An empty
+// string denotes an unpriced line: never propose a partial bid.
+export function priceLines(base: string, rights: string | undefined, exclusivity: string | undefined, other: string | undefined) {
+  const values = [base, rights, exclusivity, other]
+  const amounts = values.map(value => value === undefined ? 0 : parseEuroCents(value))
+  const [baseCents, rightsCents, exclusivityCents, otherCents] = amounts
+  const lines: Breakdown = { baseCents, rightsCents, exclusivityCents, otherCents }
   const subtotalCents = amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0)
+  const invalid = amounts.some((amount, index) => amount === null && values[index]?.trim() !== '')
   const overLimit = subtotalCents > MAX_CENTS
-  const incomplete = amounts.includes(null)
-  const totalCents = incomplete || overLimit ? null : subtotalCents
-  const knownCents = !invalid && amounts.some(amount => amount !== null) ? subtotalCents : null
-  return { invalid, overLimit, knownCents, totalCents }
+  const totalCents = invalid || amounts.includes(null) || overLimit ? null : subtotalCents
+  // An unrequested add-on isn't evidence that any price has been entered.
+  const priced = amounts.some((amount, i) => values[i] !== undefined && amount !== null)
+  const knownCents = !invalid && priced ? subtotalCents : null
+  return { ...lines, invalid, overLimit, knownCents, totalCents }
+}
+
+export function bookingPrice(input: BookingPackage | PriceBreakdown) {
+  // Accept engine.quote() output directly when a priced Moment exists. Never
+  // infer a live booking's fees from the demo rights multipliers.
+  if ('baseEur' in input) {
+    const price = priceLines(String(input.baseEur), String(input.rightsEur), String(input.exclusivityEur), undefined)
+    if (parseEuroCents(String(input.totalEur)) !== price.totalCents) {
+      return { ...price, invalid: true, knownCents: null, totalCents: null }
+    }
+    return price
+  }
+  return priceLines(input.base, input.usage === 'none' ? undefined : input.rightsFee,
+    input.exclusive ? input.exclusiveFee : undefined, input.otherFee)
 }
 
 // The organizer is the payer in a booking. Use the same break-even logic as
 // the sponsor calculator, with one combined line for all incidental costs.
-export function bookingScenario(totalCents: number | null, expenses: string, margin: string, customers: string) {
-  const result = calculateDeal({
-    cashCents: totalCents, organizerCostCents: null, organizerTargetCents: null,
-    organizerSavingsCents: null, sponsorActivationCents: parseEuroCents(expenses),
-    sponsorProductCostCents: 0, marginCents: parseEuroCents(margin),
-    payingCustomers: parseCustomers(customers),
-  })
-  const { sponsorTotalCents: costCents, sponsorNetCents: netCents, breakEvenCustomers, breakEvenImpossible } = result
-  const roi = costCents !== null && costCents > 0 && netCents !== null ? netCents / costCents : null
-  return { costCents, netCents, roi, breakEvenCustomers, breakEvenImpossible }
+export function bookingScenario(totalCents: number | null, expenses: string, margin: string, customers: string, revenuePerCustomer = '') {
+  const costs = payerCosts(totalCents, parseEuroCents(expenses), 0)
+  return scenarioEconomics(costs, margin, customers, revenuePerCustomer)
 }
 
 export function bookingTerms(input: BookingPackage, format: string, notes: string) {

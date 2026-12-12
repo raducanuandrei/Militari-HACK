@@ -1,0 +1,91 @@
+/* Scoped to Deal, offer drafts and authenticated owner views, including Connect's narrow drawer. */
+.nf-panel, .nf-stack, .nf-result, .nf-pricing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+}
+.nf-panel {
+  container: nf / inline-size;
+  padding: clamp(14px, 3vw, 22px);
+  border: var(--nb-border, 1px solid var(--line));
+  background: var(--panel);
+  border-radius: var(--radius);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.nib-offer-card > .nf-panel { border: 0; border-top: 1px solid var(--line); padding: 14px 0 0; border-radius: 0; background: none; }
+.nf-panel header, .nf-panel header span, .nf-panel summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.nf-panel header { flex-wrap: wrap; }
+.nf-panel header h2 { font-size: 1.21rem; }
+.nf-panel h3 { font-size: 1rem; }
+.nf-panel header span, .nf-panel small, .nf-panel p, .nf-metrics dt, .nf-history span {
+  color: var(--text-muted);
+  font-size: .86rem;
+  line-height: 1.45;
+}
+.nf-panel p strong { color: var(--text); }
+.nf-refresh {
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  justify-self: start;
+  padding: 0;
+  color: #dec1ff;
+  font-size: .84rem;
+  font-weight: 650;
+}
+.nf-panel .nf-cards, .nf-panel .nf-metrics, .nf-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin: 0;
+}
+.nf-cards > div, .nf-result {
+  border-radius: 14px;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  padding: 13px;
+}
+.nf-cards dt { color: #dec1ff; font-weight: 650; font-size: .9rem; }
+.nf-panel .nf-cards dd { display: grid; gap: 4px; margin: 6px 0 0; font-size: clamp(1.09rem, 3cqi, 1.45rem); font-weight: 720; line-height: 1.2; }
+.nf-panel small { font-weight: 420; font-size: .8rem; }
+.nf-panel .nf-metrics { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 12px; }
+.nf-metrics dd { margin: 2px 0 0; font-weight: 680; }
+.nf-metrics > div:last-child dd, .nf-result > strong { color: #dec1ff; }
+.nf-pricing { padding-block: 4px; }
+.nf-panel details { border-top: 1px solid var(--line); }
+.nf-panel summary { cursor: pointer; min-height: 44px; list-style: none; font-weight: 650; justify-content: space-between; }
+.nf-panel details > summary::after { display: none; }
+.nf-panel details[open] > summary svg { transform: rotate(90deg); }
+.nf-panel .nf-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; }
+.nf-panel label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; font-size: .92rem; color: var(--text); }
+.nf-panel input { max-width: 100%; }
+.nf-panel label.nf-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.nib-offer .nf-panel .nf-check input[type=checkbox] { width: 20px; min-height: 20px; margin: 0; flex: none; accent-color: var(--violet-bright); }
+.nf-panel .nf-error, .nf-error { color: #ffb8cb; font-size: .9rem; }
+.nf-panel input[aria-invalid=true] { border-color: #ffb8cb; }
+.nf-history { display: grid; gap: 8px; padding: 0; margin: 8px 0; list-style: none; }
+.nf-history li { display: grid; gap: 3px; }
+
+@container nf (max-width: 560px) {
+  .nf-panel .nf-cards, .nf-panel .nf-fields { grid-template-columns: minmax(0, 1fr); }
+  .nf-cards > div { padding: 10px 12px; }
+  .nf-panel .nf-cards dd { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .nf-cards small { text-align: right; max-width: 52%; }
+  .nf-panel .nf-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nf-panel .nf-metrics > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .nf-panel header { gap: 5px; }
+}
+@container nf (max-width: 295px) {
+  .nf-panel .nf-cards dd { display: grid; gap: 4px; }
+  .nf-cards small { text-align: left; max-width: none; }
+}
