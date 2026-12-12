@@ -1,6 +1,7 @@
 import io
 import os
 import secrets
+import time
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -14,10 +15,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from pypdf import PdfReader
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from .video import render, MEDIA
 from .connect import routes
-from .account_profile import router as account_profile_router
+from .account_profile import (
+    invitation_pending, register_listing_invitation, signed_up_during_login, router as account_profile_router,
+)
 from .contracts import router as contracts_router
 from .discovery import router as discovery_router
 from .discovery_live import live_available, router as live_router
@@ -67,6 +71,7 @@ def session(request: Request):
         "mode": "demo" if demo else "user" if subject else "login",
         "name": request.session.get("user", "") if subject else "",
         "accountProfiles": not demo,
+        "listingInvitationPending": bool(not demo and subject and invitation_pending(subject)),
         "liveResearchAvailable": live_available(subject),
     }
 
@@ -75,6 +80,7 @@ def session(request: Request):
 async def login(request: Request):
     if demo:
         return RedirectResponse("/")
+    request.session["login_started_at"] = time.time()
     return await oauth.auth0.authorize_redirect(request, os.environ["AUTH0_CALLBACK"])
 
 
@@ -86,6 +92,8 @@ async def callback(request: Request):
         subject = identity.get("sub")
         if not isinstance(subject, str) or not subject.strip():
             raise HTTPException(401, "Identitatea nu a putut fi confirmată")
+        if signed_up_during_login(identity, request.session.pop("login_started_at", None), time.time()):
+            await run_in_threadpool(register_listing_invitation, subject)
         request.session["sub"] = subject
         request.session["user"] = identity.get("nickname") or "Partener"
     return RedirectResponse("/")

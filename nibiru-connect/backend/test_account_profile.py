@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -9,11 +10,16 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from starlette.middleware.sessions import SessionMiddleware
 
-from .account_profile import PREFIX, router
+from .account_profile import (
+    CREATED_AT_CLAIM, PREFIX, invitation_pending, register_listing_invitation, router, signed_up_during_login,
+)
 from .member_connect import router as directory
 
 PROFILE = {"name": "Studio Nord", "role": "artist", "goal": "Expunere", "category": "Muzică și festivaluri",
            "details": {"rateEur": "1200.50", "portfolio": "Primul concert"}}
+INVITATION = PREFIX + "/listing-invitation"
+DRAFT_URL = PREFIX + "/listing-draft"
+MEMBERS = "/api/v1/partners/connect/members"
 
 
 class AccountProfileTest(unittest.TestCase):
@@ -45,6 +51,89 @@ class AccountProfileTest(unittest.TestCase):
         if subject:
             client.post("/fixture/" + subject)
         return client
+
+    def test_only_a_trusted_creation_time_during_sign_in_counts_as_signup(self):
+        created = {CREATED_AT_CLAIM: "2026-01-01T00:00:00.500Z"}
+        start = 1767225600
+        self.assertTrue(signed_up_during_login(created, start, start + 5))
+        self.assertFalse(signed_up_during_login(created, start + 1, start + 5))
+        self.assertFalse(signed_up_during_login(created, start - 1, start))
+        self.assertFalse(signed_up_during_login(created, None, start + 5))
+        for value in [None, 42, "bad", "2026-01-01T00:00:00"]:
+            self.assertFalse(signed_up_during_login({CREATED_AT_CLAIM: value}, start, start + 5))
+        self.assertFalse(signed_up_during_login({"first_login": True, "nickname": "New"}, start, start + 5))
+
+    def test_existing_login_without_profile_gets_no_invite_and_cannot_self_register(self):
+        self.assertFalse(invitation_pending("a"))
+        self.assertEqual(self.a.post(INVITATION, json={}).json(), {"show": False})
+        self.assertEqual(self.a.post(INVITATION, json={"new": True}).status_code, 422)
+        self.assertFalse(self.path.exists())
+
+    def test_invite_is_consumed_once_across_devices_and_does_not_publish(self):
+        register_listing_invitation("a")
+        self.assertTrue(invitation_pending("a"))
+        self.assertFalse(invitation_pending("b"))
+        self.assertEqual(self.b.post(INVITATION, json={}).json(), {"show": False})
+        self.assertEqual(self.login().post(INVITATION, json={}).status_code, 401)
+        self.assertEqual(self.a.post(INVITATION, json={}, headers={"Origin": "https://other.invalid"}).status_code, 403)
+        self.assertTrue(invitation_pending("a"))
+        devices = [self.a, self.login("a")]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda device: device.post(INVITATION, json={}).json()["show"], devices))
+        self.assertCountEqual(results, [True, False])
+        register_listing_invitation("a")  # Replayed callback.
+        self.assertFalse(invitation_pending("a"))
+        self.assertEqual(self.login("a").post(INVITATION, json={}).json(), {"show": False})
+        self.assertIsNone(self.a.get("/api/v1/partners/connect/directory").json()["member"])
+        self.assertIsNone(self.a.get(PREFIX).json()["profile"])
+
+    def test_partial_draft_is_private_and_never_appears_in_search(self):
+        first = self.a.get(DRAFT_URL).json()
+        self.assertIsNone(first["draft"])
+        draft = {"name": "Private Studio", "role": None, "service": "", "feeCents": None}
+        body = {**first, "draft": draft}
+        saved = self.a.post(DRAFT_URL, json=body)
+        self.assertEqual(saved.status_code, 200)
+        self.assertIn("no-store", saved.headers["cache-control"])
+        self.assertEqual(self.login("a").get(DRAFT_URL).json(), saved.json())
+        self.assertEqual(self.a.post(DRAFT_URL, json=body).status_code, 409)
+        self.assertIsNone(self.b.get(DRAFT_URL).json()["draft"])
+        self.assertEqual(self.b.post(DRAFT_URL, json=saved.json()).status_code, 409)
+        self.assertEqual(self.search("Private Studio"), [])
+        self.assertIsNone(self.a.get(PREFIX).json()["profile"])
+        self.assertFalse(invitation_pending("a"))
+        self.assertEqual(self.login().get(DRAFT_URL).status_code, 401)
+        self.assertEqual(self.a.post(DRAFT_URL, json=body, headers={"Origin": "https://other.invalid"}).status_code, 403)
+        with patch.dict(os.environ, {"AUTH_DISABLED": "true"}):
+            self.assertEqual(self.a.post(DRAFT_URL, json=body).status_code, 403)
+        for bad in [{"name": "n" * 71}, {"role": "admin"}, {"service": "x\n"}, {"feeCents": -1},
+                    {"feeCents": 10.1}, {"feeCents": True}, {"published": True}]:
+            invalid = self.a.post(DRAFT_URL, json={**saved.json(), "draft": {**draft, **bad}})
+            self.assertEqual(invalid.status_code, 422)
+            self.assertNotIn("Private Studio", invalid.text)
+
+    def search(self, name):
+        viewer = self.b.get(PREFIX).json()["viewer"]
+        return self.b.post(MEMBERS + "/search", json={"viewer": viewer, "query": name}).json()["members"]
+
+    def test_only_explicit_publication_consumes_reviewed_draft_and_changes_public_data(self):
+        member = {"name": "Live Studio", "role": "artist", "service": "Guitar", "feeCents": 0}
+        empty = self.a.get(DRAFT_URL).json()
+        draft = self.a.post(DRAFT_URL, json={**empty, "draft": member}).json()
+        self.assertEqual(self.search("Live Studio"), [])
+        publish = {"viewer": empty["viewer"], "revision": None, "member": member, "draftRevision": None}
+        self.assertEqual(self.a.post(MEMBERS, json=publish).status_code, 409)
+        self.assertEqual(self.a.get(DRAFT_URL).json(), draft)
+        listed = self.a.post(MEMBERS, json={**publish, "draftRevision": draft["revision"]}).json()["member"]
+        self.assertEqual(self.search("Live Studio"), [listed])
+        self.assertEqual(self.a.get(DRAFT_URL).json(), empty)
+        copy = self.a.post(DRAFT_URL, json={**empty, "draft": {**member, "name": "Private Version"}}).json()
+        self.assertEqual(self.search("Live Studio"), [listed])
+        self.assertEqual(self.search("Private Version"), [])
+        self.assertEqual(self.a.post(MEMBERS, json={**publish, "revision": listed["revision"],
+                                                    "member": None}).status_code, 200)
+        self.assertEqual(self.search("Live Studio"), [])
+        self.assertEqual(self.a.get(DRAFT_URL).json(), copy)
 
     def test_isolated_across_accounts_devices_and_publication(self):
         self.assertFalse(self.path.exists())

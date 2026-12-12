@@ -25,6 +25,7 @@ if (!origin || !/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !root || !process
       if(await p.getByRole('button',{name:'EN',exact:true}).isVisible()) await p.getByRole('button',{name:'EN',exact:true}).click();
     };
     await login(artist,'Artist');
+    await artist.p.getByRole('link',{name:'Profile',exact:true}).click();
     const profile=artist.p.getByRole('form',{name:'Private profile'});
     await profile.getByLabel('Private name').fill('QA Private Artist');
     await profile.getByLabel('Industry').selectOption({index:1});

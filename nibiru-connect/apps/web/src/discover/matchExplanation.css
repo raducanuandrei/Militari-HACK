@@ -1,0 +1,45 @@
+.synq-why {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: .875rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.synq-why h3 { font-size: .9375rem; line-height: 1.35; margin: 0 0 5px; }
+.synq-why summary {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-height: 38px; font-size: .8125rem; font-weight: 650;
+  color: var(--lavender, #d3baff); cursor: pointer; list-style: none;
+}
+.synq-why summary::-webkit-details-marker { display: none; }
+.synq-why summary:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.synq-why summary:focus-visible { outline: 2px solid var(--focus, #d3baff); outline-offset: 2px; }
+.synq-why details[open] svg { transform: rotate(180deg); }
+.synq-why details[open] .synq-why-more, .synq-why details:not([open]) .synq-why-less { display: none; }
+.synq-why dl { display: grid; gap: 8px; margin: 0; padding-block: 10px 8px; border-top: 1px solid var(--line); }
+.synq-why dt { color: var(--text-muted); font-size: .8125rem; font-weight: 600; }
+.synq-why dd { margin: 0; }
+.synq-why--report, .synq-why--comparison {
+  padding: 14px; background: var(--inset); border: 1px solid var(--line); border-radius: 12px;
+}
+.synq-why--report dl { margin-top: 12px; padding-bottom: 0; }
+.synq-why--comparison { padding-bottom: 5px; }
+.synq-why--demo { padding: 12px 22px 0; }
+.sd .sd-match-row {
+  border-radius: 12px; border: 1px solid var(--sd-line); padding: 8px 10px 0; row-gap: 4px;
+}
+.sd .sd-match-row:has(.sd-row[aria-pressed=true]) { border-color: var(--sd-accent); background: var(--sd-active); }
+.sd .sd-match-row .sd-row { border: 0; padding: 4px; background: transparent; }
+.sd .sd-match-row .sd-row:hover { background: var(--sd-hover); }
+.sd-match-row .sd-compare-check { min-height: 40px; cursor: pointer; }
+.sd-match-row .synq-why { grid-column: 1 / -1; padding-inline: 4px; }
+@media (min-width: 1181px) {
+  .sd-grid .sd-match-report { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto; }
+}
+@media (max-width: 730px) {
+  .synq-why summary { min-height: 44px; }
+  .synq-why--demo { padding-inline: 16px; }
+  .sd .sd-match-row .sd-row { grid-template-columns: 36px minmax(0, 1fr) 16px; gap: 7px; }
+  .sd-match-row .sd-avatar { width: 36px; height: 36px; }
+}

@@ -424,3 +424,12 @@ small {
   .synq-editorial-login .selling { display: none; }
   .synq-editorial-login .synq-login-mark { font-size: 25px; }
 }
+.synq-demo-language {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: .82rem;
+  color: var(--text-muted);
+}

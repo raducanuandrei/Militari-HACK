@@ -1,5 +1,5 @@
 import { portable } from './runtime'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useEffectEvent } from 'react'
 import {
   ArrowRight,
   ShieldCheck,
@@ -19,7 +19,7 @@ import './portal.css'
 import { profiles, roles, type Role } from './data/demo/profiles'
 import { Modal } from './hub/Common'
 import { events, ranking } from './hub/model'
-export type Profile = { role: Role; name: string; auth: boolean }
+export type Profile = { role: Role; name: string; auth: boolean; demoLanguage?: 'ro' | 'en'; listingInvitationPending?: boolean }
 const icons = [Building2, Music2, Tent]
 const names = roles.map((role) => profiles[role].name)
 
@@ -43,17 +43,32 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
     ),
   )
   const [auth, setAuth] = useState({ mode: portable ? 'demo' : 'loading', name: '' })
+  const [demoLanguage, setDemoLanguage] = useState<'ro' | 'en'>(() => {
+    try { return localStorage.getItem('synq:demo-match-language') === 'en' ? 'en' : 'ro' }
+    catch { return 'ro' }
+  })
+  const enterNewAccount = useEffectEvent((name: string) => {
+    enter({ name, role: roles[role], auth: true, listingInvitationPending: true })
+  })
   useEffect(() => {
     if (portable) return
-    fetch('/api/v1/session', { credentials: 'same-origin', cache: 'no-store' })
+    const controller = new AbortController()
+    fetch('/api/v1/session', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
       .then(async r => {
         if (!r.ok) throw new Error('Session unavailable')
         const result = await r.json()
         if (!['demo', 'login', 'user'].includes(result.mode)) throw new Error('Invalid session')
         return result
       })
-      .then(setAuth)
-      .catch(() => setAuth({ mode: 'error', name: '' }))
+      .then(result => {
+        if (controller.signal.aborted) return
+        if (result.mode === 'user' && result.listingInvitationPending === true) {
+          // A verified signup already completed Auth0. Enter without a second login prompt.
+          enterNewAccount(result.name)
+        } else setAuth(result)
+      })
+      .catch(() => { if (!controller.signal.aborted) setAuth({ mode: 'error', name: '' }) })
+    return () => controller.abort()
   }, [])
   const [about, setAbout] = useState('')
   const displayName = auth.name || (auth.mode === 'demo' ? names[role] : 'Contul tău SYNQ')
@@ -111,6 +126,21 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
             <span aria-hidden="true" /> SPAȚIU DE LUCRU
           </p>
           <h2>{auth.mode === 'demo' ? 'Alege un profil' : 'Acces în cont'}</h2>
+          {auth.mode === 'demo' && (
+            <div className="synq-demo-language">
+              <span>{demoLanguage === 'ro' ? 'Limba potrivirilor demo' : 'Demo match language'}</span>
+              <div className="synq-lang" role="group"
+                aria-label={demoLanguage === 'ro' ? 'Limba potrivirilor demo' : 'Demo match language'}>
+                {(['ro', 'en'] as const).map(item => (
+                  <button type="button" key={item} lang={item} aria-pressed={demoLanguage === item}
+                    onClick={() => {
+                      setDemoLanguage(item)
+                      try { localStorage.setItem('synq:demo-match-language', item) } catch { /* optional */ }
+                    }}>{item.toUpperCase()}</button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="roles">
             {roles.map((r, i) => {
               const Icon = icons[i]
@@ -144,7 +174,7 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
                 ? location.assign('/api/v1/login')
                 : auth.mode === 'error'
                   ? location.reload()
-                  : enter({ name: auth.name || names[role], role: roles[role], auth: auth.mode === 'user' })
+                  : enter({ name: auth.name || names[role], role: roles[role], auth: auth.mode === 'user', demoLanguage })
             }
           >
             {auth.mode === 'login'

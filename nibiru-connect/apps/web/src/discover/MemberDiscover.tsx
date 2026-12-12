@@ -180,42 +180,53 @@ function MemberReport({ member, lang, viewer, onConversation }: Omit<DiscoverPro
   </article>
 }
 
-type ProfileProps = Shared & { initialRole?: string; initialName?: string; onDone?: () => void }
+type ProfileProps = Shared & { initialRole?: string; initialName?: string; focusListing?: boolean; onDone?: () => void }
+type DraftRecord = {
+  viewer: string; revision: string | null
+  draft: { name: string; role: MemberRole | null; service: string; feeCents: number | null } | null
+}
 const mappedRole = (role?: string): MemberRole | '' => role && names.includes(role.toLowerCase() as MemberRole) ? role.toLowerCase() as MemberRole : ''
 export function MemberProfile(props: ProfileProps) {
   return <ProfileWorkspace key={String(props.auth)} {...props} />
 }
-function ProfileWorkspace({ auth, lang, initialRole, initialName, onDone }: ProfileProps) {
+function ProfileWorkspace({ auth, lang, initialRole, initialName, onDone, focusListing }: ProfileProps) {
   const [account, setAccount] = useState<ProfileData>()
   const [directory, setDirectory] = useState<Directory>()
+  const [draft, setDraft] = useState<DraftRecord>()
   const [reload, setReload] = useState(0)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     if (!auth) return
     const controller = new AbortController()
-    Promise.all([request<ProfileData>('account-profile', undefined, controller.signal), request<Directory>('connect/directory', undefined, controller.signal)]).then(([a, d]) => {
+    Promise.all([
+      request<ProfileData>('account-profile', undefined, controller.signal),
+      request<Directory>('connect/directory', undefined, controller.signal),
+      request<DraftRecord>('account-profile/listing-draft', undefined, controller.signal),
+    ]).then(([a, d, copy]) => {
       if (controller.signal.aborted) return
-      if (a.viewer !== d.viewer) { setFailed(true); return }
-      setAccount(a); setDirectory(d)
+      if (a.viewer !== d.viewer || a.viewer !== copy.viewer) { setFailed(true); return }
+      setAccount(a); setDirectory(d); setDraft(copy)
     }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
     return () => controller.abort()
   }, [auth, reload])
-  const retry = () => { setFailed(false); setAccount(undefined); setDirectory(undefined); setReload(n => n + 1) }
+  const retry = () => { setFailed(false); setAccount(undefined); setDirectory(undefined); setDraft(undefined); setReload(n => n + 1) }
   return <section className="sd" aria-label={t(lang, ['Profilul meu', 'My profile'])}>
     <header className="sd-heading"><div><p className="sd-overline">{t(lang, ['CONT SYNQ', 'SYNQ ACCOUNT'])}</p><h1>{t(lang, ['Profilul meu', 'My profile'])}</h1><p>{t(lang, ['Alege separat ce păstrezi privat și ce pot vedea ceilalți membri.', 'Choose separately what stays private and what other members can see.'])}</p></div>
       {onDone && <button className="sd-action" onClick={onDone}>{t(lang, ['Mergi la Descoperă', 'Go to Discover'])}<ArrowRight size={17} aria-hidden /></button>}</header>
     {!auth ? <p className="sd-panel">{t(lang, ['Intră în cont ca să salvezi profilul.', 'Sign in to save your profile.'])}</p>
       : failed ? <div className="sd-panel sd-stack"><p role="alert">{t(lang, ['Profilul nu a putut fi încărcat.', 'We couldn’t load your profile.'])}</p><button className="sd-action" onClick={retry}>{t(lang, ['Reîncearcă', 'Try again'])}</button></div>
-      : !account || !directory ? <p className="sd-panel" role="status">{t(lang, ['Se încarcă profilul…', 'Loading profile…'])}</p>
+      : !account || !directory || !draft ? <p className="sd-panel" role="status">{t(lang, ['Se încarcă profilul…', 'Loading profile…'])}</p>
       : <div className="sd-profile-grid">
         <PrivateEditor key={account.viewer + account.revision} account={account} lang={lang} initialRole={initialRole} initialName={initialName} saved={setAccount} />
-        <ListingEditor key={directory.viewer + directory.member?.revision} directory={directory} lang={lang} saved={member => setDirectory({ ...directory, member })} />
+        <ListingEditor key={directory.viewer} directory={directory} lang={lang} focusListing={focusListing}
+          initialRole={initialRole} account={account} copy={draft} setCopy={setDraft}
+          saved={member => setDirectory({ ...directory, member })} />
       </div>}
   </section>
 }
 
-function RoleSelect({ value, onChange, lang }: { value: MemberRole | ''; onChange: (value: MemberRole | '') => void; lang: Language }) {
-  return <select required value={value} onChange={event => onChange(event.target.value as MemberRole | '')}>
+function RoleSelect({ value, onChange, lang, disabled }: { value: MemberRole | ''; onChange: (value: MemberRole | '') => void; lang: Language; disabled?: boolean }) {
+  return <select required disabled={disabled} value={value} onChange={event => onChange(event.target.value as MemberRole | '')}>
     <option value="">{t(lang, ['Alege rolul', 'Choose a role'])}</option>{names.map(role => <option key={role} value={role}>{t(lang, roles[role])}</option>)}</select>
 }
 function PromptSelect({ options, val, set, lang }: { options: Pair[]; val: string; set: (value: string) => void; lang: Language }) {
@@ -250,41 +261,105 @@ function PrivateEditor({ account, lang, initialRole, initialName, saved }: Omit<
     {error && <small role="alert">{t(lang, ['Nu s-a salvat. Verifică datele și reîncarcă pagina.', 'Not saved. Check your details and reload.'])}</small>}
   </form>
 }
-function ListingEditor({ directory, lang, saved }: { directory: Directory; lang: Language; saved: (member: Member | null) => void }) {
+function ListingEditor({ directory, lang, saved, copy, setCopy, account, initialRole, focusListing }: {
+  directory: Directory; lang: Language; saved: (member: Member | null) => void; account: ProfileData
+  copy: DraftRecord; setCopy: (value: DraftRecord) => void; initialRole?: string; focusListing?: boolean
+}) {
   const listed = directory.member
-  const [name, setName] = useState(listed?.name ?? '')
-  const [role, setRole] = useState<MemberRole | ''>(listed?.role ?? '')
-  const [service, setService] = useState(listed?.service ?? '')
-  const [rate, setRate] = useState(listed?.feeCents == null ? '' : (listed.feeCents / 100).toFixed(2))
+  const source = copy.draft ?? listed
+  const [name, setName] = useState(source?.name ?? '')
+  const [role, setRole] = useState<MemberRole | ''>(source ? source.role ?? '' : account.profile?.role ?? mappedRole(initialRole))
+  const [service, setService] = useState(source?.service ?? '')
+  const [rate, setRate] = useState(source?.feeCents == null ? '' : (source.feeCents / 100).toFixed(2))
   const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState<Pair | null>(null)
+  const form = useRef<HTMLFormElement>(null)
   const feeCents = parseFee(rate)
+  const canDraft = !busy && feeCents !== undefined && !!(clean(name) || role || service.trim() || rate.trim())
   const canPublish = consent && !!role && clean(name).length >= 2 && feeCents !== undefined && !busy
-  async function save(member: ListingDraft | null) {
-    if (busy) return
-    setBusy(true); setError('')
+  useLayoutEffect(() => {
+    if (!focusListing) return
+    form.current?.focus({ preventScroll: true })
+    form.current?.scrollIntoView({ block: 'start' })
+  }, [focusListing])
+  function edited() {
+    setConsent(false); setNotice(null); setError('')
+  }
+
+  async function saveDraft(event: FormEvent) {
+    event.preventDefault()
+    if (!canDraft) return
+    edited(); setBusy(true)
     try {
-      const result = await request<Directory>('connect/members', { viewer: directory.viewer, revision: listed?.revision ?? null, member })
+      const result = await request<DraftRecord>('account-profile/listing-draft', {
+        viewer: directory.viewer, revision: copy.revision,
+        draft: { name: clean(name), role: role || null, service: service.trim(), feeCents },
+      })
+      if (result.viewer !== directory.viewer || !result.draft || !result.revision) throw new Error('Session changed')
+      setCopy(result)
+      setNotice(['Ciornă salvată. Doar tu o poți vedea.', 'Draft saved. Only you can see it.'])
+    } catch {
+      setError(t(lang, ['Ciorna nu s-a salvat. Verifică datele și reîncarcă pagina.', 'Draft not saved. Check your details and reload.']))
+    } finally { setBusy(false) }
+  }
+  async function publish(member: ListingDraft | null) {
+    if (busy || (member && !canPublish)) return
+    setBusy(true); setError(''); setNotice(null)
+    try {
+      const result = await request<Directory>('connect/members', {
+        viewer: directory.viewer, revision: listed?.revision ?? null, draftRevision: copy.revision, member,
+      })
       if (result.viewer !== directory.viewer || !!result.member !== !!member) throw new Error('Session changed')
       saved(result.member)
+      if (result.member) setCopy({ viewer: directory.viewer, revision: null, draft: null })
+      setConsent(false)
+      setNotice(result.member
+        ? ['Listarea este vizibilă membrilor SYNQ.', 'SYNQ members can see your listing.']
+        : ['Listarea a fost retrasă.', 'Your listing has been removed.'])
     } catch (failure) { setError(failure instanceof Error && failure.message === '422'
       ? t(lang, ['Verifică numele, serviciul și tariful. Numele rezervate și adresele de e-mail nu se acceptă.', 'Check the name, service and rate. Reserved names and email addresses are not allowed.'])
       : t(lang, ['Schimbarea nu a fost confirmată. Reîncarcă și încearcă din nou.', 'The change was not confirmed. Reload and try again.'])) }
     finally { setBusy(false) }
   }
-  return <form className="sd-panel sd-stack" aria-label={t(lang, ['Listare în SYNQ', 'SYNQ listing'])} onSubmit={event => { event.preventDefault(); if (canPublish && role) void save({ name: clean(name), role, service: service.trim(), feeCents }) }}>
-    <h2>{t(lang, ['Listare în SYNQ', 'SYNQ listing'])}</h2>
-    {listed && <small role="status">{t(lang, ['Vizibil: ', 'Listed: '])}{listed.name} · {displayCode(listed.partnerId)}</small>}
-    <p>{t(lang, ['Doar membrii autentificați pot vedea câmpurile de mai jos. Profilul privat și e-mailul nu se publică.', 'Only signed-in members can see the fields below. Your private profile and email are not published.'])}</p>
-    <label>{t(lang, ['Nume de afișare', 'Display name'])}<input required minLength={2} maxLength={70} value={name} onChange={event => setName(event.target.value)} autoComplete="off" /></label>
-    <label>{t(lang, ['Rol afișat', 'Listed role'])}<RoleSelect lang={lang} value={role} onChange={setRole} /></label>
-    <label>{t(lang, ['Serviciu oferit (opțional)', 'Service offered (optional)'])}<input maxLength={140} value={service} onChange={event => setService(event.target.value)} autoComplete="off" /></label>
-    <label>{t(lang, ['Tarif orientativ (EUR, opțional)', 'Indicative rate (EUR, optional)'])}<input maxLength={12} inputMode="decimal" value={rate} aria-invalid={feeCents === undefined} onChange={event => setRate(event.target.value)} autoComplete="off" /></label>
-    {feeCents === undefined && <small role="alert">{t(lang, ['Introdu un tarif cu cel mult două zecimale.', 'Enter a rate with up to two decimal places.'])}</small>}
-    <label className="sd-consent"><input type="checkbox" required checked={consent} onChange={event => setConsent(event.target.checked)} />{t(lang, ['Afișează aceste date membrilor SYNQ și permite-le să-mi scrie.', 'Show these details to SYNQ members and allow them to message me.'])}</label>
-    <div className="sd-actions"><button className="sd-action sd-primary" type="submit" disabled={!canPublish}>{listed ? t(lang, ['Actualizează listarea', 'Update listing']) : t(lang, ['Publică listarea', 'Publish listing'])}</button>
-      {listed && <button className="sd-action" type="button" disabled={busy} onClick={() => void save(null)}><ArrowDown size={16} aria-hidden />{t(lang, ['Retrage listarea', 'Unlist profile'])}</button>}</div>
+  return <form className="sd-panel sd-stack sd-listing" aria-labelledby="listing-title" ref={form} tabIndex={-1}
+    noValidate onSubmit={saveDraft}>
+    <h2 id="listing-title">{t(lang, ['Listarea mea în SYNQ', 'My SYNQ listing'])}</h2>
+    {listed && <small>{t(lang, ['Vizibil acum: ', 'Currently listed: '])}{listed.name} · {displayCode(listed.partnerId)}</small>}
+    <p>{listed
+      ? t(lang, ['Salvarea unei ciorne nu schimbă listarea deja publicată.', 'Saving a draft does not change your published listing.'])
+      : t(lang, ['Ciorna este privată. Doar membrii autentificați pot vedea ce alegi să publici.', 'Your draft is private. Only signed-in members can see what you choose to publish.'])}</p>
+    {account.profile && <button className="sd-copy-profile" type="button" disabled={busy} onClick={() => {
+      if (!account.profile) return
+      edited(); setName(account.profile.name); setRole(account.profile.role)
+    }}>{t(lang, ['Folosește numele și rolul din profil', 'Use my profile name and role'])}</button>}
+    <label>{t(lang, ['Nume de afișare', 'Display name'])}<input disabled={busy} required minLength={2} maxLength={70} value={name}
+      onChange={event => { edited(); setName(event.target.value) }} autoComplete="off" /></label>
+    <label>{t(lang, ['Rol afișat', 'Listed role'])}<RoleSelect lang={lang} value={role} disabled={busy} onChange={value => { edited(); setRole(value) }} /></label>
+    <label>{t(lang, ['Serviciu oferit (opțional)', 'Service offered (optional)'])}<input disabled={busy} maxLength={600} value={service}
+      onChange={event => { edited(); setService(event.target.value) }} autoComplete="off" /></label>
+    <label>{t(lang, ['Tarif orientativ (EUR, opțional)', 'Indicative rate (EUR, optional)'])}<input disabled={busy} maxLength={12}
+      inputMode="decimal" value={rate} aria-invalid={feeCents === undefined} onChange={event => { edited(); setRate(event.target.value) }} autoComplete="off" /></label>
+    {feeCents === undefined && <small role="alert">{t(lang, ['Introdu un tarif valid cu cel mult două zecimale.', 'Enter a valid rate with up to two decimal places.'])}</small>}
+    <section className="sd-observation sd-preview" aria-labelledby="listing-preview">
+      <h3 className="sd-overline" id="listing-preview">{t(lang, ['CE VOR VEDEA MEMBRII', 'WHAT MEMBERS WILL SEE'])}</h3>
+      <strong>{clean(name) || t(lang, ['Numele tău de afișare', 'Your display name'])}</strong>
+      <p className="sd-preview-role">{role ? t(lang, roles[role]) : t(lang, ['Alege rolul', 'Choose a role'])}
+        {feeCents !== undefined && <> · {feeLabel(lang, feeCents)}</>}</p>
+      {service.trim() && <p>{service.trim()}</p>}
+    </section>
+    <label className="sd-consent"><input type="checkbox" disabled={busy} checked={consent} onChange={event => setConsent(event.target.checked)} />
+      {t(lang, ['Afișează aceste date membrilor SYNQ și permite-le să-mi scrie.', 'Show these details to SYNQ members and allow them to message me.'])}</label>
+    <div className="sd-actions">
+      <button className="sd-action" type="submit" disabled={!canDraft}>{t(lang, ['Salvează ciorna', 'Save draft'])}</button>
+      <button className="sd-action sd-primary" type="button" disabled={!canPublish}
+        onClick={() => { if (role) void publish({ name: clean(name), role, service: service.trim(), feeCents }) }}>
+        {listed ? t(lang, ['Actualizează listarea', 'Update listing']) : t(lang, ['Publică listarea', 'Publish listing'])}</button>
+      {listed && <button className="sd-action" type="button" disabled={busy} onClick={() => void publish(null)}>
+        <ArrowDown size={16} aria-hidden />{t(lang, ['Retrage listarea', 'Unlist profile'])}</button>}
+    </div>
+    {notice && <small role="status">{t(lang, notice)}</small>}
     {error && <small role="alert">{error}</small>}
   </form>
 }

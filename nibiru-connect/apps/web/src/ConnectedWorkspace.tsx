@@ -4,20 +4,23 @@ import { SynqMark } from './components/SynqMark'
 import { ConnectedHub } from './connect/ConnectedHub'
 import { ConnectedDossiers } from './ConnectedDossiers'
 import { MemberDiscover, MemberProfile } from './discover/MemberDiscover'
+import { ListingInvitation } from './discover/ListingInvitation'
 import type { Profile } from './Portal'
 import './styles/editorial.css'
 import './styles/connectedWorkspace.css'
 
 type Lang = 'ro' | 'en'
 type View = 'discover' | 'connect' | 'campaigns' | 'profile'
+type Route = View | 'profile/listing'
 const views = ['discover', 'connect', 'campaigns', 'profile'] as const
 const labels = {
   ro: { discover: 'Descoperă', connect: 'Connect', campaigns: 'Campanii', profile: 'Profil' },
   en: { discover: 'Discover', connect: 'Connect', campaigns: 'Campaigns', profile: 'Profile' },
 }
 const icons = { discover: Compass, connect: MessagesSquare, campaigns: BriefcaseBusiness, profile: UserRound }
-const viewFromURL = () => {
+const viewFromURL = (): Route => {
   const part = location.hash.slice(1)
+  if (part === 'profile/listing') return part
   return views.find(key => key === part) ?? 'discover'
 }
 function storedLang(): Lang {
@@ -27,31 +30,22 @@ function storedLang(): Lang {
 
 export function ConnectedWorkspace({ profile }: { profile: Profile }) {
   const [language, setLanguage] = useState<Lang>(storedLang)
-  const [view, setView] = useState<View>(viewFromURL)
+  const [route, setRoute] = useState<Route>(viewFromURL)
+  const view = route === 'profile/listing' ? 'profile' : route
   const [activeThreadId, setActiveThreadId] = useState<string>()
   const t = (romanian: string, english: string) => language === 'ro' ? romanian : english
   useEffect(() => {
-    const update = () => setView(viewFromURL())
+    const update = () => setRoute(viewFromURL())
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
-  }, [])
-  useEffect(() => {
-    if (location.hash) return
-    const controller = new AbortController()
-    void fetch('/api/v1/partners/account-profile', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
-      .then(async response => response.ok ? response.json() : null)
-      .then((result: { profile?: unknown } | null) => {
-        if (!controller.signal.aborted && result?.profile === null && !location.hash) location.hash = 'profile'
-      }).catch(() => undefined)
-    return () => controller.abort()
   }, [])
   useEffect(() => {
     document.documentElement.lang = language
     try { localStorage.setItem('synq:language', language) } catch { /* preference is optional */ }
   }, [language])
 
-  function navigate(next: View) {
-    setView(next)
+  function navigate(next: Route) {
+    setRoute(next)
     if (location.hash !== '#' + next) location.hash = next
   }
 
@@ -83,12 +77,13 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
           navigate('connect')
         }} />}
         {view === 'connect' && <ConnectedHub language={language} activeThreadId={activeThreadId} goToDossiers={() => navigate('campaigns')} />}
-        {view === 'profile' && <MemberProfile auth lang={language} initialRole={profile.role} />}
+        {view === 'profile' && <MemberProfile auth lang={language} initialRole={profile.role} focusListing={route === 'profile/listing'} />}
         {view === 'campaigns' && <ConnectedDossiers language={language} onOpenThread={threadId => {
           setActiveThreadId(threadId)
           navigate('connect')
         }} />}
       </main>
     </div>
+    {profile.listingInvitationPending && <ListingInvitation lang={language} home={view === 'discover'} customize={() => navigate('profile/listing')} />}
   </div>
 }

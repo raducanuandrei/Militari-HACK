@@ -1,11 +1,17 @@
 import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch, AsyncMock
 
 import httpx
+from starlette.requests import Request
 
 with patch.dict(os.environ, {"AUTH_DISABLED": "true"}):
+    from . import main
+    from .account_profile import CREATED_AT_CLAIM
     from .main import app
 
 
@@ -22,6 +28,31 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {"LLM_API_KEY": ""}):
             result = await self.client.post("/api/v1/brief/extract", json={"text": "Demo"})
             self.assertEqual(result.status_code, 503)
+
+    async def test_auth0_callback_distinguishes_signup_from_existing_login(self):
+        auth0 = SimpleNamespace(authorize_redirect=AsyncMock(), authorize_access_token=AsyncMock())
+        clock = SimpleNamespace(time=lambda: 1767225600)
+        with tempfile.TemporaryDirectory() as state, patch.object(main, "demo", False), \
+                patch.object(main, "oauth", SimpleNamespace(auth0=auth0), create=True), \
+                patch.object(main, "time", clock), patch.dict(os.environ, {
+                    "AUTH_DISABLED": "false", "AUTH0_CALLBACK": "https://testserver/api/v1/callback",
+                    "NIBIRU_OFFERS_DB": str(Path(state) / "fixture.sqlite3")}):
+            for subject, timestamp, expected in [
+                ("existing", "2024-01-01T00:00:00Z", False),
+                ("no-signal", None, False),
+                ("new", "2026-01-01T00:00:01.000Z", True),
+            ]:
+                request = Request({"type": "http", "session": {}})
+                clock.time = lambda: 1767225600
+                await main.login(request)
+                identity = {"sub": subject, "nickname": "Test"}
+                if timestamp:
+                    identity[CREATED_AT_CLAIM] = timestamp
+                auth0.authorize_access_token.return_value = {"userinfo": identity}
+                clock.time = lambda: 1767225605
+                await main.callback(request)
+                self.assertNotIn("login_started_at", request.session)
+                self.assertEqual(main.session(request)["listingInvitationPending"], expected)
 
     async def test_model_output(self):
         brief = dict(brandName="Nordic Spark", category="functional_beverage", budgetEur=5000,

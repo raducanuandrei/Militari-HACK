@@ -22,6 +22,10 @@ class Precedent:
     activation: str
     target_kind: str = "brand"
     artist_type: str = ""
+    # Reviewed professional inboxes only. A website, listing or login address
+    # is not permission to publish a collaboration contact.
+    collaboration_email: str | None = None
+    allow_collaboration_email: bool = False
 
 
 CATALOG = (

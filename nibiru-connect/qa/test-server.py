@@ -29,11 +29,13 @@ for key in list(os.environ):
         del os.environ[key]
 with tempfile.TemporaryDirectory() as state:
     secret = secrets.token_hex(32)
-    os.environ.update(AUTH_DISABLED='false', AUTH0_DOMAIN='example.invalid', AUTH0_CLIENT_ID='local-fixture',
+    os.environ.update(AUTH_DISABLED='true' if os.getenv('SYNQ_TEST_DEMO') == '1' else 'false',
+        AUTH0_DOMAIN='example.invalid', AUTH0_CLIENT_ID='local-fixture',
         AUTH0_CLIENT_SECRET='local-fixture', SESSION_SECRET=secret, NIBIRU_OFFERS_DB=str(Path(state) / 'test.db'),
         NIBIRU_ENABLE_GEMINI='0', NIBIRU_ENABLE_GMAIL='0', LLM_URL='', MEDIA_URL='', SMTP_HOST='')
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from backend.main import app
+    from backend.account_profile import register_listing_invitation
 
     @app.middleware('http')
     async def disable_external(request: Request, call_next):
@@ -43,8 +45,10 @@ with tempfile.TemporaryDirectory() as state:
             return JSONResponse({'fixture': 'external provider intentionally disabled'}, status_code=503)
         return await call_next(request)
 
-    for role in ('brand', 'artist', 'wrong-account'):
+    for role in ('brand', 'artist', 'wrong-account', 'new-ro', 'new-en'):
         session = {'sub': 'auth0|synthetic-synq-' + role, 'user': 'SYNQ QA ' + role}
+        if role.startswith('new-') and os.environ['AUTH_DISABLED'] == 'false':
+            register_listing_invitation(session['sub'])
         file = root / role
         fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w') as stream:

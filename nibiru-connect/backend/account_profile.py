@@ -1,17 +1,66 @@
 """Private onboarding preferences, separate from opt-in public booking details."""
 import re
 import secrets
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from .member_connect import Token, _context, _store
+from .member_connect import Token, _account, _context, _store
+from .member_directory import Role, draft_row
 from .offers import PrivateOfferRoute
 
 PREFIX = "/api/v1/partners/account-profile"
 router = APIRouter(prefix=PREFIX, route_class=PrivateOfferRoute)
 UNSAFE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]")
+CREATED_AT_CLAIM = "https://synq.app/created_at"
+
+
+def signed_up_during_login(identity, started, now):
+    """Only trust creation time from the verified ID token, never a missing profile."""
+    created = identity.get(CREATED_AT_CLAIM)
+    if not isinstance(created, str) or not isinstance(started, (float, int)):
+        return False
+    try:
+        when = datetime.fromisoformat(created)
+        return when.tzinfo is not None and started <= when.timestamp() <= now
+    except (ValueError, OverflowError, OSError):
+        return False
+
+
+def register_listing_invitation(subject: str):
+    # Subject-scoped for the lifetime of the account, even after an org change.
+    with _store(write=True) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS synq_listing_invitations (
+            owner TEXT PRIMARY KEY, shown INTEGER NOT NULL DEFAULT 0)""")
+        db.execute("INSERT OR IGNORE INTO synq_listing_invitations(owner) VALUES(?)",
+                   (_account(subject, {}),))
+
+
+def invitation_pending(subject: str) -> bool:
+    with _store() as db:
+        if not db or not db.execute("SELECT 1 FROM sqlite_master WHERE name='synq_listing_invitations'").fetchone():
+            return False
+        return bool(db.execute("SELECT 1 FROM synq_listing_invitations WHERE owner=? AND shown=0",
+                               (_account(subject, {}),)).fetchone())
+
+
+class ClaimInvitation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+@router.post("/listing-invitation")
+def claim_invitation(body: ClaimInvitation, request: Request, response: Response):
+    _context(request, response)
+    subject = request.session["sub"]
+    if not invitation_pending(subject):
+        return {"show": False}
+    with _store(write=True) as db:
+        # Two devices can both have read "pending"; only one may display it.
+        changed = db.execute("UPDATE synq_listing_invitations SET shown=1 WHERE owner=? AND shown=0",
+                             (_account(subject, {}),))
+        return {"show": changed.rowcount == 1}
 
 
 def _clean(value: str, limit: int) -> str:
@@ -65,6 +114,58 @@ class Update(BaseModel):
     viewer: Token
     revision: Token | None
     profile: PrivateProfile | None  # Explicit null deletes only the private profile.
+
+
+class Draft(BaseModel):
+    """An incomplete, private working copy. Never returned in directory searches."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: str = Field(max_length=70)
+    role: Role | None
+    service: str = Field(max_length=600)
+    feeCents: int | None = Field(ge=0, le=1_000_000_000)
+
+    @field_validator("name", "service")
+    @classmethod
+    def text(cls, value, info):
+        return _clean(value, 70 if info.field_name == "name" else 600)
+
+
+class DraftUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    viewer: Token
+    revision: Token | None
+    draft: Draft
+
+
+@router.get("/listing-draft")
+def read_draft(request: Request, response: Response):
+    viewer, _ = _context(request, response)
+    with _store() as db:
+        row = draft_row(db, viewer)
+        if not row:
+            return {"viewer": viewer, "revision": None, "draft": None}
+        try:
+            draft = Draft.model_validate_json(row["info"])
+        except ValidationError:
+            raise HTTPException(503, "Draft unavailable.") from None
+        return {"viewer": viewer, "revision": row["revision"], "draft": draft}
+
+
+@router.post("/listing-draft")
+def save_draft(body: DraftUpdate, request: Request, response: Response):
+    viewer, _ = _context(request, response)
+    if body.viewer != viewer:
+        raise HTTPException(409, "Account changed.")
+    with _store(write=True) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS synq_listing_drafts (
+            owner TEXT PRIMARY KEY, revision TEXT NOT NULL, info TEXT NOT NULL)""")
+        row = draft_row(db, viewer)
+        if body.revision != (row["revision"] if row else None):
+            raise HTTPException(409, "Draft changed.")
+        revision = secrets.token_urlsafe(24)
+        db.execute("INSERT OR REPLACE INTO synq_listing_drafts VALUES(?,?,?)",
+                   (viewer, revision, body.draft.model_dump_json()))
+        return {"viewer": viewer, "revision": revision, "draft": body.draft}
 
 
 @router.get("")

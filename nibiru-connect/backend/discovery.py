@@ -81,6 +81,7 @@ class Partner(BaseModel):
     cons: list[str] = Field(default_factory=list)
     costEur: float | None = None
     contactUrl: str | None = None
+    approvedCollaborationEmail: str | None = None
     imageUrl: str | None = None
     name: str
     category: str
@@ -181,6 +182,15 @@ def _genres(brief: EventBrief) -> dict[str, str]:
     return result
 
 
+def _approved_inbox(row: Precedent) -> str | None:
+    email = row.collaboration_email
+    if (row.allow_collaboration_email is True and email and len(email) <= 254
+            and ".." not in email and not email.startswith(".") and ".@" not in email
+            and re.fullmatch(r"[a-zA-Z0-9._+-]{1,64}@[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*\.[a-zA-Z]{2,63}", email)):
+        return email
+    return None
+
+
 def _partner(
     row: Precedent, brief: EventBrief, *, matched: list[str], city_fit: bool, goal_fit: bool,
     audience: list[str], channels: list[str],
@@ -239,6 +249,7 @@ def _partner(
     cons.extend(["Disponibilitate neconfirmată" + when + ".", cost])
     return Partner(
         id=_id(row.target_kind, row.name), name=row.name, category=row.vertical,
+        approvedCollaborationEmail=_approved_inbox(row),
         website=row.website, activation=row.activation, targetKind=brief.targetKind, artistType=row.artist_type,
         fit=fit, risk=risk, pros=pros, cons=cons, contactUrl=contact, imageUrl=PORTRAITS.get(row.name),
         rationale=" ".join([row.source_summary, *pros[1:]]),

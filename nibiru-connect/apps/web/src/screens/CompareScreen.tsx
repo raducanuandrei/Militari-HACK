@@ -23,6 +23,11 @@ import { formatEur, RIGHTS_LABEL } from '../engine/pricing'
 import type { Brief, Evaluation, Status, Suggestion } from '../engine/types'
 import { STATUS_PRECEDENCE } from '../engine/types'
 import { runWindTunnel } from '../engine/windTunnel'
+import type { Language } from '../discover/model'
+import { CollaborationEmail } from '../discover/CollaborationEmail'
+import { demoDraft } from '../discover/collaborationDraft'
+import { MatchExplanation } from '../discover/MatchExplanation'
+import { explainMoment } from '../discover/explainMatch'
 
 const STATUS_ICON: Record<Status, LucideIcon> = {
   ELIGIBLE: CheckCircle2,
@@ -39,6 +44,7 @@ const momentOf = (id: string) => demoDataset.moments.find((m) => m.id === id)!
 const talentOf = (id: string) => demoDataset.talents.find((t) => t.id === id)
 
 interface Props {
+  language?: Language
   contact: (id: string) => void
   role: Role
   brief: Brief
@@ -48,7 +54,7 @@ interface Props {
   onContinue: () => void
 }
 
-export function CompareScreen({ contact, role, brief, onBriefChange, selectedId, onSelect, onContinue }: Props) {
+export function CompareScreen({ language: lang = 'ro', contact, role, brief, onBriefChange, selectedId, onSelect, onContinue }: Props) {
   const result = useMemo(() => runWindTunnel(brief, rosterFor(role)), [brief, role])
   const sorted = useMemo(
     () =>
@@ -162,6 +168,9 @@ export function CompareScreen({ contact, role, brief, onBriefChange, selectedId,
               <ul className="list" role="radiogroup" aria-labelledby="eligible-title">
                 {eligible.map((ev) => (
                   <PickRow
+                    lang={lang}
+                    role={role}
+                    brief={brief}
                     contact={() => contact(ev.momentId)}
                     key={ev.momentId}
                     ev={ev}
@@ -244,11 +253,17 @@ function Meta({ ev }: { ev: Evaluation }) {
 }
 
 function PickRow({
+  role,
+  brief,
+  lang,
   contact,
   ev,
   selected,
   onSelect,
 }: {
+  lang: Language
+  role: Role
+  brief: Brief
   contact: () => void
   ev: Evaluation
   selected: boolean
@@ -268,9 +283,11 @@ function PickRow({
         </span>
         <span className="item__price">{formatEur(ev.price.totalEur)}</span>
       </button>
-      <button className="btn btn--plain" onClick={contact}>
-        Contact Partner
-      </button>
+      <MatchExplanation lang={lang} name={m.title} explanation={explainMoment(m, ev, brief, lang)} mode="demo" />
+      <div className="synq-email-actions">
+        <CollaborationEmail key={lang} lang={lang} draft={demoDraft(lang, role, brief.brandName, m, talentOf(m.talentId)?.name)} />
+        <button type="button" className="btn btn--plain" onClick={contact}>Connect</button>
+      </div>
     </li>
   )
 }

@@ -19,6 +19,7 @@ export type Partner = {
   pros: string[]
   cons: string[]
   contactUrl: string
+  approvedCollaborationEmail?: string
   portrait?: Portrait
   name: string
   category: string
@@ -121,7 +122,10 @@ export function asDiscovery(value: unknown, exclude: Partner[] = []): Discovery 
     const portraitId = live ? displayText(row.portraitId, 120) : data.mode === 'catalog' ? id : ''
     partners.push({
       ...(live ? { live: true } as const : {}),
-      ...(data.mode === 'catalog' && id ? { catalogKey: id } : {}),
+      ...(data.mode === 'catalog' && id ? {
+        catalogKey: id,
+        approvedCollaborationEmail: typeof row.approvedCollaborationEmail === 'string' ? row.approvedCollaborationEmail : undefined,
+      } : {}),
       id, fit: live ? null : score(row.fit), risk: live ? null : score(row.risk),
       pros: reasons(row.pros), cons: reasons(row.cons),
       contactUrl: secureUrl(row.contactUrl),

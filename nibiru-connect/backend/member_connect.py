@@ -219,6 +219,13 @@ def publish_member(body: members.Publication, request: Request, response: Respon
         existing = members.own(db, viewer)
         if body.revision != (existing["revision"] if existing else None):
             raise _changed()
+        if body.member and "draftRevision" in body.model_fields_set:
+            # Consume only the draft reviewed in this editor and only on publish.
+            draft = members.draft_row(db, viewer)
+            if body.draftRevision != (draft["revision"] if draft else None):
+                raise _changed()
+            if draft:
+                db.execute("DELETE FROM synq_listing_drafts WHERE owner=?", (viewer,))
         principal = _account(request.scope["session"]["sub"], {})
         return {"viewer": viewer, "member": members.publish(db, viewer, principal, body.member, existing)}
 

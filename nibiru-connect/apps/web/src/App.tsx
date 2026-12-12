@@ -313,6 +313,7 @@ function Workspace({
             <CompareScreen
               contact={(id) => hub.open(contactCampaign(id))}
               role={profile.role}
+              language={profile.demoLanguage}
               brief={brief}
               onBriefChange={(b) => {
                 setDraftId(newId())

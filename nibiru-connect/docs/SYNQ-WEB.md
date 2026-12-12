@@ -28,6 +28,26 @@ Staging autentificat: HTTPS, aplicație Auth0 Web, callback exact `/api/v1/callb
 
 Catalogul documentat și membrii listați nu necesită Gemini. În modul online, Wikidata identifică profilurile, iar Gemini le ordonează și explică potrivirea. Acest clasament nu confirmă disponibilitatea, prețul sau interesul. Pentru pilotul web: cheie nouă ca secret `GEMINI_API_KEY`, un model acceptat de proiectul Google și Google Search, lista internă de conturi permise, date de contact publice pentru cererile Wikidata și limite server-side. Flagul `NIBIRU_ENABLE_GEMINI` rămâne oprit până la verificarea acestor condiții. Nu publica endpointul de research fără limite comune durabile. Nicio plată, niciun e-mail, nicio semnătură nu se efectuează prin fluxul de probă.
 
+### Invitația de listare pentru conturi noi
+
+În Auth0, configurează o [acțiune Post Login](https://auth0.com/docs/actions/reference/post-login/post-login-event-object) cu secretul `SYNQ_CLIENT_ID` egal cu `AUTH0_CLIENT_ID` al aplicației SYNQ. Adaugă acțiunea în fluxul Login după verificările de acces. Codul folosește un [claim personalizat în ID token](https://support.auth0.com/center/s/article/Set-ID-token-claims-using-actions), nu data sesiunii sau preferințe editabile de utilizator:
+
+```js
+exports.onExecutePostLogin = async (event, api) => {
+  if (event.client.client_id === event.secrets.SYNQ_CLIENT_ID && event.user.created_at) {
+    api.idToken.setCustomClaim('https://synq.app/created_at', event.user.created_at)
+  }
+}
+```
+
+Serverul verifică dacă utilizatorul a fost creat între pornirea autentificării și callback-ul validat de Authlib. Un cont mai vechi, un profil gol sau un token fără această informație nu declanșează invitația. Invitația se consumă o singură dată pe cont la prima deschidere a paginii Descoperă. Dacă acțiunea nu este configurată, listarea rămâne accesibilă în **Profil → Listarea mea în SYNQ** (`#profile/listing`), fără pop-up.
+
+Ciorna se salvează în baza de date privată a contului, independent de profil și de publicare. Doar **Publică listarea** sau **Actualizează listarea**, după bifarea acordului, schimbă datele afișate membrilor. Retragerea nu șterge o ciornă privată.
+
 ### Test automat cu browser local
 
 Testul `qa/browser-flow.example.cjs` cere Chromium, pachetul `playwright-core` și o instanță locală pornită cu `qa/test-server.py`. Fixture-ul generează trei sesiuni fictive, pornește numai pe loopback și nu contactează furnizori externi. Folosește `SYNQ_TEST_ORIGIN=https://127.0.0.1:38714`, un director temporar gol în `SYNQ_TEST_SESSION_DIR`, o pereche TLS strict locală în `SYNQ_TEST_TLS_KEY` și `SYNQ_TEST_TLS_CERT`, plus `CHROMIUM` către executabil. Rulează buildul web, pornește fixture-ul, apoi rulează testul într-un director temporar pentru capturi. Nu folosi fixture-ul pe un server accesibil de pe internet.
+
+`node qa/listing-and-matches.example.cjs` folosește aceeași configurare, dar verifică invitația pentru conturi noi prin două sesiuni fictive suplimentare, ciorna de listare în Profil și faptul că nu apare în căutarea altui cont. Verifică și justificările și ciornele editabile de e-mail din Potriviri în RO pe 390 px și în EN pe desktop. Testul nu inițiază trimiterea vreunui mesaj.
+
+Pentru fluxul demonstrativ fără autentificare, pornește fixture-ul cu `SYNQ_TEST_DEMO=1` și rulează `node qa/demo-outreach.example.cjs` cu aceeași variabilă. Acesta verifică accesul la ciorna de colaborare din brief-ul demo fără Gmail sau servicii AI.

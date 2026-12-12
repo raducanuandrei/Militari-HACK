@@ -1,6 +1,7 @@
 import asyncio
 import json
 import unittest
+from dataclasses import replace
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from backend import discovery_web
 from backend.discovery import EventBrief, catalog_partners, router
+from backend.discovery_catalog import CATALOG
 
 
 def evidence_line(brand, domain, linked=None, offset=0, stop=0, *, observation=None):
@@ -23,6 +25,18 @@ def evidence_line(brand, domain, linked=None, offset=0, stop=0, *, observation=N
 
 
 class DiscoveryCoreTest(unittest.TestCase):
+    def test_only_a_reviewed_inbox_with_explicit_permission_is_returned(self):
+        brief = EventBrief(title="Eveniment", category="Sport și fitness")
+        for approved, email, expected in (
+            (False, "private@example.org", None),
+            (True, None, None),
+            (True, "team@example.org\r\nBcc: other@example.org", None),
+            (True, "team@example.org", "team@example.org"),
+        ):
+            entry = replace(CATALOG[0], collaboration_email=email, allow_collaboration_email=approved)
+            with patch("backend.discovery.CATALOG", (entry,)):
+                self.assertEqual(catalog_partners(brief)[0].approvedCollaborationEmail, expected)
+
     def test_catalog_is_capped_and_has_reviewed_https_evidence(self):
         for category in (
             "Muzică și festivaluri", "Sport și fitness", "Business și tehnologie",

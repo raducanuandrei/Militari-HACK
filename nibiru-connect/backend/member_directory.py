@@ -40,6 +40,7 @@ class Publication(BaseModel):
     model_config = ConfigDict(extra="forbid")
     viewer: Token
     revision: Token | None
+    draftRevision: Token | None = None
     member: Member | None  # Explicit null withdraws and stops incoming messages.
 
 
@@ -64,6 +65,12 @@ def prepare(db):
     if "commercial" not in {row["name"] for row in db.execute("PRAGMA table_info(synq_members)")}:
         db.execute("ALTER TABLE synq_members ADD COLUMN commercial TEXT NOT NULL DEFAULT '{}'")
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS synq_member_code ON synq_members(substr(partner,-8))")
+
+
+def draft_row(db, viewer):
+    if db is not None and db.execute("SELECT 1 FROM sqlite_master WHERE name='synq_listing_drafts'").fetchone():
+        return db.execute("SELECT revision, info FROM synq_listing_drafts WHERE owner=?", (viewer,)).fetchone()
+    return None
 
 
 def available(db):
