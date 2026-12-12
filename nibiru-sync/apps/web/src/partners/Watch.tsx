@@ -96,11 +96,12 @@ export function WatchInbox() {
   useEffect(() => {
     function get() {
       refresh.current?.abort()
+      setItems([])
+      if (document.visibilityState === 'hidden') return
       const request = new AbortController()
       refresh.current = request
       const limit = window.setTimeout(() => request.abort(), 8000)
       void fetch(base, { signal: request.signal, cache: 'no-store' }).then(async (response) => {
-        if (response.status === 401) return
         if (!response.ok) throw new Error()
         const data = await response.json() as { items?: Item[] }
         if (request.signal.aborted) return
@@ -109,7 +110,7 @@ export function WatchInbox() {
       }).catch(() => { if (!request.signal.aborted) setIssues('Alertele nu sunt disponibile.') })
         .finally(() => window.clearTimeout(limit))
     }
-    function onReturn() { if (document.visibilityState === 'visible') get() }
+    function onReturn() { get() }
     get()
     window.addEventListener(changed, get)
     document.addEventListener('visibilitychange', onReturn)

@@ -17,7 +17,7 @@ from pydantic import BaseModel
 COMMONS = "https://commons.wikimedia.org/w/api.php"
 SOURCE = "https://commons.wikimedia.org/wiki/File:"
 UPLOAD = "https://upload.wikimedia.org/wikipedia/commons/"
-FILE = re.compile(r"[\w(][\w .,'’&()+-]{0,156}\.(?:jpg|jpeg|png|svg|webp)", re.IGNORECASE)
+FILE = re.compile(r"[\w(][\w .,'’&()+–—-]{0,156}\.(?:jpg|jpeg|png|svg|webp)", re.IGNORECASE)
 MIME = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp",
         "svg": "image/svg+xml"}
 TERMS = {
@@ -157,7 +157,7 @@ async def lookup(client: httpx.AsyncClient, titles: set[str], user_agent: str) -
         "iiextmetadatafilter": "License|LicenseShortName|LicenseUrl|Artist|Restrictions|Attribution",
     }
     try:
-        async with asyncio.timeout(3.5), client.stream(
+        async with asyncio.timeout(10), client.stream(
             "GET", COMMONS, params=params, follow_redirects=False,
             headers={"Accept": "application/json", "Accept-Encoding": "identity", "User-Agent": user_agent},
         ) as res:

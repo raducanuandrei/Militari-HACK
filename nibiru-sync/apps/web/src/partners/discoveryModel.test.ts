@@ -23,6 +23,14 @@ describe('sponsorship discovery adapter', () => {
     expect(routeFromHash('#offer=a&manage=b')).toBeNull()
     expect(routeFromHash('#brief')).toBeNull()
   })
+  it('allows an unnamed event without overwriting the empty event field or leaking identity', () => {
+    const draft = { ...blankBrief, title: '  ', profile: { role: 'creator', name: 'Private' } }
+    expect(briefPayload(draft).title).toBe('Eveniment fără nume')
+    expect(livePayload(draft).title).toBe('Eveniment fără nume')
+    expect(tidyBrief(draft).title).toBe('')
+    expect(briefPayload(draft)).not.toHaveProperty('profile')
+    expect(livePayload(draft)).not.toHaveProperty('profile')
+  })
   it('trims input without mutating the preserved draft', () => {
     const form = { ...blankBrief, title: ' Cursa de seară ', audience: '  Alergători  ' }
     expect(briefPayload(form)).toMatchObject({ title: 'Cursa de seară', audience: 'Alergători' })
@@ -138,8 +146,16 @@ describe('Separate live partner discovery', () => {
   })
   it('keeps internal notes and terms out of live requests', () => {
     const req = livePayload({ ...blankBrief, title:'Festival', audience:'secret', contribution:'secret', eventDate:'2027-07-10', budgetEur:'123', genre:'Telecom' })
-    expect(req).toMatchObject({ title:'Festival', webResearch:true, genres:['Telecom'] })
+    expect(req).toMatchObject({ title:'Festival', market:'RO', webResearch:true, genres:['Telecom'] })
     for (const key of ['budgetEur','eventDate','contribution','audience']) expect(req).not.toHaveProperty(key)
+  })
+  it('only adds an allowlisted market to LIVE and preserves the event city', () => {
+    const brief = { ...blankBrief, title:'Festival', city:'Cluj-Napoca' }
+    expect(livePayload(brief, 'GB')).toMatchObject({ city:'Cluj-Napoca', market:'GB' })
+    expect(briefPayload(brief)).not.toHaveProperty('market')
+    for (const bad of ['UK', 'fr', 'Antarctica', '__proto__', 'GB FR', null, ['GB']]) {
+      expect(() => livePayload(brief, bad)).toThrow('Unsupported live market')
+    }
   })
 })
 

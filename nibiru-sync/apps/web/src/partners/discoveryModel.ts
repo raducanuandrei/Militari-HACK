@@ -213,16 +213,41 @@ export function tidyBrief(brief: Brief): Brief {
   }
 }
 
-export function briefPayload(brief: Brief) {
+// Keep the event field empty while editing; the API requires a nonempty title.
+export function submittedBrief(brief: Brief): Brief {
   const clean = tidyBrief(brief)
+  return { ...clean, title: clean.title || 'Eveniment fără nume' }
+}
+
+export function briefPayload(brief: Brief) {
+  const clean = submittedBrief(brief)
   return { ...clean, genre: clean.genres[0] ?? '', eventDate: clean.eventDate || null, budgetEur: clean.budgetEur ? Number(clean.budgetEur) : null }
 }
 
 // No budget, date or private notes are needed to identify public entities.
 // The title is used only by the first-party API to exclude the organizer.
-export function livePayload(brief: Brief) {
+export const liveMarkets = {
+  RO: 'România',
+  GB: 'Regatul Unit',
+  US: 'Statele Unite',
+  FR: 'Franța',
+  DE: 'Germania',
+  NL: 'Țările de Jos',
+  ES: 'Spania',
+  IT: 'Italia',
+  BE: 'Belgia',
+} as const
+export type LiveMarket = keyof typeof liveMarkets
+export const defaultLiveMarket: LiveMarket = 'RO'
+
+export function isLiveMarket(value: unknown): value is LiveMarket {
+  return typeof value === 'string' && Object.hasOwn(liveMarkets, value)
+}
+
+export function livePayload(brief: Brief, market: unknown = defaultLiveMarket) {
+  if (!isLiveMarket(market)) throw new Error('Unsupported live market')
   const { title, category, goal, city, targetKind, genre, genres, artistType } = briefPayload(brief)
-  return { title, category, goal, city, targetKind, genre, genres, artistType, webResearch: true }
+  return { title, category, goal, city, targetKind, genre, genres, artistType, market, webResearch: true }
 }
 
 export function skipPartner(discovery: Discovery, index: number, refill?: Discovery): Discovery {

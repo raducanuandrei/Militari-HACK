@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 import httpx
 
+from backend import discovery
 from backend import discovery_live as live
 
 PATH = "/api/v1/partners/live"
@@ -72,6 +73,7 @@ class LiveDiscoveryTest(unittest.TestCase):
     def setUp(self):
         app = FastAPI()
         app.include_router(live.router)
+        app.include_router(discovery.router)
 
         @app.middleware("http")
         async def auth(request: Request, call_next):
@@ -142,7 +144,8 @@ class LiveDiscoveryTest(unittest.TestCase):
         self.assertEqual(partner["evidence"][0]["url"], "https://www.wikidata.org/wiki/Q42907726")
         self.assertEqual(partner["activation"], IDEA["proposal"])
         self.assertEqual(partner["cons"][0], IDEA["question"])
-        for key in ("fit", "risk", "costEur", "contactUrl"):
+        self.assertEqual(partner["contactUrl"], "https://globaltalentunited.com/talents/killa-fonic/")
+        for key in ("fit", "risk", "costEur"):
             self.assertIsNone(partner[key])
 
     def test_source_absent_malformed_or_wrong_role_never_generates_or_falls_back(self):
@@ -157,6 +160,64 @@ class LiveDiscoveryTest(unittest.TestCase):
         unknown = self.client.post(PATH, headers=USER, json={**BRIEF, "genre": "private text"})
         self.assertEqual(unknown.json()["partners"], [])
         self.assertEqual(len(self.calls), 2)
+
+    def test_market_uses_country_property_for_each_partner_type_not_event_city(self):
+        for market, qid, country, kind, subtype, role, prop, basis in (
+            ("US", "Q30", "Statele Unite", "artist", "solo", "Q2252262", "P27", "cetățenie"),
+            ("GB", "Q145", "Regatul Unit", "artist", "band", "Q215380", "P495", "țară de origine"),
+            ("DE", "Q183", "Germania", "brand", "", None, "P17", "țară"),
+            ("BE", "Q31", "Belgia", "creator", "", "Q17125263", "P27", "cetățenie"),
+        ):
+            with self.subTest(market=market):
+                genre, tag = {
+                    "brand": ("Tehnologie", "software industry"),
+                    "artist": ("Trap", "trap music"),
+                    "creator": ("Video", "vlog"),
+                }[kind]
+                self.rows = [row("Q1", "Synthetic", tag, role)]
+                self.reply = response([{**IDEA, "id": "Q1", "topic": genre}])
+                before = len(self.calls)
+                result = self.client.post(PATH, headers=USER, json={
+                    **BRIEF, "market": market, "targetKind": kind, "artistType": subtype, "genre": genre,
+                })
+                self.assertEqual(result.status_code, 200)
+                source, llm = self.calls[before:]
+                query = source.url.params["query"]
+                self.assertIn(f"wdt:{prop} wd:{qid}", query)
+                self.assertNotIn("wd:Q218", query)
+                prompt = json.loads(llm.content)["input"]
+                self.assertIn(country, prompt)
+                self.assertIn("Costinești", prompt)
+                partner, = result.json()["partners"]
+                self.assertIn(f"{country} ({basis})", partner["evidence"][0]["detail"])
+
+    def test_only_fixed_market_ids_and_no_private_text_crosses_provider_boundary(self):
+        from typing import get_args
+        expected = dict(RO="Q218", GB="Q145", US="Q30", FR="Q142", DE="Q183", NL="Q55",
+                        ES="Q29", IT="Q38", BE="Q31")
+        self.assertEqual(set(get_args(discovery.Market)), set(expected))
+        default = live.EventBrief(**BRIEF)
+        self.assertEqual(default.market, "RO")
+        for market, qid in expected.items():
+            brief = live.EventBrief(**BRIEF, market=market)
+            query = live._query(brief, live._tags(brief))
+            self.assertIn(f"wdt:P27 wd:{qid};", query)
+        for market in ("GLOBAL", "UK", "gb", "US; ?x ?y ?z", None, ["RO"], 23):
+            rejected = self.client.post(PATH, headers=USER, json={**BRIEF, "market": market})
+            self.assertEqual(rejected.status_code, 422)
+        for endpoint in ("research", "discover"):
+            rejected = self.client.post("/api/v1/partners/" + endpoint, headers=USER,
+                                        json={**BRIEF, "market": "IT", "partnerName": "MGK666"})
+            self.assertEqual(rejected.status_code, 422)
+        self.assertFalse(self.calls)
+        raw = 'private_city"} UNION { ?x ?y ?z } #'
+        self.client.post(PATH, headers=USER, json={**BRIEF, "market": "ES", "city": raw, "goal": raw,
+                                                  "genres": ["Trap", raw]})
+        source, llm = self.calls
+        sent = source.url.params["query"] + json.loads(llm.content)["input"]
+        self.assertIn("Spania", sent)
+        for blocked in ("private_", "?x ?y ?z", "2027-07-14", "43210", "România"):
+            self.assertNotIn(blocked, sent)
 
     def test_no_invented_facets_links_or_model_names(self):
         self.reply = response([{**IDEA, **changed} for changed in (
@@ -180,6 +241,63 @@ class LiveDiscoveryTest(unittest.TestCase):
         partner, = result.json()["partners"]
         self.assertEqual(partner["portraitId"], "brand-banca-transilvania")
         self.assertEqual(partner["artistType"], "")
+        self.assertEqual(partner["website"], "https://www.bancatransilvania.ro")
+        self.assertIn("FILTER EXISTS { ?item wdt:P856 ?site }", self.calls[0].url.params["query"])
+
+    def test_exact_qid_name_and_kind_required_for_reviewed_assets_and_contacts(self):
+        from pathlib import Path
+        web = Path(__file__).resolve().parents[1] / "apps" / "web"
+        directory = web / "public" / "partner-portraits"
+        credits = (directory / "credits.html").read_text(encoding="utf-8")
+        index = (web / "src" / "partners" / "portraits.ts").read_text(encoding="utf-8")
+        for qid, portrait in live.PORTRAITS.items():
+            kind, slug = portrait.split("-", 1)
+            self.assertEqual(live._portrait(qid, slug, kind), portrait)
+            self.assertIsNone(live._portrait(qid, "MGK666", kind))
+            self.assertIsNone(live._portrait(qid, slug, "artist" if kind == "brand" else "brand"))
+            asset, = directory.glob(portrait + ".*")
+            self.assertGreater(asset.stat().st_size, 256)
+            self.assertIn(f'id="{portrait}"', credits)
+            self.assertIn("/partner-portraits/" + asset.name, index)
+            self.assertIn("credits.html#" + portrait, index)
+        self.assertEqual(live._portrait("Q5004286", "byron", "artist"), "artist-byron")
+        self.assertEqual(live._portrait("Q56547554", "Exploit", "creator"), "artist-exploit")
+        self.assertEqual(live._portrait("Q1377109", "Delia Matache", "artist"), "artist-delia")
+        self.assertIsNone(live._portrait("Q136671883", "Mega Image", "brand"))
+        self.rows = [row(name="MGK666")]
+        partner, = self.client.post(PATH, headers=USER, json=BRIEF).json()["partners"]
+        for key in ("portraitId", "contactUrl", "media"):
+            self.assertIsNone(partner[key])
+
+    def test_creator_filter_includes_actual_video_occupation_and_more_excludes_seen(self):
+        self.rows = [row("Q1", "First", "YouTuber", "Q17125263"), row("Q2", "Second", "YouTuber", "Q17125263")]
+        self.reply = response([{**IDEA, "id": "Q2", "topic": "Video"}])
+        result = self.client.post(PATH, headers=USER, json={
+            **BRIEF, "targetKind": "creator", "genre": "Video", "artistType": "",
+            "excludeIds": ["wd-Q1", "private_injected"],
+        })
+        partner, = result.json()["partners"]
+        self.assertEqual(partner["name"], "Second")
+        query, llm = self.calls
+        sparql = query.url.params["query"]
+        self.assertIn('"YouTuber"@en', sparql)
+        self.assertIn("LIMIT 200", sparql)
+        self.assertNotIn("private_", sparql)
+        self.assertNotIn("First", json.loads(llm.content)["input"])
+        self.assertIsNone(partner["contactUrl"])
+
+    def test_no_group_shots_logos_or_shared_photos_as_personal_portraits(self):
+        self.rows = [{**row(qid, name), "media": media_ref(filename)} for qid, name, filename in (
+            ("Q3981467", "Tataee", "BUG Mafia.jpg"), ("Q123738761", "Azteca", "Azteca logo.png"),
+            ("Q10", "First", "Duet.jpg"), ("Q11", "Other", "Duet.jpg"),
+        )]
+        self.reply = response([{**IDEA, "id": "Q3981467"}])
+        partner, = self.client.post(PATH, headers=USER, json=BRIEF).json()["partners"]
+        self.assertIsNone(partner["media"])
+        self.assertEqual(len(self.calls), 2)
+        facts = live._facts({"results": {"bindings": self.rows}}, live.EventBrief(**BRIEF), {})
+        self.assertEqual(len(facts), 4)
+        self.assertFalse(any(f.images for f in facts.values()))
 
     def test_unique_eight_max_and_no_unknown_photo(self):
         self.rows = [row(q="Q"+str(i), name="Synthetic "+str(i)) for i in range(1, 9)]

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { briefPayload, secureUrl } from './discoveryModel'
-import type { Brief } from './discoveryModel'
+import { defaultLiveMarket, livePayload, secureUrl } from './discoveryModel'
+import type { Brief, LiveMarket } from './discoveryModel'
 
 export type ResearchData = { answer: string; sources: { url: string; title: string }[]; suggestions: DocumentFragment }
 const tags = new Set('style div span a svg path g circle rect'.split(' '))
@@ -53,7 +53,7 @@ export function useResearch() {
     setResult(undefined)
     setNotice('')
   }
-  async function search(brief: Brief, partnerName?: string) {
+  async function search(brief: Brief, partnerName?: string, market: LiveMarket = defaultLiveMarket) {
     if (request.current) return
     const controller = new AbortController()
     request.current = controller
@@ -64,7 +64,7 @@ export function useResearch() {
     try {
       const response = await fetch('/api/v1/partners/research', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...briefPayload(brief), partnerName, webResearch: true }),
+        body: JSON.stringify({ ...livePayload(brief, market), partnerName }),
         cache: 'no-store', signal: controller.signal,
       })
       if (request.current !== controller) return
@@ -73,13 +73,13 @@ export function useResearch() {
           : response.status === 429 ? 'Limita de căutări web a fost atinsă.'
           : response.status === 503 ? 'Căutarea Gemini nu este activă pentru această sesiune.'
           : 'Nu am primit un rezultat web cu surse verificabile.'
-        setNotice(message + ' Catalogul rămâne disponibil.')
+        setNotice(message + ' Celelalte rezultate nu se schimbă.')
         return
       }
       const data = asResearch(await response.json())
       if (request.current === controller) setResult(data)
     } catch {
-      if (request.current === controller) setNotice('Nu putem afișa în siguranță rezultatul web acum. Catalogul rămâne disponibil.')
+      if (request.current === controller) setNotice('Nu putem afișa în siguranță rezultatul web acum. Celelalte rezultate nu se schimbă.')
     } finally {
       clearTimeout(timeout)
       if (request.current === controller) {

@@ -104,12 +104,13 @@ def _decode(payload: dict) -> ResearchResult:
     return ResearchResult(answer="".join(answers), sources=sources, suggestionsHtml="".join(widgets))
 
 
-def _prompt(kind: str, niche: str, city: str, goal: str, genre: str, partner: str, artist_type: str = "") -> str:
+def _prompt(kind: str, niche: str, city: str, goal: str, genre: str, partner: str, artist_type: str = "",
+            country: str = "România") -> str:
     subject = {"artist": "artiști", "creator": "creatori de conținut", "brand": "branduri"}[kind]
     focus = (f"Analizează doar profilul profesional {partner} ({subject})." if partner else
-             f"Identifică până la cinci propuneri de {subject} cu activitate publică în România.")
+             f"Identifică până la cinci propuneri de {subject} cu activitate publică în {country}.")
     return (
-        f"{focus} Nișa: {niche}. Zona: {city}. Obiectivul: {goal}. "
+        f"{focus} Nișa: {niche}. Zona evenimentului: {city}. Obiectivul: {goal}. "
         + (f"Limitează selecția la tipul: {artist_type}. " if artist_type else "")
         + (f"Caută cel puțin o potrivire după {'domeniile' if kind == 'brand' else 'genurile ori formatele'}: {genre}. " if genre else "")
         + "Caută pe web, în surse oficiale ale organizatorilor, companiilor sau agențiilor. "
@@ -127,7 +128,7 @@ def _prompt(kind: str, niche: str, city: str, goal: str, genre: str, partner: st
 
 async def research_web(
     *, subject: str, kind: str, niche: str, city: str, goal: str, genre: str, partner: str,
-    artist_type: str = "", client_factory=httpx.AsyncClient,
+    artist_type: str = "", country: str = "România", client_factory=httpx.AsyncClient,
 ) -> ResearchResult:
     global _busy
     key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -143,7 +144,7 @@ async def research_web(
     if _busy or len(_started) >= 12 or sum(sub == subject for _, sub in _started) >= 6:
         raise HTTPException(429, "Cercetarea este ocupată sau limita orară a fost atinsă. Încearcă mai târziu.")
     body = {
-        "model": model, "input": _prompt(kind, niche, city, goal, genre, partner, artist_type),
+        "model": model, "input": _prompt(kind, niche, city, goal, genre, partner, artist_type, country),
         "tools": [{"type": "google_search"}], "store": False,
         "generation_config": {"max_output_tokens": 4096},
     }

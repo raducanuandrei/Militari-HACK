@@ -6,6 +6,7 @@ import { BatchResearch } from './Research'
 import type { useResearch } from './useResearch'
 import { WatchFollowup } from './Watch'
 import { musicPreview } from './musicPreview'
+import { projectAsset } from './previewMode'
 import { GmailOutreach } from './GmailOutreach'
 
 function Score({ label, value, inverse = false }: { label: string; value: number | null; inverse?: boolean }) {
@@ -37,8 +38,11 @@ export function Scoreboard({ partner, kind }: { partner: Partner; kind: TargetKi
   </>
 }
 
-function Contact({ brief, partner, preview, channel }: { brief: Brief; partner: Partner; preview: boolean; channel: string }) {
-  const [message, setMessage] = useState(() => invitation(brief, partner))
+type DraftProps = { draft?: string; saveDraft?: (message: string) => void }
+
+function Contact({ brief, partner, preview, channel, draft, saveDraft }: DraftProps & { brief: Brief; partner: Partner; preview: boolean; channel: string }) {
+  const [localMessage, setLocalMessage] = useState(() => invitation(brief, partner))
+  const message = draft ?? localMessage
   const [notice, setNotice] = useState('')
   const [showEmail, setShowEmail] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -53,7 +57,7 @@ function Contact({ brief, partner, preview, channel }: { brief: Brief; partner: 
   }
   return <div className="nb-contact">
     <label>Invitație pentru {partner.name}
-      <textarea className="nb-input" value={message} ref={input} rows={9} onChange={(event) => { setMessage(event.target.value); setNotice('') }} />
+      <textarea className="nb-input" value={message} ref={input} rows={9} onChange={(event) => { (saveDraft ?? setLocalMessage)(event.target.value); setNotice('') }} />
     </label>
     <button className="nb-button" type="button" disabled={!message.trim()} onClick={copy}><Copy size={17} aria-hidden="true" /> Copiază mesajul</button>
     <p className="nb-small" role="status">{notice || (channel ? 'Poți modifica textul înainte să îl copiezi. Tu alegi când îl trimiți.' : 'Verifică unde primește partenerul propuneri înainte de a trimite mesajul.')}</p>
@@ -67,7 +71,7 @@ function Contact({ brief, partner, preview, channel }: { brief: Brief; partner: 
   </div>
 }
 
-export function PartnerDialog({ preview, batch, brief, partner, contact, onClose, onAnalyze }: {
+export function PartnerDialog({ preview, batch, brief, partner, contact, onClose, onAnalyze, draft, saveDraft }: DraftProps & {
   preview: boolean
   batch: ReturnType<typeof useResearch>
   brief: Brief; partner: Partner; contact: boolean; onClose: () => void; onAnalyze: () => void
@@ -91,7 +95,7 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
 
   return <dialog className="nb-report" ref={ref} aria-labelledby="nb-report-name" onCancel={onClose}>
     <div className="nb-report-view">
-      <div className="nb-brand">Nibiru Sync <span className="nb-kicker">{partner.live ? 'LIVE · Wikidata' : 'Catalog'}</span></div>
+      <div className="nb-brand"><img width="34" height="34" src={projectAsset('nibiru-mark.svg')} alt="" />Nibiru Sync <span className="nb-kicker">{partner.live ? 'LIVE · Wikidata' : 'Catalog'}</span></div>
       <header className="nb-identity">
         {partner.portrait && !failed
           ? <a href={partner.portrait.creditUrl} aria-label={media ? 'Imaginea pe Wikimedia Commons: ' + media.title : undefined} target="_blank" rel="noopener noreferrer"><img data-logo={partner.portrait.logo} referrerPolicy="no-referrer" src={partner.portrait.url} alt={media ? "" : partner.portrait.credit} onError={() => setFailed(true)} /></a>
@@ -133,7 +137,7 @@ export function PartnerDialog({ preview, batch, brief, partner, contact, onClose
         </div>
         <details ref={contactRef}>
           <summary><FileText size={17} aria-hidden="true" />Editează invitația <ChevronRight size={15} aria-hidden="true" /></summary>
-          <Contact brief={brief} partner={partner} preview={preview} channel={channel} />
+          <Contact draft={draft} saveDraft={saveDraft} brief={brief} partner={partner} preview={preview} channel={channel} />
         </details>
       </section>
       <details className="nb-panel nb-sources">

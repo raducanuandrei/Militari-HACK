@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Mail } from 'lucide-react'
+import './offer.css'
 
 type Connection = { available: boolean; connected: boolean; email: string | null }
 type Text = { recipient: string; subject: string; body: string }
@@ -28,7 +30,22 @@ function mailLink({ recipient, subject, body }: Text) {
   return 'mailto:' + (domain ? encodeURIComponent(local) + '@' + domain : '') + '?' + query
 }
 
-export function GmailOutreach({ subject, invitation }: { subject: string; invitation: string }) {
+type OutreachProps = { subject: string; invitation: string }
+
+export function GmailConnection() {
+  return <section className="nb-destination-panel" aria-label="Conexiune e-mail">
+    <div className="nb-destination-title"><Mail aria-hidden="true" size={23} /><h2>Gmail</h2></div>
+    <div className="nib-offer nb-mail-account">
+      <Mailbox accountOnly subject="" invitation="" />
+    </div>
+  </section>
+}
+
+export function GmailOutreach(props: OutreachProps) {
+  return <Mailbox {...props} accountOnly={false} />
+}
+
+function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { accountOnly: boolean }) {
   const [draft, setDraft] = useState<Text>({ recipient: '', subject: subject.slice(0, 180).replace(/[\r\n]/g, ' '), body: invitation })
   const [connection, setConnection] = useState<Connection>()
   const [review, setReview] = useState<Review>()
@@ -40,30 +57,45 @@ export function GmailOutreach({ subject, invitation }: { subject: string; invita
   const [result, setResult] = useState<SendResult['status']>()
   const locked = useRef(false)
   const reviewTitle = useRef<HTMLHeadingElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
 
+  const latest = useRef(0)
   async function refresh(signal?: AbortSignal) {
+    const generation = ++latest.current
+    let next: Connection | undefined
     try {
       const current = await apiCall<Connection>('/status', 'GET', undefined, signal)
-      if (current.ok) setConnection(current.data)
+      if (current.ok && typeof current.data?.available === 'boolean') next = current.data
     } catch { /* Manual email remains usable on static and offline deployments. */ }
+    if (!signal?.aborted && latest.current === generation) {
+      setConnection(next)
+      if (next?.connected) {
+        setWatchConnection(false)
+        setOauthLink('')
+        setNotice(message => message.startsWith('Alege contul în fereastra Google') ? '' : message)
+      }
+    }
   }
 
   useEffect(() => {
     const controller = new AbortController()
     const update = () => {
-      void apiCall<Connection>('/status', 'GET', undefined, controller.signal).then(result => {
-        if (result.ok && !controller.signal.aborted) setConnection(result.data)
-      }).catch(() => { /* Manual email remains usable. */ })
+      if (!panel.current?.closest('[hidden]') && document.visibilityState !== 'hidden') void refresh(controller.signal)
     }
     update()
+    const observed = panel.current?.closest('.nb-connect')
+    const observer = new MutationObserver(update)
+    if (observed) observer.observe(observed, { attributes: true, attributeFilter: ['hidden'] })
     window.addEventListener('focus', update)
-    return () => { controller.abort(); window.removeEventListener('focus', update) }
+    return () => { observer.disconnect(); controller.abort(); window.removeEventListener('focus', update) }
   }, [])
 
   useEffect(() => {
     if (!watchConnection || connection?.connected) return
     const controller = new AbortController()
-    const poll = window.setInterval(() => { void refresh(controller.signal) }, 2300)
+    const poll = window.setInterval(() => {
+      if (!panel.current?.closest('[hidden]') && document.visibilityState !== 'hidden') void refresh(controller.signal)
+    }, 2300)
     const timeout = window.setTimeout(() => setWatchConnection(false), 90_000)
     return () => { controller.abort(); window.clearInterval(poll); window.clearTimeout(timeout) }
   }, [watchConnection, connection?.connected])
@@ -100,6 +132,7 @@ export function GmailOutreach({ subject, invitation }: { subject: string; invita
     try {
       const result = await apiCall<Connection>('/disconnect', 'POST')
       if (!result.ok) throw new Error()
+      ++latest.current
       setConnection(result.data)
       setOauthLink('')
       setWatchConnection(false)
@@ -178,13 +211,14 @@ export function GmailOutreach({ subject, invitation }: { subject: string; invita
     setResult(undefined)
   }
 
-  const canSend = Boolean(review?.confirmationId && connection?.connected && result === undefined)
+  const canSend = Boolean(review?.confirmationId && connection?.connected && review.from === connection.email && result === undefined)
   return <>
-    <div className="nib-offer-form">
+    <div ref={panel} className="nib-offer-form">
       <p className="nib-offer-muted">
         {connection?.connected ? `Gmail conectat în această sesiune: ${connection.email}.`
           : connection?.available ? 'Poți conecta temporar Gmail doar pentru trimitere. Nibiru nu citește căsuța de e-mail.'
-            : 'Poți pregăti invitația și o poți trimite din aplicația ta de e-mail.'}
+            : accountOnly ? (connection ? 'Gmail nu este configurat. Poți deschide invitațiile în aplicația ta de e-mail.' : 'Conexiunea Gmail nu este confirmată.')
+              : 'Poți pregăti invitația și o poți trimite din aplicația ta de e-mail.'}
       </p>
       {connection?.available && !review && !result && <div className="nib-offer-row nib-offer-actions">
         {connection.connected
@@ -195,7 +229,7 @@ export function GmailOutreach({ subject, invitation }: { subject: string; invita
           <button type="button" className="nib-offer-secondary" onClick={() => void refresh()}>Verifică legătura</button>
         </>}
       </div>}
-      {!review ? <form className="nib-offer-form" onSubmit={event => void prepare(event)}>
+      {accountOnly ? <small>Trimiți din Connect doar după ce verifici mesajul. Răspunsurile prin e-mail rămân în Gmail.</small> : !review ? <form className="nib-offer-form" onSubmit={event => void prepare(event)}>
         <label>Destinatar
           <input type="email" placeholder="partener@exemplu.ro" inputMode="email" autoComplete="off" maxLength={254} value={draft.recipient}
             onChange={event => setDraft({ ...draft, recipient: event.target.value })} />

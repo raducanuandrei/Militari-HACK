@@ -17,6 +17,10 @@ type OfferSnapshot = {
   createdAt: string
   expiresAt: string
   status: 'pending' | 'expired' | ReplyAction
+  negotiation?: {
+    id: string; revised: boolean; canRevise: boolean
+    priorVersions: { createdAt: string; repliedAt: string }[]
+  }
   response: { action: ReplyAction; note: string; counterAmount: number | null; createdAt: string } | null
 }
 type Created = { ownerToken: string; recipientToken: string; expiresAt: string }
@@ -61,6 +65,7 @@ async function request<T>(path = '', payload?: unknown, signal?: AbortSignal): P
     const message = status === 401 ? 'Conectează-te pentru a crea sau gestiona oferta.'
       : status === 404 ? 'Oferta nu este disponibilă. Verifică dacă linkul este complet.'
       : status === 410 ? 'Acest link a expirat. Cere organizatorului o ofertă nouă.'
+      : status === 409 && path === '/revisions' ? 'Verifică ultima versiune. Această ofertă nu mai poate fi revizuită.'
       : status === 409 ? 'Oferta are deja un răspuns. Reîncarcă pagina pentru a-l vedea.'
       : status === 422 ? 'Verifică datele introduse înainte de a continua.'
       : 'Nu am putut salva sau citi oferta. Încearcă din nou.'
@@ -127,19 +132,88 @@ function ReplySummary({ snapshot }: { snapshot: OfferSnapshot }) {
   )
 }
 
-function OwnerStatus({ ownerToken }: { ownerToken: string }) {
+function RevisionForm({ snapshot, ownerToken, version }: { snapshot: OfferSnapshot; ownerToken: string; version: number }) {
+  const { offer, response } = snapshot
+  const [amount, setAmount] = useState(String(offer.cashAmount ?? ''))
+  const [activation, setActivation] = useState(offer.activation)
+  const [deliverables, setDeliverables] = useState(offer.deliverables)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [created, setCreated] = useState<Created>()
+  const terms = { cashAmount: amount === '' ? null : Number(amount), activation: activation.trim(), deliverables: deliverables.trim() }
+  const changed = terms.cashAmount !== offer.cashAmount || terms.activation !== offer.activation || terms.deliverables !== offer.deliverables
+
+  async function revise(event: FormEvent) {
+    event.preventDefault()
+    if (pending || created || !changed) return
+    setPending(true)
+    setError('')
+    try {
+      setCreated(await request<Created>('/revisions', { ownerToken, ...terms }))
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Nu am putut crea versiunea.')
+    } finally { setPending(false) }
+  }
+
+  if (created) return <>
+    <p role="status">Versiunea {version} a fost creată. Salvează noul link de administrare înainte să pleci.</p>
+    <ShareLinks created={created} draft={{ ...offer, ...terms }} />
+  </>
+  if (!snapshot.negotiation?.canRevise) return null
+  return <details className="nib-offer-private">
+    <summary>Revizuiește propunerea</summary>
+    <form className="nib-offer-form" onSubmit={revise}>
+      <p>Numai condițiile noi ajung la partener. Versiunea anterioară rămâne neschimbată. Nu trimitem automat niciun mesaj.</p>
+      <label>{offer.cashPayer === 'organizer' ? 'Onorariu' : 'Contribuție'} în EUR (opțional)
+        <input disabled={pending} type="number" step="0.01" min={0} max={10000000} value={amount} onChange={event => setAmount(event.target.value)} />
+      </label>
+      {response?.counterAmount != null && <button className="nib-offer-secondary" type="button" disabled={pending}
+        onClick={() => setAmount(String(response.counterAmount))}>Preia suma propusă: {money(response.counterAmount)}</button>}
+      <label>Activarea propusă
+        <textarea disabled={pending} required maxLength={1000} rows={3} value={activation} onChange={event => setActivation(event.target.value)} />
+      </label>
+      <label>Ce include oferta
+        <textarea disabled={pending} required maxLength={1000} rows={3} value={deliverables} onChange={event => setDeliverables(event.target.value)} />
+      </label>
+      {error && <p className="nib-offer-error" role="alert">{error}</p>}
+      <button className="nib-offer-primary" disabled={pending || !changed || !terms.activation || !terms.deliverables}>
+        {pending ? 'Se creează…' : 'Creează versiunea ' + version}
+      </button>
+    </form>
+  </details>
+}
+
+export function OwnerStatus({ ownerToken, expectedId }: { ownerToken: string; expectedId?: string }) {
   const offer = useOffer('/owner/' + encodeURIComponent(ownerToken))
+  const { snapshot } = offer
+  const negotiation = snapshot?.negotiation
+  const version = (negotiation?.priorVersions.length || 0) + 1
+  const error = offer.error || (snapshot && expectedId && negotiation?.id !== expectedId
+    ? 'Acest link nu aparține ofertei selectate.' : '')
   return (
     <section className="nib-offer-card">
       <div className="nib-offer-row">
         <h2>Răspunsul partenerului</h2>
         <button type="button" className="nib-offer-secondary" onClick={offer.refresh}>Actualizează</button>
       </div>
-      {offer.error && <p role="alert" className="nib-offer-error">{offer.error}</p>}
-      {!offer.error && (offer.snapshot ? <>
-        <p className="nib-offer-muted">{offer.snapshot.offer.title} · {offer.snapshot.offer.partnerName}</p>
-        <ReplySummary snapshot={offer.snapshot} />
+      {error ? <p role="alert" className="nib-offer-error">{error}</p> : (snapshot ? <>
+        <p className="nib-offer-muted">{snapshot.offer.title} · {snapshot.offer.partnerName}{negotiation && ' · V' + version}</p>
+        <ReplySummary snapshot={snapshot} />
+        {negotiation && <>
+          <details className="nib-offer-private">
+            <summary>Condițiile propuse · V{version}</summary>
+            <Terms offer={snapshot.offer} />
+          </details>
+          {version > 1 && <details className="nib-offer-private">
+            <summary>Istoricul versiunilor</summary>
+            {negotiation.priorVersions.map((previous, index) =>
+              <p key={index}>V{index + 1} · {readableDate(previous.createdAt)} · Contraofertă pe {readableDate(previous.repliedAt)}</p>)}
+            <p>V{version} · {readableDate(snapshot.createdAt)} · {responseLabels[snapshot.status]}</p>
+          </details>}
+          {negotiation.revised && <p className="nib-offer-muted">Există o versiune mai nouă. Folosește linkul ei de administrare.</p>}
+        </>}
       </> : <p role="status">Se verifică răspunsul…</p>)}
+      {!error && snapshot?.status === 'counter' && negotiation && <RevisionForm key={ownerToken} snapshot={snapshot} ownerToken={ownerToken} version={version + 1} />}
     </section>
   )
 }

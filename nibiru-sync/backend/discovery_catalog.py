@@ -406,4 +406,11 @@ PORTRAITS = {
     "Orange România": "/partner-portraits/brand-orange-romania.png",
     "Banca Transilvania": "/partner-portraits/brand-banca-transilvania.png",
     "Decathlon": "/partner-portraits/brand-decathlon.png",
+    "Visa": "/partner-portraits/brand-visa.png",
+    "Wizz Air": "/partner-portraits/brand-wizz-air.png",
+    "byron": "/partner-portraits/artist-byron.jpg",
+    "DJ Project": "/partner-portraits/artist-dj-project.jpg",
+    "Mega Image": "/partner-portraits/brand-mega-image.jpg",
+    "Carrefour România": "/partner-portraits/brand-carrefour-romania.jpg",
+    "Raiffeisen Bank România": "/partner-portraits/brand-raiffeisen-bank-romania.png",
 }

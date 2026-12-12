@@ -23,7 +23,7 @@ export function BatchResearch({ state }: { state: ReturnType<typeof useResearch>
   if (!state.active) return null
   return <section className="nb-batch" aria-label="Cercetare web separată" aria-busy={state.pending}>
     {state.result ? <GoogleResult result={state.result} /> : <p className="nb-small" role="status">
-      <Globe size={17} aria-hidden="true" /> {state.pending ? 'Gemini caută pe web. Între timp, poți verifica propunerile din catalog.' : state.notice}
+      <Globe size={17} aria-hidden="true" /> {state.pending ? 'Gemini verifică sursele publice prin Google Search.' : state.notice}
     </p>}
   </section>
 }
@@ -32,7 +32,7 @@ export function Research({ onStart }: { onStart: () => void }) {
   return <details className="nb-research">
     <summary><Globe size={18} aria-hidden="true" />Caută pe web cu Gemini<ChevronRight size={17} aria-hidden="true" /></summary>
     <p className="nb-small">Opțional, pentru profesioniști 18+. Prin apăsare soliciți o căutare separată, care poate genera costuri API. Google poate păstra datele căutării 30 de zile.</p>
-    <p className="nb-small">Folosim doar tipul partenerului, nișa, obiectivul, genurile și orașul recunoscute. Rezultatul nu schimbă scorurile din catalog.</p>
+    <p className="nb-small">Căutăm după piață, tipul partenerului, nișă, obiectiv, preferințe și oraș. Raportul apare separat, fără să schimbe selecția de pe carduri.</p>
     <button className="nb-button" type="button" onClick={onStart}>Pornește căutarea web</button>
   </details>
 }

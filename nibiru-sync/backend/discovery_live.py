@@ -1,6 +1,7 @@
 """One explicit query against CC0 Wikidata facts, then non-grounded Gemini suggestions.
 
-No Google Search results, arbitrary URLs, or discovery catalog entries enter this pipeline.
+Google Search data, arbitrary URLs and catalog candidates never enter the ranking.
+Reviewed credits and professional pages may be attached after exact identity matching.
 """
 import asyncio
 from dataclasses import dataclass, field
@@ -19,9 +20,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from . import discovery_gemini as provider
 from . import discovery_media as commons
 from .discovery import (
-    EventBrief, Evidence, Partner, NICHES, GOALS, PUBLIC_CITIES, PUBLIC_GOALS, PUBLIC_NICHES,
-    PUBLIC_TYPES, PUBLIC_GENRES, PUBLIC_BRAND_INTERESTS, normalize, _excluded, _genres,
+    EventBrief, Evidence, MARKETS, Partner, NICHES, GOALS, PUBLIC_CITIES, PUBLIC_GOALS, PUBLIC_NICHES,
+    PUBLIC_TYPES, PUBLIC_GENRES, PUBLIC_BRAND_INTERESTS, normalize, _excluded, _genres, _id,
 )
+from .discovery_catalog import CATALOG, PROFESSIONAL_PAGES
 from .discovery_web import _host
 
 router = APIRouter(prefix="/api/v1/partners", tags=["parteneri"])
@@ -32,8 +34,36 @@ PORTRAITS = {
     "Q12349": "artist-inna", "Q42907726": "artist-killa-fonic",
     "Q1377109": "artist-delia", "Q28589212": "artist-irina-rimes",
     "Q806161": "brand-banca-transilvania", "Q3355067": "brand-orange-romania",
-    "Q119452772": "brand-lidl-romania",
+    "Q119452772": "brand-lidl-romania", "Q669865": "artist-dj-project",
+    "Q7283806": "brand-raiffeisen-bank-romania", "Q335147": "brand-wizz-air",
+    "Q328840": "brand-visa", "Q6808085": "brand-mega-image", "Q108169266": "brand-carrefour-romania",
+    "Q224710": "brand-digi", "Q4820838": "brand-focus-sat", "Q6272576": "brand-vodafone-romania",
+    "Q5004286": "artist-byron", "Q11011175": "artist-smiley", "Q287410": "artist-nicoleta-matei",
+    "Q36995": "artist-miss-platnum", "Q56547554": "artist-exploit", "Q101835476": "artist-olivia-addams",
 }
+ALIASES = {"Q1377109": "delia matache", "Q328840": "visa inc"}
+# Only reviewed official sites. No ticketing pages, inferred URLs or guessed emails.
+CONTACTS = {_id("artist", name): url for name, url in PROFESSIONAL_PAGES.items()}
+BRAND_SITES = {_id("brand", row.name): row.website for row in CATALOG
+               if row.name in {"Lidl România", "Banca Transilvania", "Orange România", "Carrefour România",
+                                "Mega Image", "Raiffeisen Bank România", "Wizz Air"}}
+BRAND_SITES.update({
+    "brand-digi": "https://www.digi.ro/",
+    "brand-vodafone-romania": "https://www.vodafone.ro/",
+    "brand-focus-sat": "https://www.focussat.ro/",
+})
+
+
+def _portrait(qid: str, name: str, kind: str) -> str | None:
+    key = PORTRAITS.get(qid)
+    if not key:
+        return None
+    target, slug = key.split("-", 1)
+    if not (target == kind or kind == "creator" and qid in {"Q56547554", "Q101835476"}):
+        return None
+    return key if normalize(name) in {normalize(slug), ALIASES.get(qid)} else None
+
+
 ROLES = {
     "Q177220": ("solo", "interpret vocal"), "Q2252262": ("solo", "rap"),
     "Q639669": ("solo", "muzician"), "Q130857": ("dj", "DJ"),
@@ -52,7 +82,7 @@ INDUSTRIES = {
     "transport si turism": ("air transport", "aviation", "transport", "tourism", "airline industry"),
     "hidratare": ("bottled water", "mineral water"),
     "bauturi": ("beverage industry", "soft drink", "bottled water"),
-    "retail alimentar": ("food retail sector", "supermarket", "food retail"),
+    "retail alimentar": ("food retail sector", "supermarket", "food retail", "supermarket chain", "hypermarket"),
     "gastronomie": ("food industry", "restaurant industry", "food service"),
 }
 GENRE_TAGS = {
@@ -64,7 +94,8 @@ GENRE_TAGS = {
     "indie": ("indie pop", "indie rock"), "metal": ("heavy metal music", "heavy metal"),
     "stand up": ("stand-up comedy",), "folclor": ("folk music", "folk"), "muzica populara": ("folk music",),
     "muzica clasica": ("classical music",), "r b": ("rhythm and blues", "contemporary r&b"),
-    "gaming": ("gaming", "video game", "esports"), "video": ("video", "vlog", "video blog"),
+    "gaming": ("gaming", "video game", "esports", "esports player"),
+    "video": ("video", "vlog", "video blog", "youtuber"),
     "gastronomie": ("gastronomy", "cooking"), "cultura": ("culture",), "fitness": ("physical fitness", "fitness"),
     "alergare": ("running",), "tehnologie": ("technology",), "soul": ("soul music",),
     "punk": ("punk rock",), "reggae": ("reggae",), "latin": ("latin music",),
@@ -107,8 +138,12 @@ def _tags(brief: EventBrief) -> dict[str, str]:
 
 def _query(brief: EventBrief, tags: dict[str, str]) -> str:
     """No user strings in SPARQL. Only fixed IDs and server-owned labels."""
+    country = MARKETS[brief.market][0]
     if brief.targetKind == "brand":
-        scope = "?item wdt:P17 wd:Q218; wdt:P452 ?topic . FILTER NOT EXISTS { ?item wdt:P576 ?ended }"
+        topic = "(wdt:P452|wdt:P31)" if tags else "wdt:P452"
+        scope = f"""?item wdt:P17 wd:{country}; {topic} ?topic .
+            FILTER EXISTS {{ ?item wdt:P856 ?site }}
+            FILTER NOT EXISTS {{ ?item wdt:P576 ?ended }}"""
     else:
         kinds = {"creator"} if brief.targetKind == "creator" else (
             {brief.artistType} if brief.artistType else {"solo", "dj", "band", "comedian"})
@@ -118,30 +153,39 @@ def _query(brief: EventBrief, tags: dict[str, str]) -> str:
             today = date.today()
             adult = today.replace(year=today.year - 18, day=28 if (today.month, today.day) == (2, 29) else today.day)
             branches.append(f"""{{ VALUES ?role {{ {human_roles} }}
-              ?item wdt:P27 wd:Q218; wdt:P106 ?role; wdt:P569 ?born .
+              ?item wdt:P27 wd:{country}; wdt:P106 ?role; wdt:P569 ?born .
               FILTER(?born < "{adult.isoformat()}T00:00:00Z"^^xsd:dateTime)
               FILTER NOT EXISTS {{ ?item wdt:P570 ?end }} }}""")
         if "band" in kinds:
-            branches.append("""{ VALUES ?role { wd:Q215380 }
-              ?item wdt:P31 ?role; wdt:P495 wd:Q218 . FILTER NOT EXISTS { ?item wdt:P576 ?end } }""")
+            branches.append(f"""{{ VALUES ?role {{ wd:Q215380 }}
+              ?item wdt:P31 ?role; wdt:P495 wd:{country} . FILTER NOT EXISTS {{ ?item wdt:P576 ?end }} }}""")
         scope = "{ " + " UNION ".join(branches) + " }"
+        if brief.targetKind == "creator":
+            # A public office holder with a YouTube account is not our target creator.
+            scope += " FILTER NOT EXISTS { ?item wdt:P106 wd:Q82955 }"
         if tags:
-            scope += " ?item wdt:P136 ?topic ."
+            topic = "(wdt:P136|wdt:P101|wdt:P106)" if brief.targetKind == "creator" else "wdt:P136"
+            scope += " ?item " + topic + " ?topic ."
         else:
             scope += " OPTIONAL { ?item wdt:P136 ?topic . ?topic rdfs:label ?tag . FILTER(LANG(?tag) = 'en') }"
     if tags:
         # Literal VALUES binds the label index; avoid a global LCASE scan.
         labels = {variant for tag in tags for variant in (tag, tag.title(), tag.capitalize())}
+        if "youtuber" in tags:
+            labels.add("YouTuber")
         allowed = " ".join(json.dumps(tag, ensure_ascii=False) + "@en" for tag in sorted(labels))
         scope = f"VALUES ?tag {{ {allowed} }} ?topic rdfs:label ?tag . " + scope
     elif brief.targetKind == "brand":
         scope += " ?topic rdfs:label ?tag . FILTER(LANG(?tag) = 'en')"
     media_property = "P154" if brief.targetKind == "brand" else "P18"
+    # Fetch a larger *public* slice only on explicit continuation. Skip IDs and
+    # free text stay local, and each call still ranks at most twelve new profiles.
+    limit = 200 if any(re.fullmatch(r"wd-Q[1-9][0-9]{0,11}", i) for i in brief.excludeIds) else 50
     return f"""SELECT DISTINCT ?item ?name ?role ?tag ?media WHERE {{
       {scope}
       ?item rdfs:label ?name . FILTER(LANG(?name) = 'en')
       OPTIONAL {{ ?item wdt:{media_property} ?media }}
-    }} LIMIT 50"""
+    }} LIMIT {limit}"""
 
 
 @dataclass
@@ -173,12 +217,19 @@ def _label(binding: dict) -> str:
 
 def _facts(payload: dict, brief: EventBrief, tags: dict[str, str]) -> dict[str, Fact]:
     rows = payload["results"]["bindings"]
-    if not isinstance(rows, list) or len(rows) > 50:
+    if not isinstance(rows, list) or len(rows) > 200:
         raise ValueError
     seen = _excluded(brief)
+    # The festival co-founder can be listed under his legal name, not his public alias.
+    if " beach please " in f" {normalize(brief.title)} ":
+        seen.add(normalize("wd-Q63877341"))
     facts: dict[str, Fact] = {}
+    owners: dict[str, set[str]] = {}
     for row in rows:
         key = _entity(row["item"])
+        title = commons.file_title(row.get("media"))
+        if key and title:
+            owners.setdefault(title, set()).add(key)
         name = _label(row["name"])
         normalized = normalize(name)
         if not key or not normalized or f" {normalized} " in f" {normalize(brief.title)} ":
@@ -201,12 +252,20 @@ def _facts(payload: dict, brief: EventBrief, tags: dict[str, str]) -> dict[str, 
                 continue
             seen.add(normalized)
             facts[key] = Fact(name=name, role=role, artist_type=kind if brief.targetKind == "artist" else "")
-        title = commons.file_title(row.get("media"))
-        if title:
+        elif facts[key].name != name:
+            continue
+        # A person's P18 may actually be their band's group shot or a logo.
+        # Reject known mismatches, ambiguous files and non-photographic marks.
+        if title and (brief.targetKind == "brand" or (
+            not re.search(r"\b(logo|signature|wordmark|autograph)\b|\.svg$", title, re.I)
+            and not (key == "Q3981467" and title.casefold() == "bug mafia.jpg")
+        )):
             facts[key].images.add(title)
         topic = tags.get(tag.lower(), tag)
         if topic and topic not in facts[key].tags:
             facts[key].tags.append(topic)
+    for fact in facts.values():
+        fact.images = {t for t in fact.images if len(owners[t]) == 1}
     return facts
 
 
@@ -222,7 +281,8 @@ def _body(brief: EventBrief, facts: dict[str, Fact]) -> dict:
     allowed = {
         "nișă": PUBLIC_NICHES[NICHES[normalize(brief.category)]],
         "obiectiv": PUBLIC_GOALS.get(GOALS.get(normalize(brief.goal), ""), "parteneriat"),
-        "zonă": PUBLIC_CITIES.get(normalize(brief.city), "România"),
+        "țară parteneri": MARKETS[brief.market][1],
+        "zonă eveniment": PUBLIC_CITIES.get(normalize(brief.city), "nespecificată"),
         "tip": PUBLIC_TYPES.get(brief.artistType, brief.targetKind) if brief.targetKind == "artist" else brief.targetKind,
         "profiluri": [{"id": key, "name": item.name, "role": item.role, "topic": item.topic}
                       for key, item in facts.items()],
@@ -289,17 +349,16 @@ def _result(payload: dict, facts: dict[str, Fact], brief: EventBrief) -> LiveRes
         basis = "țară" if brief.targetKind == "brand" else (
             "țară de origine" if fact.artist_type == "band" else "cetățenie")
         evidence = f"{fact.role.capitalize()} · {fact.topic}" if fact.role != fact.topic else fact.role.capitalize()
-        portrait = PORTRAITS.get(proposal.id)
-        if portrait and not portrait.startswith(brief.targetKind + "-"):
-            portrait = None
+        portrait = _portrait(proposal.id, fact.name, brief.targetKind)
         partners.append(LivePartner(
             id="wd-"+proposal.id, name=fact.name, category=evidence,
             targetKind=brief.targetKind, artistType=fact.artist_type, portraitId=portrait,
-            website="", rationale=evidence + ". Ipoteză de colaborare: " + idea,
+            website=BRAND_SITES.get(portrait, ""), contactUrl=CONTACTS.get(portrait),
+            rationale=evidence + ". Ipoteză de colaborare: " + idea,
             activation=idea, pros=[evidence], cons=[question, "Costul și disponibilitatea nu sunt confirmate."],
             evidence=[Evidence(
                 title="Wikidata · " + fact.name, url="https://www.wikidata.org/wiki/"+proposal.id,
-                detail=f"{evidence}. România ({basis}). Date publice CC0, nu o confirmare din partea profilului.",
+                detail=f"{evidence}. {MARKETS[brief.market][1]} ({basis}). Date publice CC0, nu o confirmare din partea profilului.",
             )],
         ))
     if not partners:
@@ -367,9 +426,12 @@ async def live(brief: EventBrief, request: Request, response: Response) -> LiveR
     provider._busy = True
     starts.append((now, subject))
     service = "Wikidata"
+    # Cold WDQS requests can take >20s. Respect the web client's 55s deadline
+    # without sacrificing a completed Gemini result while waiting for media.
+    deadline = monotonic() + 50
     try:
-        async with _client(timeout=httpx.Timeout(25), follow_redirects=False) as client:
-            async with asyncio.timeout(10), client.stream(
+        async with _client(timeout=httpx.Timeout(30), follow_redirects=False) as client:
+            async with asyncio.timeout(28), client.stream(
                 "GET", WDQS, params={"format": "json", "query": _query(brief, tags)},
                 headers={"Accept": "application/sparql-results+json", "Accept-Encoding": "identity",
                          "User-Agent": user_agent},
@@ -378,7 +440,7 @@ async def live(brief: EventBrief, request: Request, response: Response) -> LiveR
             if not facts:
                 return LiveResult(notice="Wikidata nu a returnat profiluri eligibile. Nu am cerut un raport Gemini.")
             service = "Gemini"
-            async with asyncio.timeout(28), client.stream(
+            async with asyncio.timeout(min(28, deadline - monotonic())), client.stream(
                 "POST", provider.API, json=_body(brief, facts),
                 headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip(),
                          "Api-Revision": "2026-05-20", "Accept-Encoding": "identity"},
@@ -392,8 +454,12 @@ async def live(brief: EventBrief, request: Request, response: Response) -> LiveR
                 images = facts[partner.id.removeprefix("wd-")].images
                 if not partner.portraitId and len(images) == 1:
                     titles[partner.id] = next(iter(images))
-            if titles:
-                verified = await commons.lookup(client, set(titles.values()), user_agent)
+            if titles and monotonic() < deadline:
+                try:
+                    async with asyncio.timeout(deadline - monotonic()):
+                        verified = await commons.lookup(client, set(titles.values()), user_agent)
+                except TimeoutError:
+                    return result
                 for p in winners:
                     if p.id in titles:
                         p.media = verified.get(titles[p.id])

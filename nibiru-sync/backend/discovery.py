@@ -15,6 +15,20 @@ from .discovery_web import discover_web
 router = APIRouter(prefix="/api/v1/partners", tags=["parteneri"])
 TargetKind = Literal["brand", "artist", "creator"]
 ArtistType = Literal["", "solo", "band", "dj", "comedian"]
+Market = Literal["RO", "GB", "US", "FR", "DE", "NL", "ES", "IT", "BE"]
+# Fixed IDs only: P17 (company country), P27 (citizenship) or P495 (band origin).
+# None of these properties establishes current location or willingness to travel.
+MARKETS: dict[Market, tuple[str, str]] = {
+    "RO": ("Q218", "România"),
+    "GB": ("Q145", "Regatul Unit"),
+    "US": ("Q30", "Statele Unite"),
+    "FR": ("Q142", "Franța"),
+    "DE": ("Q183", "Germania"),
+    "NL": ("Q55", "Țările de Jos"),
+    "ES": ("Q29", "Spania"),
+    "IT": ("Q38", "Italia"),
+    "BE": ("Q31", "Belgia"),
+}
 PUBLIC_TYPES = {"solo": "artist solo", "band": "trupă", "dj": "DJ", "comedian": "comedian de stand-up"}
 
 
@@ -24,6 +38,7 @@ class EventBrief(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     category: str = Field(min_length=1, max_length=80)
     city: str = Field(default="", max_length=100)
+    market: Market = "RO"  # Partner market, not the event city.
     audience: str = Field(default="", max_length=240)
     goal: str = Field(default="", max_length=120)
     contribution: str = Field(default="", max_length=500)
@@ -308,6 +323,8 @@ PUBLIC_GOALS = {
 @router.post("/discover", response_model=DiscoveryResult)
 async def discover(brief: EventBrief, request: Request, response: Response) -> DiscoveryResult:
     response.headers["Cache-Control"] = "no-store"
+    if brief.market != "RO":
+        raise HTTPException(422, "Pentru parteneri din alte țări, alege căutarea online.")
     choices = catalog_partners(brief, limit=11)
     local = DiscoveryResult(partners=choices[:5], reserve=choices[5:10], hasMore=len(choices) > 10)
     if not brief.webResearch:
@@ -395,6 +412,8 @@ async def research(brief: ResearchBrief, request: Request, response: Response) -
         raise HTTPException(415, "Format JSON necesar.")
     if not brief.webResearch:
         raise HTTPException(422, "Cere explicit cercetarea Gemini.")
+    if brief.partnerName and brief.market != "RO":
+        raise HTTPException(422, "Poți cere un profil anume doar din catalogul din România.")
     niche = PUBLIC_NICHES.get(NICHES.get(normalize(brief.category), ""))
     if not niche:
         raise HTTPException(422, "Alege o nișă acceptată pentru cercetare.")
@@ -409,7 +428,8 @@ async def research(brief: ResearchBrief, request: Request, response: Response) -
     genres = [public_labels[key] for key in _genres(brief) if key in public_labels]
     return await research_web(
         subject=subject, kind=brief.targetKind, niche=niche,
-        city=PUBLIC_CITIES.get(normalize(brief.city), "România"),
+        country=MARKETS[brief.market][1],
+        city=PUBLIC_CITIES.get(normalize(brief.city), "nespecificată"),
         goal=PUBLIC_GOALS.get(GOALS.get(normalize(brief.goal), ""), "parteneriat de eveniment"),
         genre=", ".join(genres), partner=partner,
         artist_type=PUBLIC_TYPES.get(brief.artistType, "") if brief.targetKind == "artist" else "",

@@ -176,8 +176,7 @@ class DiscoveryV2Test(unittest.TestCase):
         self.assertEqual({p.name for p in rows if p.imageUrl}, set(PORTRAITS))
         for p in rows:
             if p.imageUrl:
-                extension = ".png" if p.targetKind == "brand" else ".jpg"
-                self.assertEqual(p.imageUrl, "/partner-portraits/" + p.id + extension)
+                self.assertIn(p.imageUrl, {f"/partner-portraits/{p.id}.jpg", f"/partner-portraits/{p.id}.png"})
                 self.assertTrue((root / p.imageUrl[1:]).is_file())
                 self.assertIn(p.id, credits)
 
@@ -190,11 +189,27 @@ class DiscoveryV2Test(unittest.TestCase):
             }, headers=self.auth)
             self.assertEqual(response.status_code, 200)
             call.assert_awaited_once_with(subject="u1", kind="artist", niche="Muzică și festivaluri", city="Costinești",
-                                          goal="expunere", genre="Drum and bass, House, Electronică", partner="", artist_type="DJ")
+                                          country="România", goal="expunere", genre="Drum and bass, House, Electronică", partner="", artist_type="DJ")
             text = gemini._prompt("artist", "Muzică", "Costinești", "expunere", "Drum and bass, House", "", "DJ")
             self.assertIn("tipul: DJ", text)
             self.assertIn("Drum and bass, House", text)
             self.assertNotIn("private_", text)
+
+    def test_web_research_market_is_not_the_event_city_and_sends_only_public_fields(self):
+        with patch("backend.discovery.research_web", new_callable=AsyncMock, return_value=gemini._decode(REPLY)) as call:
+            response = self.client.post(RESEARCH, json={
+                **BRIEF, "market": "IT", "genres": ["Rock", "private"], "webResearch": True,
+            }, headers=self.auth)
+            self.assertEqual(response.status_code, 200)
+            call.assert_awaited_once_with(subject="u1", kind="artist", niche="Muzică și festivaluri", city="Costinești",
+                                          country="Italia", goal="expunere", genre="Rock", partner="", artist_type="")
+            body = response.json()
+            self.assertEqual(body["suggestionsHtml"], WIDGET)
+            self.assertNotIn("partners", body)
+            text = gemini._prompt("artist", "Muzică", "Costinești", "expunere", "Rock", "", country="Italia")
+            self.assertIn("Italia", text)
+            self.assertIn("Costinești", text)
+            self.assertNotIn("România", text)
 
     def test_requires_explicit_same_origin_authenticated_non_demo_user(self):
         live_brief = {**BRIEF, "webResearch": True}
@@ -223,8 +238,8 @@ class DiscoveryV2Test(unittest.TestCase):
             })
             self.assertEqual(result.status_code, 200)
             self.assertIn("no-store", result.headers["cache-control"])
-            call.assert_awaited_once_with(subject="u1", kind="artist", niche="Muzică și festivaluri", city="România",
-                                          goal="expunere", genre="", partner="MGK666", artist_type="")
+            call.assert_awaited_once_with(subject="u1", kind="artist", niche="Muzică și festivaluri", city="nespecificată",
+                                          country="România", goal="expunere", genre="", partner="MGK666", artist_type="")
             self.assertEqual(result.json(), {
                 "answer": "  Precedent\nDe confirmat.", "suggestionsHtml": WIDGET,
                 "sources": [{"title": "Public source", "url": "https://source.ro/event"}],

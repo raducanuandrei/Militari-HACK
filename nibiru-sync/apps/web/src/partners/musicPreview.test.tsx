@@ -15,6 +15,7 @@ describe('Curated artist releases', () => {
   it.each([
     ['Q12349', 'INNA', '8N6PNgh3rBM'],
     ['Q42907726', 'Killa Fonic', '09Or-73pMXI'],
+    ['Q134310202', 'Bvcovia', 'AlkwRe0yFFc'],
     ['Q134310901', 'Ian', '6K5OO-9vs94'],
     ['Q28589212', 'Irina Rimes', 'O2JyOz2wFgk'],
     ['Q1377109', 'Delia Matache', 'EWvOMGj0OQY'],
@@ -33,7 +34,8 @@ describe('Curated artist releases', () => {
 
   it('rejects mismatched names, uncorroborated IDs, unknown profiles, and non-artists', () => {
     const artist = live('Q12349', 'Inna')
-    for (const mismatch of [live('Q1', 'Inna'), live('Q12349', 'Smiley'), { ...artist, evidence: [] },
+    for (const mismatch of [live('Q1', 'Inna'), live('Q12349', 'Smiley'),
+      live('Q1', 'MGK666'), live('Q1', 'MGK'), { ...artist, evidence: [] },
       { ...artist, evidence: live('Q1', 'Inna').evidence }, { ...artist, id: 'artist-inna' }]) {
       expect(musicPreview('artist', mismatch)).toBeUndefined()
     }

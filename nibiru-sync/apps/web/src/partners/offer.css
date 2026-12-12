@@ -95,3 +95,7 @@
 .nib-offer-private { border-top: 1px solid #f4f1ff20; padding-top: 4px; }
 .nib-offer-private summary { display: list-item; padding: 12px 0; min-height: 44px; cursor: pointer; }
 .nib-offer-private p { margin: 4px 0 8px; color: var(--nib-offer-label); font-size: .9rem; }
+
+.nib-offer.nb-mail-account { padding:0; margin:0; max-width:100%; min-width:0; }
+.nb-mail-account .nib-offer-form { min-width:0; grid-template-columns:minmax(0,1fr); gap:12px; }
+.nb-mail-account .nib-offer-actions { gap:8px; }
