@@ -31,3 +31,50 @@
 @media (max-width:400px) {
   .nb-connect .nib-offer-terms div { grid-column:span 2; }
 }
+
+/* Never mount a second thread to change breakpoints. A selected offer and
+   its private forms remain the same nodes through rotation or resizing. */
+.nb-connect-workspace, .nb-connect-workspace > * { align-content:start; }
+.nb-connect-action > h3 { margin:0; font-size:1.04rem; }
+.nb-connect-action .nb-review-cue { line-height:1.45; }
+.nb-connect-workspace .nb-thread-fold { min-width:0; }
+.nb-connect .nb-inbox button[aria-current] {
+  background:linear-gradient(110deg,#5a14a4,#361064);
+  box-shadow:inset 0 0 0 1px #ca9bff, inset 4px 0 #ca9bff;
+}
+.nb-connect .nb-inbox button[aria-current] span { color:#fff; }
+@media (width < 1024px) {
+  .nb-connect[data-active] :is(.nb-connect-summary,.nb-connect-list) { display:none; }
+  .nb-connect-action { border-top:var(--nb-border); padding-top:16px; }
+}
+@media (min-width:1024px) {
+  .nb-connect[data-active] .nb-connect-workspace {
+    grid-template-columns:minmax(0, .8fr) minmax(0, 1.2fr);
+    gap:16px;
+  }
+  .nb-connect[data-active] .nb-connect-list { grid-row:1 / 3; }
+  .nb-connect[data-active] .nb-inbox {
+    grid-template-columns:minmax(0,1fr);
+    max-height:max(330px,52dvh);
+    overflow-y:auto;
+    padding:5px;
+    margin:-5px;
+  }
+  .nb-connect[data-active] .nb-thread-filters { grid-template-columns:minmax(0,1fr); }
+  .nb-connect-thread,.nb-connect-action {
+    align-self:start;
+    padding:18px;
+    border-radius:20px;
+    background:linear-gradient(135deg,#281047bb,#120820cf);
+    border:var(--nb-border);
+    box-shadow:inset 0 1px #ffffff0f,0 3px 0 -1px #10051f,0 9px 16px -10px #080110;
+  }
+  .nb-connect-action > h3 { font-size:1.18rem; }
+  .nb-connect-action .nib-offer-terms div { grid-column:span 2; }
+}
+@media (min-width:1200px) {
+  .nb-connect[data-active] .nb-connect-workspace {
+    grid-template-columns:minmax(0,.88fr) minmax(0,1.08fr) minmax(0,1.04fr);
+  }
+  .nb-connect[data-active] .nb-connect-list { grid-row:auto; }
+}

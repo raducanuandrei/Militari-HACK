@@ -132,7 +132,7 @@ export function Rank({ initial = '' }: { initial?: string }) {
           <button
             className="btn btn--plain"
             disabled={!rows.length}
-            onClick={() => download('nibiru-clasament.csv', csv(rows, day), 'text/csv')}
+            onClick={() => download('SYNQ-clasament.csv', csv(rows, day), 'text/csv')}
           >
             <Download size={17} />
             Exportă CSV

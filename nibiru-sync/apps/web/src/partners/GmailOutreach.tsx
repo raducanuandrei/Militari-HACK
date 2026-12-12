@@ -1,3 +1,4 @@
+import { useLocale } from '../i18n/locale'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Mail } from 'lucide-react'
 import './offer.css'
@@ -6,6 +7,22 @@ type Connection = { available: boolean; connected: boolean; email: string | null
 type Text = { recipient: string; subject: string; body: string }
 type Review = Text & { from?: string; confirmationId?: string }
 type SendResult = { status: 'sent' | 'unknown' | 'rejected' | 'limited' | 'unavailable'; alreadySent?: boolean }
+
+const notices = {
+  choose: ['Alege contul în fereastra Google și revino aici.', 'Choose an account in the Google window, then return here.'],
+  failed: ['Conectarea Gmail nu a putut porni. Poți folosi aplicația de e-mail.', 'Could not connect Gmail. You can still use your email app.'],
+  disconnected: ['Ai deconectat Gmail de la sesiunea curentă din SYNQ.', 'You disconnected Gmail from this SYNQ session.'],
+  retry: ['Nu am putut deconecta Gmail. Încearcă din nou.', 'Could not disconnect Gmail. Try again.'],
+  fallback: ['Gmail nu a pregătit previzualizarea. Poți deschide copia de mai jos în aplicația de e-mail.', 'Gmail could not prepare a preview. You can open the copy below in your email app.'],
+  duplicate: ['Același mesaj a fost deja trimis. Nu l-am mai trimis.', 'This email was already sent. We did not send it again.'],
+  sent: ['Mesaj trimis din Gmail.', 'Email sent via Gmail.'],
+  rejected: ['Gmail a refuzat trimiterea. Verifică contul și pregătește o nouă previzualizare.', 'Gmail rejected this email. Check your account and prepare a new preview.'],
+  limited: ['Ai atins limita de trimitere. Mesajul nu a fost trimis.', 'Sending limit reached. Your email was not sent.'],
+  unavailable: ['Previzualizarea sau sesiunea nu mai este disponibilă. Mesajul nu a fost trimis; verifică din nou înainte să trimiți.', 'Preview or session unavailable. Your email was not sent. Review it again before sending.'],
+  unknown: ['Nu am putut confirma trimiterea. Verifică în Gmail → Mesaje trimise înainte să încerci din nou.', 'We could not confirm delivery. Check Gmail → Sent before trying again.'],
+  copied: ['Mesajul de invitație a fost copiat.', 'Invitation copied.'],
+  manual: ['Selectează și copiază manual textul de mai sus.', 'Select and copy the text above manually.'],
+} as const
 
 const api = '/api/v1/partners/gmail'
 const email = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*\.[A-Za-z]{2,63}$/
@@ -33,7 +50,8 @@ function mailLink({ recipient, subject, body }: Text) {
 type OutreachProps = { subject: string; invitation: string }
 
 export function GmailConnection() {
-  return <section className="nb-destination-panel" aria-label="Conexiune e-mail">
+  const { t } = useLocale()
+  return <section className="nb-destination-panel" aria-label={t('Conexiune e-mail', 'Email connection')}>
     <div className="nb-destination-title"><Mail aria-hidden="true" size={23} /><h2>Gmail</h2></div>
     <div className="nib-offer nb-mail-account">
       <Mailbox accountOnly subject="" invitation="" />
@@ -46,6 +64,7 @@ export function GmailOutreach(props: OutreachProps) {
 }
 
 function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { accountOnly: boolean }) {
+  const { t } = useLocale()
   const [draft, setDraft] = useState<Text>({ recipient: '', subject: subject.slice(0, 180).replace(/[\r\n]/g, ' '), body: invitation })
   const [connection, setConnection] = useState<Connection>()
   const [review, setReview] = useState<Review>()
@@ -53,7 +72,7 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
   const [pending, setPending] = useState(false)
   const [oauthLink, setOauthLink] = useState('')
   const [watchConnection, setWatchConnection] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<keyof typeof notices | ''>('')
   const [result, setResult] = useState<SendResult['status']>()
   const locked = useRef(false)
   const reviewTitle = useRef<HTMLHeadingElement>(null)
@@ -72,7 +91,7 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
       if (next?.connected) {
         setWatchConnection(false)
         setOauthLink('')
-        setNotice(message => message.startsWith('Alege contul în fereastra Google') ? '' : message)
+        setNotice(message => message === 'choose' ? '' : message)
       }
     }
   }
@@ -118,10 +137,10 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
       setOauthLink(result.data.url)
       if (popup) popup.location.href = result.data.url
       setWatchConnection(true)
-      setNotice('Alege contul în fereastra Google și revino aici.')
+      setNotice('choose')
     } catch {
       popup?.close()
-      setNotice('Conectarea Gmail nu a putut porni. Poți folosi aplicația de e-mail.')
+      setNotice('failed')
     } finally { locked.current = false; setPending(false) }
   }
 
@@ -138,8 +157,8 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
       setWatchConnection(false)
       setReview(undefined)
       setConfirmed(false)
-      setNotice('Contul a fost eliminat din sesiunea curentă Nibiru.')
-    } catch { setNotice('Nu am putut deconecta Gmail. Încearcă din nou.') }
+      setNotice('disconnected')
+    } catch { setNotice('retry') }
     finally { locked.current = false; setPending(false) }
   }
 
@@ -163,7 +182,7 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
       if (!reply.ok || !reply.data.confirmationId || !reply.data.from) throw new Error()
       setReview(reply.data)
     } catch {
-      setNotice('Gmail nu a pregătit previzualizarea. Poți deschide copia de mai jos în aplicația de e-mail.')
+      setNotice('fallback')
       setReview(shaped)
       void refresh()
     } finally { locked.current = false; setPending(false) }
@@ -179,29 +198,29 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
       const state = reply.data.status
       if (reply.ok && state === 'sent') {
         setResult('sent')
-        setNotice(reply.data.alreadySent ? 'Același mesaj a fost deja trimis. Nu l-am mai trimis.' : 'Mesaj trimis din Gmail.')
+        setNotice(reply.data.alreadySent ? 'duplicate' : 'sent')
       } else if (state === 'rejected') {
         setResult('rejected')
-        setNotice('Gmail a refuzat trimiterea. Verifică contul și pregătește o nouă previzualizare.')
+        setNotice('rejected')
       } else if (state === 'limited') {
         setResult('limited')
-        setNotice('Ai atins limita de trimitere. Mesajul nu a fost trimis.')
+        setNotice('limited')
       } else if (state === 'unavailable') {
         setResult('unavailable')
-        setNotice('Previzualizarea sau sesiunea nu mai este disponibilă. Mesajul nu a fost trimis; verifică din nou înainte să trimiți.')
+        setNotice('unavailable')
       } else {
         setResult('unknown')
-        setNotice('Nu am putut confirma trimiterea. Verifică în Gmail → Mesaje trimise înainte să încerci din nou.')
+        setNotice('unknown')
       }
     } catch {
       setResult('unknown')
-      setNotice('Nu am putut confirma trimiterea. Verifică în Gmail → Mesaje trimise înainte să încerci din nou.')
+      setNotice('unknown')
     } finally { locked.current = false; setPending(false); setConfirmed(false) }
   }
 
   async function copy() {
-    try { await navigator.clipboard.writeText(review?.body ?? draft.body); setNotice('Mesajul de invitație a fost copiat.') }
-    catch { setNotice('Selectează și copiază manual textul de mai sus.') }
+    try { await navigator.clipboard.writeText(review?.body ?? draft.body); setNotice('copied') }
+    catch { setNotice('manual') }
   }
 
   function edit() {
@@ -215,52 +234,52 @@ function Mailbox({ subject, invitation, accountOnly }: OutreachProps & { account
   return <>
     <div ref={panel} className="nib-offer-form">
       <p className="nib-offer-muted">
-        {connection?.connected ? `Gmail conectat în această sesiune: ${connection.email}.`
-          : connection?.available ? 'Poți conecta temporar Gmail doar pentru trimitere. Nibiru nu citește căsuța de e-mail.'
-            : accountOnly ? (connection ? 'Gmail nu este configurat. Poți deschide invitațiile în aplicația ta de e-mail.' : 'Conexiunea Gmail nu este confirmată.')
-              : 'Poți pregăti invitația și o poți trimite din aplicația ta de e-mail.'}
+        {connection?.connected ? t('Gmail conectat în această sesiune: ', 'Gmail connected for this session: ') + connection.email + '.'
+          : connection?.available ? t('Poți conecta temporar Gmail doar pentru trimitere. SYNQ nu citește căsuța de e-mail.', 'Connect Gmail temporarily to send email only. SYNQ does not read your inbox.')
+            : accountOnly ? (connection ? t('Gmail nu este configurat. Poți deschide invitațiile în aplicația ta de e-mail.', 'Gmail is not set up. You can open invitations in your email app.') : t('Conexiunea Gmail nu este confirmată.', 'Gmail connection not confirmed.'))
+              : t('Poți pregăti invitația și o poți trimite din aplicația ta de e-mail.', 'Prepare the invitation here and send it from your email app.')}
       </p>
       {connection?.available && !review && !result && <div className="nib-offer-row nib-offer-actions">
         {connection.connected
-          ? <button type="button" className="nib-offer-secondary" disabled={pending} onClick={() => void disconnect()}>Deconectează Gmail</button>
-          : <button type="button" className="nib-offer-secondary" disabled={pending} onClick={() => void connect()}>Conectează Gmail</button>}
+          ? <button type="button" className="nib-offer-secondary" disabled={pending} onClick={() => void disconnect()}>{t('Deconectează Gmail', 'Disconnect Gmail')}</button>
+          : <button type="button" className="nib-offer-secondary" disabled={pending} onClick={() => void connect()}>{t('Conectează Gmail', 'Connect Gmail')}</button>}
         {watchConnection && !connection.connected && <>
-          {oauthLink && <a className="nib-offer-secondary" href={oauthLink} target="_blank" rel="noopener noreferrer">Continuă în Google</a>}
-          <button type="button" className="nib-offer-secondary" onClick={() => void refresh()}>Verifică legătura</button>
+          {oauthLink && <a className="nib-offer-secondary" href={oauthLink} target="_blank" rel="noopener noreferrer">{t('Continuă în Google', 'Continue with Google')}</a>}
+          <button type="button" className="nib-offer-secondary" onClick={() => void refresh()}>{t('Verifică legătura', 'Check connection')}</button>
         </>}
       </div>}
-      {accountOnly ? <small>Trimiți din Connect doar după ce verifici mesajul. Răspunsurile prin e-mail rămân în Gmail.</small> : !review ? <form className="nib-offer-form" onSubmit={event => void prepare(event)}>
-        <label>Destinatar
-          <input type="email" placeholder="partener@exemplu.ro" inputMode="email" autoComplete="off" maxLength={254} value={draft.recipient}
+      {accountOnly ? <small>{t('Trimiți din Connect doar după ce verifici mesajul. Răspunsurile prin e-mail rămân în Gmail.', 'Review your email before sending it from Connect. Replies stay in Gmail.')}</small> : !review ? <form className="nib-offer-form" onSubmit={event => void prepare(event)}>
+        <label>{t('Destinatar', 'Recipient')}
+          <input type="email" placeholder={t('partener@exemplu.ro', 'partner@example.com')} inputMode="email" autoComplete="off" maxLength={254} value={draft.recipient}
             onChange={event => setDraft({ ...draft, recipient: event.target.value })} />
         </label>
-        <label>Subiect <input required maxLength={180} value={draft.subject} onChange={event => setDraft({ ...draft, subject: event.target.value })} /></label>
-        <label>Text pentru partener
+        <label>{t('Subiect', 'Subject')} <input required maxLength={180} value={draft.subject} onChange={event => setDraft({ ...draft, subject: event.target.value })} /></label>
+        <label>{t('Text pentru partener', 'Message for partner')}
           <textarea required maxLength={4000} rows={6} value={draft.body} onChange={event => setDraft({ ...draft, body: event.target.value })} />
         </label>
         <div className="nib-offer-row nib-offer-actions">
-          <button className="nib-offer-secondary" disabled={pending || !valid}>{pending ? 'Se pregătește…' : 'Previzualizează e-mailul'}</button>
-          <button type="button" className="nib-offer-secondary" onClick={() => void copy()}>Copiază invitația</button>
+          <button className="nib-offer-secondary" disabled={pending || !valid}>{pending ? t('Se pregătește…', 'Preparing…') : t('Previzualizează e-mailul', 'Preview email')}</button>
+          <button type="button" className="nib-offer-secondary" onClick={() => void copy()}>{t('Copiază invitația', 'Copy invitation')}</button>
         </div>
-      </form> : <section className="nib-offer-form" aria-label="Previzualizare e-mail">
-        <h3 ref={reviewTitle} tabIndex={-1}>Verifică înainte de trimitere</h3>
+      </form> : <section className="nib-offer-form" aria-label={t('Previzualizare e-mail', 'Email preview')}>
+        <h3 ref={reviewTitle} tabIndex={-1}>{t('Verifică înainte de trimitere', 'Review before sending')}</h3>
         <dl className="nib-offer-terms">
-          {review.from && <div><dt>De la</dt><dd>{review.from}</dd></div>}
-          <div><dt>Către</dt><dd>{review.recipient || 'Alegi în aplicația de e-mail'}</dd></div>
-          <div><dt>Subiect</dt><dd>{review.subject}</dd></div>
+          {review.from && <div><dt>{t('De la', 'From')}</dt><dd>{review.from}</dd></div>}
+          <div><dt>{t('Către', 'To')}</dt><dd>{review.recipient || t('Alegi în aplicația de e-mail', 'Choose in your email app')}</dd></div>
+          <div><dt>{t('Subiect', 'Subject')}</dt><dd>{review.subject}</dd></div>
         </dl>
-        <label>Mesaj <textarea rows={7} readOnly value={review.body} /></label>
+        <label>{t('Mesaj', 'Message')} <textarea rows={7} readOnly value={review.body} /></label>
         {canSend && <label className="nib-offer-row" style={{ justifyContent: 'start' }}>
           <input style={{ width: 'auto', minHeight: 0 }} type="checkbox" checked={confirmed} disabled={pending} onChange={event => setConfirmed(event.target.checked)} />
-          Confirm destinatarul și conținutul acestui mesaj.
+          {t('Confirm destinatarul și conținutul acestui mesaj.', 'I confirm the recipient and contents of this email.')}
         </label>}
         <div className="nib-offer-row nib-offer-actions">
-          {result !== 'unknown' && result !== 'sent' && <button type="button" className="nib-offer-secondary" disabled={pending} onClick={edit}>Editează e-mailul</button>}
-          {canSend && <button type="button" className="nib-offer-primary" disabled={pending || !confirmed} onClick={() => void send()}>{pending ? 'Se trimite…' : 'Trimite prin Gmail'}</button>}
-          {!pending && result !== 'unknown' && result !== 'sent' && <a className="nib-offer-secondary" href={mailLink(review)}>Deschide în aplicația de e-mail</a>}
+          {result !== 'unknown' && result !== 'sent' && <button type="button" className="nib-offer-secondary" disabled={pending} onClick={edit}>{t('Editează e-mailul', 'Edit email')}</button>}
+          {canSend && <button type="button" className="nib-offer-primary" disabled={pending || !confirmed} onClick={() => void send()}>{pending ? t('Se trimite…', 'Sending…') : t('Trimite prin Gmail', 'Send via Gmail')}</button>}
+          {!pending && result !== 'unknown' && result !== 'sent' && <a className="nib-offer-secondary" href={mailLink(review)}>{t('Deschide în aplicația de e-mail', 'Open in email app')}</a>}
         </div>
       </section>}
-      {notice && <small role="status">{notice}</small>}
+      {notice && <small role="status">{t(notices[notice][0], notices[notice][1])}</small>}
     </div>
   </>
 }

@@ -1,0 +1,41 @@
+.nb-language-switch { display:inline-block; flex:none; margin:0; padding:0; border:0; min-inline-size:0; }
+.nb-language-track {
+  position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(2,minmax(44px,1fr));
+  min-block-size:46px; border-radius:999px; padding:3px; border:1px solid #6b3b91;
+  background:#251039; color:#e7d8f6;
+}
+.nb-language-handle {
+  position:absolute; z-index:-1; inset-block:3px; inset-inline-start:3px; width:calc(50% - 3px);
+  border-radius:999px; background:linear-gradient(145deg,#7921cf,#520a9c);
+  box-shadow:inset 0 1px 0 #e7ccff55,0 1px 5px #0e0619b0;
+  transition:transform .22s cubic-bezier(.27,.85,.25,1.08);
+}
+.nb-language-track[data-language="en"] .nb-language-handle {
+  transform:translateX(100%); background:linear-gradient(145deg,#8eff00,#2ffe00);
+  box-shadow:inset 0 1px 0 #f6ffdc99,0 1px 6px #0e0619b0;
+}
+.nb-language-track[data-language="en"] .nb-language-choice:has(:checked) { color:#071305; }
+.nb-language-choice {
+  position:relative; display:grid; place-items:center; min-inline-size:44px; min-block-size:44px;
+  padding-inline:8px; border-radius:999px; cursor:pointer; font-size:.8rem; font-weight:750;
+}
+.nb-language-choice:has(:checked) { color:#fff; }
+.nb-language-choice:has(:focus-visible) { outline:2px solid #e4b7ff; outline-offset:1px; }
+.nb-language-sr {
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden;
+  clip:rect(0,0,0,0); white-space:nowrap; border:0;
+}
+@media (prefers-reduced-motion: reduce) { .nb-language-handle { transition:none; } }
+
+.nb-shell .nb-top { gap:10px; }
+.nb-language-info {
+  flex:1; min-inline-size:0; display:grid; justify-items:end; align-items:center;
+  gap:3px; text-align:end;
+}
+.nb-language-info .nb-kicker { text-align:center; }
+.nb-language-info small { color:#dfceeb; font-size:.72rem; line-height:1.2; text-wrap:balance; }
+@media (max-width:380px) {
+  .nb-shell .nb-top { gap:6px; }
+  .nb-language-info { justify-items:center; text-align:center; }
+  .nb-language-info small { font-size:.69rem; }
+}

@@ -98,7 +98,7 @@ export function matchCatalog(brief: CatalogBrief, catalog: Catalog) {
     }
     if (audience.length) {
       fit += Math.min(audience.length * 5, 15)
-      pros.push('Teme comune cu evenimentul: ' + audience.slice(0, 3).join(', ') + '.')
+      pros.push('Teme comune cu proiectul: ' + audience.slice(0, 3).join(', ') + '.')
     } else if (brief.audience) {
       risk += 10
       cons.push('Nu avem informații despre suprapunerea publicului.')

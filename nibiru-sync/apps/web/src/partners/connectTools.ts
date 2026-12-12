@@ -49,11 +49,11 @@ function summaryLine(label: string) {
   return out
 }
 
-export function reminder(item: Pick<OfferSummary, 'title' | 'partnerName'>, when: Date, now: Date) {
+export function reminder(item: Pick<OfferSummary, 'title' | 'partnerName'>, when: Date, now: Date, locale: 'ro' | 'en' = 'ro') {
   if (!(when > now)) throw new Error('Alege o dată viitoare.')
   const stamp = (value: Date) => value.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nibiru Sync//Connect//RO', 'BEGIN:VEVENT',
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SYNQ//Connect//' + locale.toUpperCase(), 'BEGIN:VEVENT',
     'UID:' + crypto.randomUUID() + '@nibiru.invalid', 'DTSTAMP:' + stamp(now), 'DTSTART:' + stamp(when),
-    'DURATION:PT15M', 'CLASS:PRIVATE', summaryLine('Revino la ' + item.partnerName + ' · ' + item.title),
+    'DURATION:PT15M', 'CLASS:PRIVATE', summaryLine((locale === 'en' ? 'Follow up with ' : 'Revino la ') + item.partnerName + ' · ' + item.title),
     'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n')
 }

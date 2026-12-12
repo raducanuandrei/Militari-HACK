@@ -95,7 +95,7 @@ function SponsorshipDeal({ brief, partner, onBack, onOffer, readOnly }: DealProp
               <p>{entry.detail}</p>
             </li>
           })}</ul>
-          <p>Un precedent explică potrivirea, nu confirmă interesul pentru evenimentul tău.</p>
+          <p>Un precedent explică potrivirea, nu confirmă interesul pentru proiectul tău.</p>
         </details>}
       </div>
       <div className="nb-deal-econ-head">

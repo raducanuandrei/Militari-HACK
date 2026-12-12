@@ -94,7 +94,6 @@ button.nb-role-tile { cursor:pointer; border-radius:20px; }
 .nb-profile-filters { display:flex; flex-wrap:wrap; align-items:center; gap:0 10px; font-size:.85rem; color:#e0c8fd; }
 .nb-profile-filters :is(a,button) { color:inherit; display:flex; align-items:center; min-height:44px; background:none; border:none; font-weight:730; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
 .nb-profile-filters button { margin-left:auto; }
-.nb-target-label { padding:0 6px; color:#e2c6ff; font-size:.85rem; font-weight:650; }
 @media (max-width:375px), (max-height:730px) {
   .nb-profile { gap:13px; }
   .nb-role-list { gap:17px; }

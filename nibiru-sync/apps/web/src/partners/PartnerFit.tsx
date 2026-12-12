@@ -1,12 +1,13 @@
+import { useLocale } from '../i18n/locale'
 import type { Brief, Partner } from './discoveryModel'
 import './partnerFit.css'
 
 // Use the catalog's own matched labels, not the requested filters: asking for
 // Trap + Rock and finding only Trap does not establish a match for Rock.
 // Older API and Pages responses use different wording for the same gap.
-function artistEvidence(partner: Partner, brief: Brief) {
-  const unknown = 'Nu avem un reper pentru aceste criterii.'
-  const unresolved = partner.cons[0] || partner.concern || 'Disponibilitate necunoscută.'
+function artistEvidence(partner: Partner, brief: Brief, t: ReturnType<typeof useLocale>['t']) {
+  const unknown = t('Nu avem un reper pentru aceste criterii.', 'No evidence for these criteria.')
+  const unresolved = partner.cons[0] || partner.concern || t('Disponibilitate necunoscută.', 'Availability unknown.')
   if (partner.live) {
     return { pro: partner.pros[0] || partner.category || unknown, con: unresolved }
   }
@@ -22,16 +23,17 @@ function artistEvidence(partner: Partner, brief: Brief) {
     'Niciunul dintre genurile alese nu e documentat aici.',
     'Genul ales nu este documentat în acest profil.',
   ].includes(unresolved)) {
-    return { pro, con: 'Gen nedocumentat aici: ' + brief.genres.join(', ') + '.' }
+    return { pro, con: t('Gen nedocumentat aici: ', 'Genre not documented here: ') + brief.genres.join(', ') + '.' }
   }
   if (brief.city && unresolved === 'Nu avem un precedent local pentru orașul ales.') {
-    return { pro, con: 'Catalogul nu confirmă apariții în ' + brief.city + '.' }
+    return { pro, con: t('Catalogul nu confirmă apariții în ', 'No documented appearances in ') + brief.city + '.' }
   }
   return { pro, con: unresolved }
 }
 
 export function ArtistFit({ partner, brief, report = false }: { partner: Partner; brief: Brief; report?: boolean }) {
-  const { pro, con } = artistEvidence(partner, brief)
+  const { t } = useLocale()
+  const { pro, con } = artistEvidence(partner, brief, t)
   // Catalog suggestions may include a second sentence with the concrete
   // booking question. Surface it instead of repeating an unknown contact or a
   // date already on the card. Do not reinterpret free-form Gemini text.
@@ -41,13 +43,13 @@ export function ArtistFit({ partner, brief, report = false }: { partner: Partner
   return <>
     <div className="nb-procontra nb-artist-fit">
       <div className="nb-reason"><h3>PRO</h3><p>{pro}</p></div>
-      <div className="nb-reason"><h3>CONTRA</h3><p>{ask ? question : con}</p></div>
-      {partner.activation && <div className="nb-reason"><h3>IDEE</h3><p>{report && !ask ? partner.activation : idea}</p></div>}
+      <div className="nb-reason"><h3>{t('CONTRA', 'CON')}</h3><p>{ask ? question : con}</p></div>
+      {partner.activation && <div className="nb-reason"><h3>{t('IDEE', 'IDEA')}</h3><p>{report && !ask ? partner.activation : idea}</p></div>}
     </div>
     {report && partner.evidence[0]?.detail && <p className="nb-small">{partner.evidence[0].detail}</p>}
     <div className="nb-artist-terms">
-      <span>{partner.costEur === null ? 'Onorariu necunoscut' : 'Onorariu: ' + partner.costEur.toLocaleString('ro-RO') + ' €'}</span>
-      <span>{partner.contactUrl ? 'Pagină de contact' : 'Contact neconfirmat'}</span>
+      <span>{partner.costEur === null ? t('Onorariu necunoscut', 'Fee unknown') : t('Onorariu: ', 'Fee: ') + partner.costEur.toLocaleString(t('ro-RO', 'en-GB')) + ' €'}</span>
+      <span>{partner.contactUrl ? t('Pagină de contact', 'Contact page') : t('Contact neconfirmat', 'Contact unconfirmed')}</span>
     </div>
   </>
 }

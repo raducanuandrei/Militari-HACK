@@ -100,7 +100,7 @@ def page(*, configured: bool, signed_in: bool, allowed: bool, live_ready: bool) 
         content = FORM + f'<script nonce="{nonce}">{SCRIPT}</script>'
     return HTMLResponse(
         f'''<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nibiru Sync · Cercetare live</title><style nonce="{nonce}">{STYLE}</style><main><small>NIBIRU SYNC · PILOT PRIVAT</small>
+<title>SYNQ · Cercetare live</title><style nonce="{nonce}">{STYLE}</style><main><small>SYNQ · PILOT PRIVAT</small>
 <h1>Cercetare live</h1>{content}</main></html>''',
         headers={
             "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow",

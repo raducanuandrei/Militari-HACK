@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronRight, Pencil } from 'lucide-react'
+import { useLocale } from '../i18n/locale'
+import { text } from '../i18n/messages'
+import { optionLabel } from '../i18n/options'
 import { ConnectInbox as Inbox } from './ConnectInbox'
 import { GmailConnection } from './GmailOutreach'
 import { projectAsset } from './previewMode'
@@ -8,12 +11,8 @@ import { profileNameLimit, validProfile, type PartnerProfile } from './profileSe
 import { WatchInbox } from './Watch'
 import './tabBar.css'
 
-const tabs = [
-  { id: 'discover', label: 'Descoperă' },
-  { id: 'connect', label: 'Connect' },
-  { id: 'profile', label: 'Profil' },
-] as const
-export type PartnerTab = typeof tabs[number]['id']
+const tabs = ['discover', 'connect', 'profile'] as const
+export type PartnerTab = typeof tabs[number]
 
 // Orbit, linked speech bubbles and a profile with a small orbital accent.
 function TabIcon({ id }: { id: PartnerTab }) {
@@ -34,6 +33,7 @@ function TabIcon({ id }: { id: PartnerTab }) {
 }
 
 export function PartnerTabs({ current }: { current: PartnerTab }) {
+  const { locale, t } = useLocale()
   const dock = useRef<HTMLElement>(null)
   useEffect(() => {
     const viewport = window.visualViewport
@@ -44,23 +44,24 @@ export function PartnerTabs({ current }: { current: PartnerTab }) {
     viewport.addEventListener('resize', resize)
     return () => viewport.removeEventListener('resize', resize)
   }, [])
-  return <nav ref={dock} className="nb-tabs" aria-label="Navigare principală">
-    {tabs.map(({ id, label }) => <a key={id} href={'#' + id} aria-current={current === id ? 'page' : undefined}>
-      <TabIcon id={id} /><span>{label}</span>
+  return <nav ref={dock} className="nb-tabs" aria-label={t('Navigare principală', 'Main navigation')}>
+    {tabs.map(id => <a key={id} href={'#' + id} aria-current={current === id ? 'page' : undefined}>
+      <TabIcon id={id} /><span>{text(locale, `nav.${id}`)}</span>
     </a>)}
   </nav>
 }
 
 export function ConnectView({ authenticated, resume, visible = true }: { authenticated: boolean; resume: string; visible?: boolean }) {
+  const { t } = useLocale()
   return <section className="nb-destination" aria-labelledby="nb-connect-title">
     <h1 id="nb-connect-title" tabIndex={-1} data-nb-focus>Connect</h1>
     <div className="nb-destination-panel">
       <div className="nb-destination-title"><TabIcon id="connect" />
-        <h2>{authenticated ? 'Ofertele tale' : 'Începe o colaborare'}</h2>
+        <h2>{authenticated ? t('Ofertele tale', 'Your offers') : t('Începe o colaborare', 'Start a partnership')}</h2>
       </div>
       {authenticated ? <Inbox visible={visible} /> : <>
-        <p>Găsește un partener în Descoperă. Din raportul lui poți pregăti o invitație.</p>
-        <p className="nb-small">Ofertele private nu sunt disponibile în această sesiune. Nu se trimite niciun mesaj.</p>
+        <p>{t('Găsește un partener în Descoperă. Din raportul lui poți pregăti o invitație.', 'Find a partner in Discover, then prepare an invitation from their report.')}</p>
+        <p className="nb-small">{t('Ofertele private nu sunt disponibile în această sesiune. Nu se trimite niciun mesaj.', 'Private offers are unavailable in this session. No messages will be sent.')}</p>
       </>}
       <a className="nb-button nb-primary" href="#discover">{resume}</a>
     </div>
@@ -68,7 +69,7 @@ export function ConnectView({ authenticated, resume, visible = true }: { authent
   </section>
 }
 
-const roles = {
+const rolesRo = {
   brand: {
     name: 'Brand', description: 'Companie, echipă sau festival',
     label: 'Numele brandului', niche: 'În ce domeniu activezi?',
@@ -85,6 +86,24 @@ const roles = {
     goal: 'Ce urmărești cu următoarea campanie?',
   },
 } as const
+
+const rolesEn: Record<PartnerProfile['role'], Record<keyof typeof rolesRo.brand, string>> = {
+  brand: {
+    name: 'Brand', description: 'Company, team or festival',
+    label: 'Brand name', niche: 'What industry are you in?',
+    goal: 'What do you want from this partnership?',
+  },
+  artist: {
+    name: 'Artist', description: 'Music or live performance',
+    label: 'Stage name', niche: 'What kind of event interests you?',
+    goal: 'What would you like a partner to offer?',
+  },
+  creator: {
+    name: 'Creator', description: 'Videos, podcasts or posts',
+    label: 'Channel name', niche: 'What is your content about?',
+    goal: 'What is your goal for your next campaign?',
+  },
+}
 
 function RoleArt({ role }: Pick<PartnerProfile, 'role'>) {
   return <svg className="nb-role-art" width="72" height="72" viewBox="0 0 72 72" fill="none" stroke="currentColor"
@@ -118,6 +137,8 @@ type ProfileProps = {
 }
 
 export function ProfileView({ profile, storageFailed, onSave, onSkip, welcome, showMail, resume }: ProfileProps) {
+  const { locale, t } = useLocale()
+  const roles = locale === 'en' ? rolesEn : rolesRo
   const [draft, setDraft] = useState<PartnerProfile | null>(profile)
   const [editing, setEditing] = useState(!profile)
   const [invalid, setInvalid] = useState(false)
@@ -131,13 +152,13 @@ export function ProfileView({ profile, storageFailed, onSave, onSkip, welcome, s
   const role = draft && roles[draft.role]
   return <section className="nb-destination nb-profile" aria-labelledby="nb-profile-title">
     <div>
-      {editing && <p className="nb-kicker">Pasul {draft ? 2 : 1} din 2 · Profil</p>}
+      {editing && <p className="nb-kicker">{text(locale, draft ? 'profile.step2' : 'profile.step1')}</p>}
       <h1 id="nb-profile-title" ref={title} tabIndex={-1} data-nb-focus>
-        {!editing ? 'Profilul tău' : !draft ? 'Cine ești?' : 'Completează profilul'}
+        {!editing ? t('Profilul tău', 'Your profile') : !draft ? text(locale, 'profile.title') : t('Completează profilul', 'Complete your profile')}
       </h1>
-      {editing && <p>{!draft ? 'Alege rolul tău, apoi spune-ne ce cauți într-o colaborare.'
-        : welcome ? 'Pornim căutarea cu nișa și obiectivul tău. Le poți schimba oricând.' : 'Poți aplica nișa și obiectivul în Descoperă.'}</p>}
-      {storageFailed && <p role="status" className="nb-alert">Browserul a blocat salvarea. Schimbarea e valabilă doar până reîncarci pagina.</p>}
+      {editing && <p>{!draft ? text(locale, 'profile.help')
+        : welcome ? t('Pornim căutarea cu nișa și obiectivul tău. Le poți schimba oricând.', 'Your search starts with your niche and goal. You can change them at any time.') : t('Poți aplica nișa și obiectivul în Descoperă.', 'You can apply your niche and goal in Discover.')}</p>}
+      {storageFailed && <p role="status" className="nb-alert">{t('Browserul a blocat salvarea. Schimbarea e valabilă doar până reîncarci pagina.', 'Your browser blocked saving. Changes will be lost on reload.')}</p>}
     </div>
     {!editing && profile ? <>
       <div className="nb-destination-panel">
@@ -146,12 +167,12 @@ export function ProfileView({ profile, storageFailed, onSave, onSkip, welcome, s
           <div><h2>{profile.name}</h2><p>{roles[profile.role].name}</p></div>
         </div>
         <dl className="nb-profile-summary">
-          <div><dt>Nișă</dt><dd>{profile.category}</dd></div>
-          <div><dt>Obiectiv</dt><dd>{profile.goal}</dd></div>
+          <div><dt>{t('Nișă', 'Niche')}</dt><dd>{optionLabel(locale, profile.category)}</dd></div>
+          <div><dt>{t('Obiectiv', 'Goal')}</dt><dd>{optionLabel(locale, profile.goal)}</dd></div>
         </dl>
-        <button className="nb-button" type="button" onClick={() => edit(profile)}><Pencil size={17} aria-hidden="true"/> Editează profilul</button>
-        <p className="nb-small">Profil local pentru această filă. Nu se sincronizează cu contul. Editarea nu schimbă ofertele în lucru.</p>
-        <button type="button" className="nb-prompt-link" onClick={() => { onSave(null); edit(null) }}>Șterge profilul local</button>
+        <button className="nb-button" type="button" onClick={() => edit(profile)}><Pencil size={17} aria-hidden="true"/> {text(locale, 'profile.change')}</button>
+        <p className="nb-small">{t('Profil local pentru această filă. Nu se sincronizează cu contul. Editarea nu schimbă ofertele în lucru.', 'This profile stays in this tab. It does not sync to your account or change offers in progress.')}</p>
+        <button type="button" className="nb-prompt-link" onClick={() => { onSave(null); edit(null) }}>{t('Șterge profilul local', 'Delete local profile')}</button>
       </div>
       <a className="nb-button nb-primary" href="#discover">{resume} <ArrowRight size={18} aria-hidden="true" /></a>
     </> : draft && role ? <form className="nb-destination-panel" onSubmit={event => {
@@ -167,26 +188,26 @@ export function ProfileView({ profile, storageFailed, onSave, onSkip, welcome, s
       title.current?.focus()
     }}>
       <button className="nb-role-tile" type="button" onClick={() => edit(null)}>
-        <RoleArt role={draft.role}/><span><strong>{role.name}</strong><small>Schimbă rolul</small></span><ChevronRight aria-hidden="true" />
+        <RoleArt role={draft.role}/><span><strong>{role.name}</strong><small>{t('Schimbă rolul', 'Change role')}</small></span><ChevronRight aria-hidden="true" />
       </button>
       <label>{role.label}
         <input className="nb-input" required value={draft.name} maxLength={profileNameLimit} autoComplete="off"
           aria-invalid={invalid} aria-describedby={invalid ? 'nb-invalid-name' : undefined}
           onChange={event => { setInvalid(false); setDraft({ ...draft, name: event.target.value }) }}/>
       </label>
-      {invalid && <p id="nb-invalid-name" role="alert" className="nb-alert">Scrie un nume de cel mult {profileNameLimit} de caractere, nu doar spații.</p>}
+      {invalid && <p id="nb-invalid-name" role="alert" className="nb-alert">{t(`Scrie un nume de cel mult ${profileNameLimit} de caractere, nu doar spații.`, `Enter a name of up to ${profileNameLimit} characters, not just spaces.`)}</p>}
       <label>{role.niche}
         <select className="nb-input" value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })}>
-          {categories.map(category => <option key={category}>{category}</option>)}
+          {categories.map(category => <option key={category} value={category}>{optionLabel(locale, category)}</option>)}
         </select>
       </label>
       <label>{role.goal}
         <select className="nb-input" value={draft.goal} onChange={event => setDraft({ ...draft, goal: event.target.value })}>
-          {goals.map(goal => <option key={goal}>{goal}</option>)}
+          {goals.map(goal => <option key={goal} value={goal}>{optionLabel(locale, goal)}</option>)}
         </select>
       </label>
-      <p className="nb-small">Profilul se păstrează în această filă, inclusiv după reîncărcare. Numele și rolul nu ajung la Gemini sau la parteneri.</p>
-      <button className="nb-button nb-primary" type="submit">{welcome ? 'Salvează și continuă' : 'Salvează profilul'} <ArrowRight size={18} aria-hidden="true" /></button>
+      <p className="nb-small">{t('Profilul se păstrează în această filă, inclusiv după reîncărcare. Numele și rolul nu ajung la Gemini sau la parteneri.', 'Your profile stays in this tab, even after reloading. We do not send your name or role to Gemini or partners.')}</p>
+      <button className="nb-button nb-primary" type="submit">{welcome ? t('Salvează și continuă', 'Save and continue') : text(locale, 'profile.save')} <ArrowRight size={18} aria-hidden="true" /></button>
     </form> : <div className="nb-role-list">
       {(Object.keys(roles) as PartnerProfile['role'][]).map(key =>
         <button type="button" key={key} className="nb-role-tile" onClick={() => edit(
@@ -198,8 +219,8 @@ export function ProfileView({ profile, storageFailed, onSave, onSkip, welcome, s
           <ChevronRight size={22} aria-hidden="true" />
         </button>)}
     </div>}
-    {editing && (profile ? <button className="nb-prompt-link" type="button" onClick={() => { setEditing(false); setDraft(profile) }}>Anulează</button>
-      : welcome ? <button type="button" className="nb-prompt-link" onClick={onSkip}>Continuă fără profil</button>
+    {editing && (profile ? <button className="nb-prompt-link" type="button" onClick={() => { setEditing(false); setDraft(profile) }}>{text(locale, 'shared.cancel')}</button>
+      : welcome ? <button type="button" className="nb-prompt-link" onClick={onSkip}>{text(locale, 'profile.skip')}</button>
       : <a className="nb-prompt-link" href="#discover">{resume}</a>)}
     {showMail && <GmailConnection />}
   </section>

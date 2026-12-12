@@ -31,6 +31,13 @@ describe('sponsorship discovery adapter', () => {
     expect(briefPayload(draft)).not.toHaveProperty('profile')
     expect(livePayload(draft)).not.toHaveProperty('profile')
   })
+  it('keeps API placeholders and event-only assumptions out of an untitled collaboration', () => {
+    const partner = asDiscovery({ mode: 'catalog', partners: [example] }).partners[0]
+    const message = invitation({ ...blankBrief, targetKind: 'creator', city: 'Online' }, partner)
+    expect(message).toContain('Online')
+    expect(message).not.toMatch(/eveniment|fără nume|\nEchipa /i)
+    expect(invitation(blankBrief, partner)).not.toContain(':\n\n')
+  })
   it('trims input without mutating the preserved draft', () => {
     const form = { ...blankBrief, title: ' Cursa de seară ', audience: '  Alergători  ' }
     expect(briefPayload(form)).toMatchObject({ title: 'Cursa de seară', audience: 'Alergători' })
@@ -115,7 +122,7 @@ describe('Partner types and outreach', () => {
     expect(message).not.toContain('Sursa')
     expect(message).not.toContain('12345')
     expect(invitation({ ...brief, targetKind:'artist', artistType:'dj' }, partner)).toContain('set DJ')
-    expect(invitation({ ...brief, targetKind:'creator' }, partner)).toContain('material despre eveniment')
+    expect(invitation({ ...brief, targetKind:'creator' }, partner)).toContain('material despre proiect')
   })
 })
 

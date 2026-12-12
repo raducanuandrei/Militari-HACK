@@ -213,10 +213,10 @@ export function tidyBrief(brief: Brief): Brief {
   }
 }
 
-// Keep the event field empty while editing; the API requires a nonempty title.
-export function submittedBrief(brief: Brief): Brief {
+// Keep the old API placeholder on the wire, never in the editor or invitation.
+export function submittedBrief(brief: Brief, fallback = 'Eveniment fără nume'): Brief {
   const clean = tidyBrief(brief)
-  return { ...clean, title: clean.title || 'Eveniment fără nume' }
+  return { ...clean, title: clean.title || fallback }
 }
 
 export function briefPayload(brief: Brief) {
@@ -264,7 +264,7 @@ const sponsorshipIdeas: Record<string, string> = {
   'Apă și hidratare': 'un punct de hidratare pentru participanți, cu distribuția apei organizată împreună',
   'Retail alimentar': 'o zonă de degustare unde participanții pot descoperi produsele voastre',
   'Telecom și tehnologie': 'o zonă de conectivitate unde participanții pot testa tehnologia voastră',
-  'Plăți': 'o activare dedicată plăților fără numerar la eveniment',
+  'Plăți': 'o campanie dedicată plăților fără numerar',
   'Servicii financiare': 'o experiență interactivă pentru participanți, cu un spațiu dedicat brandului vostru',
   'Echipament sportiv': 'un stand unde participanții pot testa echipamente sportive',
   'Retail sportiv': 'un cod de reducere la echipament pentru participanți',
@@ -278,11 +278,12 @@ export function eventLabel(brief: Brief) {
 }
 
 export function invitation(brief: Brief, partner: Partner) {
-  const idea = sponsorshipIdeas[partner.category] ?? 'o activare a brandului vostru la eveniment'
+  const idea = sponsorshipIdeas[partner.category] ?? 'o campanie comună pentru promovarea brandului vostru'
+  const details = eventLabel(brief)
   const proposal = brief.targetKind === 'brand'
     ? `Vă propunem ${idea}. Cu cine putem discuta despre contribuția fiecărei echipe și promovarea parteneriatului?`
     : brief.targetKind === 'creator'
-      ? 'Ne-ar plăcea să realizăm împreună un material despre eveniment. Ne puteți spune ce format ați propune, care ar fi onorariul și unde am putea publica materialul?'
+      ? 'Ne-ar plăcea să realizăm împreună un material despre proiect. Ne puteți spune ce format ați propune, care ar fi onorariul și unde am putea publica materialul?'
       : `Ne-ar plăcea să includem în program ${brief.artistType === 'dj' ? 'un set DJ' : brief.artistType === 'comedian' ? 'un moment de stand-up' : 'o apariție live'}. Ne puteți confirma disponibilitatea, onorariul și cerințele tehnice?`
-  return `Bună, echipa ${partner.name}!\n\nVă invităm să colaborăm la următorul eveniment:\n${eventLabel(brief)}\n\n${proposal}\n\nMulțumim,\nEchipa ${brief.title}`
+  return `Bună, echipa ${partner.name}!\n\nNe-ar interesa o colaborare${details ? ':\n' + details : '.'}\n\n${proposal}\n\nMulțumim${brief.title ? ',\nEchipa ' + brief.title : '!'}`
 }

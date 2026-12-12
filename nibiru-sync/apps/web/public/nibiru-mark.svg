@@ -1,5 +1,5 @@
 <!-- NsLogo from NibiruSync.html, codecode13542/de1b956. Standalone image with local paint IDs. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="Nibiru Sync">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="SYNQ">
   <defs>
     <radialGradient id="ns-bg" cx="30%" cy="22%" r="85%">
       <stop offset="0%" stop-color="#25034E"/><stop offset="58%" stop-color="#0F0320"/><stop offset="100%" stop-color="#07020F"/>

@@ -1,6 +1,10 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Calendar, ChevronRight, CircleAlert, Coins, Globe, LoaderCircle, MapPin, Mic, SlidersHorizontal, UsersRound, X, Plus, Store, Video } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Calendar, ChevronRight, CircleAlert, Coins, Globe, LoaderCircle, MapPin, Mic, SlidersHorizontal, UsersRound, X, Plus, Store, Video } from 'lucide-react'
+import { LanguageSwitch } from '../i18n/LanguageSwitch'
+import { useLocale, type Locale } from '../i18n/locale'
+import { text } from '../i18n/messages'
+import { localizedOptions, optionLabel } from '../i18n/options'
 import type { DealOfferDraft } from './Deal'
 import Deal from './Deal'
 import { OfferComposer, OfferOwner, OfferRecipient } from './Offer'
@@ -26,10 +30,15 @@ import './discover.css'
 export type { Brief, Evidence, Partner } from './discoveryModel'
 
 const Legacy = lazy(() => import('../App'))
-const targetLabels: Record<TargetKind, string> = { brand: 'Branduri', artist: 'Artiști', creator: 'Creatori' }
-const searchTarget = Object.keys(targetLabels) as TargetKind[]
-function formattedDay(date: string) {
-  return new Date(date + 'T12:00:00Z').toLocaleDateString('ro-RO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const searchTarget: TargetKind[] = ['brand', 'artist', 'creator']
+const targets = {
+  ro: { brand: 'Branduri', artist: 'Artiști', creator: 'Creatori' },
+  en: { brand: 'Brands', artist: 'Artists', creator: 'Creators' },
+}
+type Copy = [ro: string, en: string]
+
+function formattedDay(date: string, locale: Locale) {
+  return new Date(date + 'T12:00:00Z').toLocaleDateString(locale === 'ro' ? 'ro-RO' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
 
 const loginDraftKey = 'nb_login_draft_v2'
@@ -37,18 +46,23 @@ const citySuggestions = ['Costinești', 'București', 'Cluj-Napoca', 'Constanța
 type UpdateBrief = <K extends keyof Brief>(key: K, value: Brief[K]) => void
 
 function Frame({ children, privateMode = false, pilot = false }: { children: ReactNode; privateMode?: boolean; pilot?: boolean }) {
+  const { locale, setLocale, t } = useLocale()
   return (
     <div className="nb-shell">
       <header className="nb-top">
-        <a className="nb-brand" href={privateMode ? './' : '#discover'} aria-label="Nibiru Sync, acasă">
+        <a className="nb-brand" href={privateMode ? './' : '#discover'} aria-label={t('SYNQ, acasă', 'SYNQ, home')}>
           <img width="40" height="40" src={projectAsset('nibiru-mark.svg')} alt="" />
-          Nibiru Sync
+          SYNQ
         </a>
-        <span className="nb-kicker">{STATIC_PREVIEW ? 'PREVIEW PUBLIC' : pilot ? 'PILOT PRIVAT' : privateMode ? 'Ofertă privată' : 'B2B'}</span>
+        <div className="nb-language-info">
+          <span className="nb-kicker">{STATIC_PREVIEW ? t('PREVIEW PUBLIC', 'PUBLIC PREVIEW') : pilot ? t('PILOT PRIVAT', 'PRIVATE PILOT') : privateMode ? t('Ofertă privată', 'Private offer') : 'B2B'}</span>
+          {locale === 'en' && <small lang="en" role="note">Some text is in Romanian</small>}
+        </div>
+        <LanguageSwitch locale={locale} onChange={setLocale} />
       </header>
       <main className="nb-main">
-        {STATIC_PREVIEW && <p className="nb-pages-banner" role="note">Preview public: explorezi catalogul și simulezi colaborări în browser. Nu există conturi, oferte partajate sau trimitere de mesaje. Nu introduce date confidențiale.</p>}
-        {pilot && <p className="nb-pages-banner" role="note">Poți căuta parteneri și simula oferte. Trimiterea, linkurile private și alertele sunt dezactivate în pilot.</p>}
+        {STATIC_PREVIEW && <p className="nb-pages-banner" role="note">{t('Preview public: explorezi catalogul și simulezi colaborări în browser. Nu există conturi, oferte partajate sau trimitere de mesaje. Nu introduce date confidențiale.', 'Public preview: explore the catalog and simulate partnerships in your browser. Accounts, shared offers and messaging are unavailable. Do not enter confidential data.')}</p>}
+        {pilot && <p className="nb-pages-banner" role="note">{t('Poți căuta parteneri și simula oferte. Trimiterea, linkurile private și alertele sunt dezactivate în pilot.', 'You can find partners and simulate offers. Sending, private links and alerts are disabled in this pilot.')}</p>}
         {children}
       </main>
     </div>
@@ -63,21 +77,32 @@ function InputRow({ icon, label, children }: { icon: ReactNode; label: string; c
   </label>
 }
 
+// Search displayed labels, but submit the original catalog vocabulary even
+// when a preference is typed directly and the user skips the suggestions.
+function catalogTerms(kind: TargetKind, typed: string) {
+  return typed.split(/[,;/]/).map(value => {
+    const key = genreKey(value)
+    return interestsByKind[kind].find(choice => genreKey(optionLabel('en', choice)) === key) ?? value
+  }).join(',')
+}
+
 function GenrePicker({ brief, update }: { brief: Brief; update: UpdateBrief }) {
+  const { locale, t } = useLocale()
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(-1)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const chosen = brief.genres
   const term = genreKey(brief.genre)
-  const options = interestsByKind[brief.targetKind].filter(option => genreKey(option).includes(term) && !chosen.includes(option))
-  const duplicate = chosen.some(g => genreKey(g) === term)
+  const options = interestsByKind[brief.targetKind].filter(option => !chosen.includes(option) &&
+    (genreKey(option).includes(term) || genreKey(optionLabel(locale, option)).includes(term)))
+  const duplicate = chosen.some(g => genreKey(g) === term || genreKey(optionLabel(locale, g)) === term)
   const atLimit = chosen.length >= maxGenres
   const expanded = open && !atLimit
   const active = highlight < options.length ? highlight : -1
 
   function commit(value: string) {
-    const next = mergedGenres(chosen, value)
+    const next = mergedGenres(chosen, catalogTerms(brief.targetKind, value))
     if (next.length > maxGenres || (brief.targetKind === 'brand' && next.some(value => !interestsByKind.brand.includes(value)))) return
     update('genres', next)
     update('genre', '')
@@ -123,9 +148,9 @@ function GenrePicker({ brief, update }: { brief: Brief; update: UpdateBrief }) {
     else if (top + option.offsetHeight > box.clientHeight) box.scrollTop += top + option.offsetHeight - box.clientHeight
   }, [expanded, active])
 
-  const label = { artist: 'Gen', brand: 'Domeniul brandului', creator: 'Tema conținutului' }[brief.targetKind]
+  const label = { artist: t('Gen', 'Genre'), brand: t('Domeniul brandului', 'Brand category'), creator: t('Tema conținutului', 'Content topic') }[brief.targetKind]
   const icon = { artist: <Mic />, brand: <Store />, creator: <Video /> }[brief.targetKind]
-  const hint = { artist: 'Ex. Trap, Hip-hop', brand: 'Ex. Hidratare, Telecom', creator: 'Ex. Video, Gaming' }[brief.targetKind]
+  const hint = { artist: t('Ex. Trap, Hip-hop', 'e.g. Trap, Hip-hop'), brand: t('Ex. Hidratare, Telecom', 'e.g. Hydration, Telecom'), creator: t('Ex. Video, Gaming', 'e.g. Video, Gaming') }[brief.targetKind]
   return <div className="nb-genre-picker" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setHighlight(-1) }
   }}>
@@ -133,21 +158,21 @@ function GenrePicker({ brief, update }: { brief: Brief; update: UpdateBrief }) {
       <input ref={input} role="combobox" aria-label={label} aria-autocomplete="list" aria-expanded={expanded}
         aria-controls="nb-genres" aria-activedescendant={expanded && active >= 0 ? 'nb-genre-' + active : undefined}
         autoComplete="off" maxLength={60} readOnly={atLimit} enterKeyHint="done"
-        placeholder={atLimit ? '8 selectate' : chosen.length ? 'Adaugă o preferință' : hint}
+        placeholder={atLimit ? t('8 selectate', '8 selected') : chosen.length ? t('Adaugă o preferință', 'Add a preference') : hint}
         value={brief.genre} onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
         onChange={event => { update('genre', event.target.value); setOpen(true); setHighlight(-1) }}
         onKeyDown={keydown} />
     </InputRow>
-    {chosen.length > 0 && <div className="nb-genres" aria-label="Preferințe selectate">
-      {chosen.map(value => <button key={value} type="button" aria-label={'Elimină ' + value} onClick={() => remove(value)}>{value}<X size={15} aria-hidden="true" /></button>)}
+    {chosen.length > 0 && <div className="nb-genres" aria-label={t('Preferințe selectate', 'Selected preferences')}>
+      {chosen.map(value => <button key={value} type="button" aria-label={t('Elimină ', 'Remove ') + optionLabel(locale, value)} onClick={() => remove(value)}>{optionLabel(locale, value)}<X size={15} aria-hidden="true" /></button>)}
     </div>}
-    <div id="nb-genres" className="nb-genres-list" role="listbox" aria-label="Sugestii" ref={list} hidden={!expanded}>
+    <div id="nb-genres" className="nb-genres-list" role="listbox" aria-label={t('Sugestii', 'Suggestions')} ref={list} hidden={!expanded}>
       {options.map((option, i) => <button type="button" key={option} tabIndex={-1} role="option" aria-selected={i === active} id={'nb-genre-' + i}
-        onMouseDown={event => event.preventDefault()} onClick={() => commit(option)}>{option}<Plus size={16} aria-hidden="true" /></button>)}
-      {!options.length && duplicate && <span className="nb-small">Ai selectat deja această opțiune.</span>}
-      {!options.length && !duplicate && term && brief.targetKind === 'brand' && <span className="nb-small">Domeniu necunoscut. Alege unul din listă.</span>}
+        onMouseDown={event => event.preventDefault()} onClick={() => commit(option)}>{optionLabel(locale, option)}<Plus size={16} aria-hidden="true" /></button>)}
+      {!options.length && duplicate && <span className="nb-small">{t('Ai selectat deja această opțiune.', 'You already selected this option.')}</span>}
+      {!options.length && !duplicate && term && brief.targetKind === 'brand' && <span className="nb-small">{t('Domeniu necunoscut. Alege unul din listă.', 'Unknown category. Choose one from the list.')}</span>}
       {!options.length && !duplicate && term && brief.targetKind !== 'brand' && <button type="button" tabIndex={-1} role="option" aria-selected="false"
-        onMouseDown={event => event.preventDefault()} onClick={() => commit(brief.genre)}>Adaugă „{brief.genre}”<Plus size={16} aria-hidden="true" /></button>}
+        onMouseDown={event => event.preventDefault()} onClick={() => commit(brief.genre)}>{t(`Adaugă „${brief.genre}”`, `Add “${brief.genre}”`)}<Plus size={16} aria-hidden="true" /></button>}
     </div>
   </div>
 }
@@ -218,16 +243,23 @@ function DiscoveryForm({ compare, profile, applyProfile, liveAvailable, live, so
   login: boolean
   rememberBrief: () => void
 }) {
+  const { locale, t } = useLocale()
   const form = useBriefKeyboard()
+  const searchLabel = {
+    artist: text(locale, 'discover.searchArtists'),
+    brand: text(locale, 'discover.searchBrands'),
+    creator: text(locale, 'discover.searchCreators'),
+  }[brief.targetKind]
+  const suggestedCategory = brief.artistType === 'comedian' ? categories[4] : categories[0]
   const providerId = live ? 'live' : 'research'
-  const sourceLabel = live ? 'Wikidata · ' + liveMarkets[market] : 'catalog'
+  const sourceLabel = live ? 'Wikidata · ' + optionLabel(locale, liveMarkets[market]) : 'catalog'
   return (
     <form ref={form} className="nb-brief" id="brief" onSubmit={submit} aria-busy={pending}>
       <div className="nb-intro">
-        <h1 tabIndex={-1} data-nb-focus>Găsește următorul partener</h1>
-        <p>Compară propunerile pentru campania sau evenimentul tău. Vezi ce se potrivește, ce merită verificat și cum să începi discuția.</p>
+        <h1 tabIndex={-1} data-nb-focus>{text(locale, 'discover.title')}</h1>
+        <p>{text(locale, 'discover.description')} {t('Vezi ce se potrivește, ce merită verificat și cum să începi discuția.', 'See who fits, what to check and how to start a conversation.')}</p>
         <button type="button" className="nb-button nb-plan-entry" onClick={compare} disabled={pending}>
-          Compară strategii <ArrowRight size={18} aria-hidden="true"/>
+          {text(locale, 'strategy.open')} <ArrowRight size={18} aria-hidden="true"/>
         </button>
         <picture className="nb-stage-photo">
           <source type="image/webp" srcSet={projectAsset('festival.webp')} />
@@ -236,80 +268,80 @@ function DiscoveryForm({ compare, profile, applyProfile, liveAvailable, live, so
         {profile && <div className="nb-profile-filters">
           <a href="#profile">{profile.name || { brand: 'Brand', creator: 'Creator', artist: 'Artist' }[profile.role]} <ChevronRight size={14} aria-hidden="true" /></a>
           {profile.category !== brief.category || profile.goal !== brief.goal
-            ? <button type="button" disabled={pending} onClick={applyProfile}>Aplică filtrele din profil</button>
-            : <span>{profile.category} · {profile.goal}</span>}
+            ? <button type="button" disabled={pending} onClick={applyProfile}>{t('Aplică filtrele din profil', 'Apply profile filters')}</button>
+            : <span>{optionLabel(locale, profile.category)} · {optionLabel(locale, profile.goal)}</span>}
         </div>}
       </div>
       <div className="nb-fields">
       <label className="nb-title-row">
-        <span className="nb-label">Numele evenimentului <small>(opțional)</small></span>
-        <input className="nb-title" aria-label="Numele evenimentului" name="eventName" placeholder="Ex. Festivalul de vară" autoComplete="off" maxLength={120} value={brief.title} onChange={(event) => update('title', event.target.value)} />
+        <span className="nb-label">{text(locale, 'discover.name')} <small>{t('(opțional)', '(optional)')}</small></span>
+        <input className="nb-title" aria-label={text(locale, 'discover.name')} name="eventName" placeholder={t('Ex. Campanie de vară', 'e.g. Summer campaign')} autoComplete="off" maxLength={120} value={brief.title} onChange={(event) => update('title', event.target.value)} />
       </label>
       <fieldset className="nb-segments">
-        <legend className="nb-target-label">Ce partener cauți?</legend>
+        <legend className="sr-only">{t('Ce partener cauți?', 'Who are you looking for?')}</legend>
         {searchTarget.map(target => (
           <label key={target}><input type="radio" name="target" checked={brief.targetKind === target} onChange={() => update('targetKind', target)} />
-            <span>{targetLabels[target]}</span></label>
+            <span>{targets[locale][target]}</span></label>
         ))}
       </fieldset>
       {!login && liveAvailable && <fieldset className="nb-segments nb-source" disabled={pending}>
-        <legend>Unde cauți?</legend>
+        <legend>{t('Unde cauți?', 'Where should we search?')}</legend>
         <label><input type="radio" name="source" checked={live} onChange={() => source(true)} /><span>LIVE · Gemini</span></label>
-        <label><input type="radio" name="source" checked={!live} onChange={() => source(false)} /><span>Catalog local</span></label>
+        <label><input type="radio" name="source" checked={!live} onChange={() => source(false)} /><span>{text(locale, 'discover.catalog')}</span></label>
       </fieldset>}
       {!login && live && <div className="nb-live-market">
-        <InputRow icon={<Globe />} label="Piața partenerilor">
-          <select aria-label="Piața partenerilor" aria-describedby="nb-market-note" value={market} disabled={pending} onChange={(event) => selectMarket(event.target.value)}>
-            {Object.entries(liveMarkets).map(([code, label]) => <option value={code} key={code}>{label}</option>)}
+        <InputRow icon={<Globe />} label={t('Piața partenerilor', 'Partner market')}>
+          <select aria-label={t('Piața partenerilor', 'Partner market')} aria-describedby="nb-market-note" value={market} disabled={pending} onChange={(event) => selectMarket(event.target.value)}>
+            {Object.entries(liveMarkets).map(([code, label]) => <option value={code} key={code}>{optionLabel(locale, label)}</option>)}
           </select>
         </InputRow>
-        <p id="nb-market-note" className="nb-small">Alegi țara în care cauți parteneri. Locația evenimentului rămâne neschimbată.</p>
+        <p id="nb-market-note" className="nb-small">{t('Alegi țara în care cauți parteneri. Locația proiectului rămâne neschimbată.', 'Choose the country to search for partners in. This does not change your project location.')}</p>
       </div>}
       <GenrePicker brief={brief} update={update} />
-      {brief.targetKind === 'artist' && <InputRow icon={<UsersRound />} label="Tip de artist">
+      {brief.targetKind === 'artist' && <InputRow icon={<UsersRound />} label={t('Tip de artist', 'Artist type')}>
         <select value={brief.artistType} onChange={event => update('artistType', event.target.value)}>
-          {artistTypes.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
+          {artistTypes.map(type => <option key={type.value} value={type.value}>{optionLabel(locale, type.label)}</option>)}
         </select>
       </InputRow>}
-      {brief.targetKind === 'artist' && brief.artistType && brief.category !== (brief.artistType === 'comedian' ? categories[4] : categories[0]) &&
-        <button type="button" className="nb-button nb-niche" onClick={() => update('category', brief.artistType === 'comedian' ? categories[4] : categories[0])}>
-          Schimbă nișa în „{brief.artistType === 'comedian' ? categories[4] : categories[0]}” <ArrowRight size={16} aria-hidden="true" />
+      {brief.targetKind === 'artist' && brief.artistType && brief.category !== suggestedCategory &&
+        <button type="button" className="nb-button nb-niche" onClick={() => update('category', suggestedCategory)}>
+          {t(`Schimbă nișa în „${suggestedCategory}”`, `Switch to “${optionLabel(locale, suggestedCategory)}”`)} <ArrowRight size={16} aria-hidden="true" />
         </button>}
-      <InputRow icon={<MapPin />} label="Locație">
-        <input autoComplete="off" list="nb-cities" maxLength={100} placeholder="Oraș sau online" value={brief.city} onChange={(event) => update('city', event.target.value)} />
+      <InputRow icon={<MapPin />} label={t('Locație', 'Location')}>
+        <input autoComplete="off" list="nb-cities" maxLength={100} placeholder={t('Oraș sau online', 'City or online')} value={brief.city} onChange={(event) => update('city', event.target.value)} />
       </InputRow>
       <datalist id="nb-cities">{citySuggestions.map(city => <option value={city} key={city} />)}</datalist>
-      <InputRow icon={<Calendar />} label="Data evenimentului">
-        {brief.eventDate && <span className="nb-formatted" aria-hidden="true">{formattedDay(brief.eventDate)}</span>}
+      <InputRow icon={<Calendar />} label={text(locale, 'discover.date')}>
+        {brief.eventDate && <span className="nb-formatted" aria-hidden="true">{formattedDay(brief.eventDate, locale)}</span>}
         <input type="date" value={brief.eventDate} onChange={(event) => update('eventDate', event.target.value)} />
       </InputRow>
-      <InputRow icon={<Coins />} label="Buget maxim (€)">
-        {brief.budgetEur && <span className="nb-formatted" aria-hidden="true">{Number(brief.budgetEur).toLocaleString('ro-RO')} €</span>}
-        <input type="number" inputMode="decimal" min="0" max="10000000" step="0.01" placeholder="Nespecificat" value={brief.budgetEur} onChange={(event) => update('budgetEur', event.target.value)} />
+      <InputRow icon={<Coins />} label={t('Buget maxim (€)', 'Maximum budget (€)')}>
+        {brief.budgetEur && <span className="nb-formatted" aria-hidden="true">{Number(brief.budgetEur).toLocaleString(locale === 'ro' ? 'ro-RO' : 'en-GB')} €</span>}
+        <input type="number" inputMode="decimal" min="0" max="10000000" step="0.01" placeholder={t('Nespecificat', 'Not specified')} value={brief.budgetEur} onChange={(event) => update('budgetEur', event.target.value)} />
       </InputRow>
       <details className="nb-options">
-        <summary><SlidersHorizontal size={17} aria-hidden="true" />{brief.category} · {brief.goal}<ChevronRight size={17} aria-hidden="true" /></summary>
-        <label>Nișa evenimentului<select className="nb-input" value={brief.category} onChange={(event) => update('category', event.target.value)}>{categories.map(c => <option key={c}>{c}</option>)}</select></label>
-        <label>Obiectiv<select className="nb-input" value={brief.goal} onChange={(event) => update('goal', event.target.value)}>{goals.map(c => <option key={c}>{c}</option>)}</select></label>
-        <label>Publicul tău<input className="nb-input" placeholder="Ex. Alergători amatori, 25–40 de ani" autoComplete="off" maxLength={240} value={brief.audience} onChange={(event) => update('audience', event.target.value)} /></label>
-        <label>Contribuție și condiții<textarea className="nb-input" placeholder="Ex. Stand de sampling și promovare în 2 newslettere." rows={2} maxLength={500} value={brief.contribution} onChange={(event) => update('contribution', event.target.value)} /></label>
-        <p className="nb-small">{live ? 'Wikidata filtrează după tip și cel puțin o preferință recunoscută.' : brief.targetKind === 'brand' ? 'Afișăm brandurile din cel puțin un domeniu selectat.' : 'Preferințele ordonează rezultatele. E suficientă o potrivire cu una dintre ele.'} Data și bugetul sunt repere pentru negociere, nu confirmări ale disponibilității sau tarifului.</p>
+        <summary><SlidersHorizontal size={17} aria-hidden="true" />{optionLabel(locale, brief.category)} · {optionLabel(locale, brief.goal)}<ChevronRight size={17} aria-hidden="true" /></summary>
+        <label>{t('Nișa proiectului', 'Project category')}<select className="nb-input" value={brief.category} onChange={(event) => update('category', event.target.value)}>{localizedOptions(locale, categories).map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>{t('Obiectiv', 'Goal')}<select className="nb-input" value={brief.goal} onChange={(event) => update('goal', event.target.value)}>{localizedOptions(locale, goals).map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>{t('Publicul tău', 'Your audience')}<input className="nb-input" placeholder={t('Ex. Alergători amatori, 25–40 de ani', 'e.g. Recreational runners, age 25–40')} autoComplete="off" maxLength={240} value={brief.audience} onChange={(event) => update('audience', event.target.value)} /></label>
+        <label>{t('Contribuție și condiții', 'Contribution and terms')}<textarea className="nb-input" placeholder={t('Ex. Stand de sampling și promovare în 2 newslettere.', 'e.g. Sampling booth and promotion in two newsletters.')} rows={2} maxLength={500} value={brief.contribution} onChange={(event) => update('contribution', event.target.value)} /></label>
+        <p className="nb-small">{live ? t('Wikidata filtrează după tip și cel puțin o preferință recunoscută.', 'Wikidata filters by type and at least one recognized preference.') : brief.targetKind === 'brand' ? t('Afișăm brandurile din cel puțin un domeniu selectat.', 'We show brands in at least one selected category.') : t('Preferințele ordonează rezultatele. E suficientă o potrivire cu una dintre ele.', 'Preferences rank the results. Matching one is enough.')} {t('Data și bugetul sunt repere pentru negociere, nu confirmări ale disponibilității sau tarifului.', 'The date and budget are starting points, not confirmation of availability or rates.')}</p>
       </details>
       {!login && live && <div className="nb-batch-toggle" key={providerId + market}>
-        <label><input type="checkbox" name="live" required disabled={pending} aria-describedby="nb-live-note" />Accept o căutare LIVE cu posibile costuri API</label>
-        <p id="nb-live-note">Pentru profesioniști 18+. Căutăm profiluri publice în Wikidata pentru piața selectată. Gemini primește datele publice găsite și filtrele recunoscute, nu numele evenimentului, bugetul, data sau notițele. Ideile generate nu confirmă disponibilitatea.</p>
+        <label><input type="checkbox" name="live" required disabled={pending} aria-describedby="nb-live-note" />{t('Accept o căutare LIVE cu posibile costuri API', 'I agree to a LIVE search that may incur API charges')}</label>
+        <p id="nb-live-note">{t('Pentru profesioniști 18+. Căutăm profiluri publice în Wikidata pentru piața selectată. Gemini primește datele publice găsite și filtrele recunoscute, nu numele proiectului, bugetul, data sau notițele. Ideile generate nu confirmă disponibilitatea.', 'For professionals aged 18+. We look up public Wikidata profiles in your chosen market. Gemini gets the public results and recognized filters, not your project name, budget, date or notes. Generated ideas do not confirm availability.')}</p>
       </div>}
-      {!STATIC_PREVIEW && !login && !live && !liveAvailable && <p className="nb-small">Catalog local. Căutarea pe internet cu Gemini necesită acces la serviciul LIVE.</p>}
+      {!STATIC_PREVIEW && !login && !live && !liveAvailable && <p className="nb-small">{t('Catalog local. Căutarea pe internet cu Gemini necesită acces la serviciul LIVE.', 'Local catalog. Gemini web search requires LIVE access.')}</p>}
       {!login && !live && liveAvailable && <div className="nb-batch-toggle" key={providerId}>
-        <label><input type="checkbox" name="research" value="yes" disabled={pending} aria-describedby="nb-research-note" />Caută și cercetează pe web cu Gemini</label>
-        <p id="nb-research-note">Opțional, 18+ · O singură cerere, cu posibile costuri API. Google poate păstra 30 de zile criteriile publice (tip, nișă, obiectiv, preferințe, oraș și piață: România). Rezultatul este separat de catalog.</p>
+        <label><input type="checkbox" name="research" value="yes" disabled={pending} aria-describedby="nb-research-note" />{t('Caută și cercetează pe web cu Gemini', 'Research on the web with Gemini')}</label>
+        <p id="nb-research-note">{t('Opțional, 18+ · O singură cerere, cu posibile costuri API. Google poate păstra 30 de zile criteriile publice (tip, nișă, obiectiv, preferințe, oraș și piață: România). Rezultatul este separat de catalog.', 'Optional, 18+ · One request that may incur API charges. Google may retain public criteria for 30 days (type, category, goal, preferences, city and market: Romania). Research results are separate from the catalog.')}</p>
       </div>}
       {error && <p className="nb-alert" role="alert" tabIndex={-1}><CircleAlert size={18} aria-hidden="true" /> {error}</p>}
-      {error && live && !pending && <button className="nb-button" type="button" onClick={() => source(false)}>Revino la catalog</button>}
+      {error && live && !pending && <button className="nb-button" type="button" onClick={() => source(false)}>{t('Revino la catalog', 'Return to catalog')}</button>}
       {login
-        ? <a className="nb-button nb-primary" href="/api/v1/login" onClick={rememberBrief}>Intră în cont <ArrowRight size={18} aria-hidden="true" /></a>
-        : <button className="nb-button nb-primary" disabled={pending} type="submit">{pending && <LoaderCircle className="nb-spin" size={18} aria-hidden="true" />}{pending ? 'Căutăm parteneri…' : `Caută ${targetLabels[brief.targetKind].toLowerCase()}${live ? ' LIVE' : ''}`}</button>}
-      <p className="nb-small" role="status">{pending ? 'Căutăm în ' + sourceLabel + '.' : 'Până la 5 propuneri din ' + sourceLabel + '.'}</p>
+        ? <a className="nb-button nb-primary" href="/api/v1/login" onClick={rememberBrief}>{t('Intră în cont', 'Sign in')} <ArrowRight size={18} aria-hidden="true" /></a>
+        : <button className="nb-button nb-primary" disabled={pending} type="submit">{pending && <LoaderCircle className="nb-spin" size={18} aria-hidden="true" />}{pending ? text(locale, 'discover.loading') : searchLabel + (live ? ' LIVE' : '')}</button>}
+      <p className="nb-small" role="status">{pending ? t('Căutăm în ', 'Searching in ') + sourceLabel + '.' : t('Până la 5 propuneri din ', 'Up to 5 suggestions from ') + sourceLabel + '.'}</p>
       </div>
     </form>
   )
@@ -352,6 +384,55 @@ function useInvitations() {
 
 type Invitations = ReturnType<typeof useInvitations>
 
+// A second view of the same selection, never a second search or a second
+// invitation draft. Only the desktop layout exposes these extra details.
+export function DiscoverySnapshot({ partner, brief, preview, disabled, onAnalyze }: {
+  partner: Partner
+  brief: Brief
+  preview: boolean
+  disabled: boolean
+  onAnalyze: () => void
+}) {
+  const { t, locale } = useLocale()
+  const source = partner.evidence[0]
+  const terms = brief.targetKind === 'brand'
+    ? t('Contribuție', 'Contribution')
+    : t('Onorariu', 'Fee')
+  const estimate = partner.live || partner.costEur === null ? null
+    : partner.costEur.toLocaleString(locale === 'ro' ? 'ro-RO' : 'en-GB', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0 })
+  const date = brief.eventDate && new Date(brief.eventDate + 'T12:00:00Z').toLocaleDateString(
+    locale === 'ro' ? 'ro-RO' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  return <aside className="nb-discover-snapshot" aria-label={t('Detalii despre partener', 'Partner details')}>
+    <header>
+      <span>{t('Colaborare cu', 'Partner with')}</span>
+      <h2>{partner.name}</h2>
+      {brief.title && <p>{brief.title}</p>}
+    </header>
+    {source && <div className="nb-snapshot-source">
+      <a href={source.url} target="_blank" rel="noopener noreferrer">
+        <Globe size={17} aria-hidden="true" />
+        {source.title}
+        <ArrowUpRight size={17} aria-hidden="true" />
+      </a>
+      {source.detail && <p>{source.detail}</p>}
+    </div>}
+    <dl>
+      <div>
+        <dt><Calendar size={17} aria-hidden="true" />{t('Disponibilitate', 'Availability')}</dt>
+        <dd>{date && <time dateTime={brief.eventDate}>{date} · </time>}{t('De confirmat', 'Unconfirmed')}</dd>
+      </div>
+      <div>
+        <dt><Coins size={17} aria-hidden="true" />{terms}</dt>
+        <dd>{estimate === null ? t('De negociat', 'To negotiate') : t('Reper: ', 'Reference: ') + estimate}</dd>
+      </div>
+    </dl>
+    <button className="nb-button" type="button" disabled={disabled} onClick={onAnalyze}>
+      {preview ? t('Simulează oferta', 'Simulate offer') : t('Pregătește oferta', 'Prepare offer')}
+      <ArrowRight size={17} aria-hidden="true" />
+    </button>
+  </aside>
+}
+
 function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip, busy, invitations }: {
   invitations: Invitations
   brief: Brief
@@ -363,11 +444,14 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
   onSelect: (partner: Partner, index: number) => void
   startedAt: number
 }) {
+  const { t, locale } = useLocale()
   const railRef = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(startedAt)
   const count = partners.length
   const [panel, setPanel] = useState<{ index: number; contact: boolean } | null>(null)
-  const heading = partners[0].live ? targetLabels[brief.targetKind] + ' · LIVE' : { artist: 'Artiști din catalog', brand: 'Branduri potrivite', creator: 'Creatori potriviți' }[brief.targetKind]
+  const heading = partners[0].live
+    ? targets[locale][brief.targetKind] + ' · LIVE'
+    : { artist: t('Artiști din catalog', 'Catalog artists'), brand: t('Branduri potrivite', 'Matching brands'), creator: t('Creatori potriviți', 'Matching creators') }[brief.targetKind]
   const current = partners[Math.min(active, count - 1)]
   const selected = panel && partners[panel.index]
   useEffect(() => {
@@ -429,21 +513,21 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
   }
 
   return (
-    <div className="nb-carousel" role="region" aria-label="Parteneri recomandați" aria-roledescription="carusel">
+    <div className="nb-carousel nb-compare" role="region" aria-label={t('Parteneri recomandați', 'Recommended partners')} aria-roledescription={t('carusel', 'carousel')}>
       <div className="nb-carousel-controls">
         <h1 tabIndex={-1} data-nb-focus>{heading}</h1>
         <span className="nb-carousel-index">{active + 1} / {count}</span>
       </div>
-      {count > 1 && <div className="nb-nav" aria-label="Controale carusel">
+      {count > 1 && <div className="nb-nav" aria-label={t('Controale carusel', 'Carousel controls')}>
 
         <div className="nb-carousel-buttons">
-          <button type="button" className="nb-arrow" aria-label="Partenerul anterior" onClick={() => reveal(active - 1)} disabled={active === 0}><ArrowLeft size={17} aria-hidden="true" /></button>
-          <button type="button" className="nb-arrow" aria-label="Următorul partener" onClick={() => reveal(active + 1)} disabled={active === count - 1}><ArrowRight size={17} aria-hidden="true" /></button>
+          <button type="button" className="nb-arrow" aria-label={t('Partenerul anterior', 'Previous partner')} onClick={() => reveal(active - 1)} disabled={active === 0}><ArrowLeft size={17} aria-hidden="true" /></button>
+          <button type="button" className="nb-arrow" aria-label={t('Următorul partener', 'Next partner')} onClick={() => reveal(active + 1)} disabled={active === count - 1}><ArrowRight size={17} aria-hidden="true" /></button>
         </div>
       </div>}
-      <div className="nb-shortlist" role="group" ref={railRef} tabIndex={count > 1 ? 0 : undefined} onScroll={trackPosition} onKeyDown={handleKeys} aria-label="Glisează sau folosește tastele săgeată pentru a compara">
+      <div className="nb-shortlist" role="group" ref={railRef} tabIndex={count > 1 ? 0 : undefined} onScroll={trackPosition} onKeyDown={handleKeys} aria-label={t('Glisează sau folosește tastele săgeată pentru a compara', 'Swipe or use the arrow keys to compare')}>
         {partners.map((partner, index) => (
-          <article className="nb-partner" data-current={active === index} key={partner.name} aria-label={`Partenerul ${index + 1} din ${count}: ${partner.name}`}>
+          <article className="nb-partner" data-current={active === index} key={partner.name} aria-label={t(`Partenerul ${index + 1} din ${count}: ${partner.name}`, `Partner ${index + 1} of ${count}: ${partner.name}`)}>
             <div className="nb-partner-header">
               <PartnerImage key={partner.id || partner.name} partner={partner} index={index} kind={brief.targetKind} />
               <div className="nb-partner-banner">
@@ -453,41 +537,44 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
             <div className="nb-partner-body">
               <Scoreboard partner={partner} kind={brief.targetKind} />
               <PartnerReasons partner={partner} brief={brief} />
-              <button type="button" className="nb-detail" aria-haspopup="dialog" aria-label={`Raport pentru ${partner.name}`} disabled={busy || batch.pending} onClick={() => inspect(index, false)}>
-                {batch.pending ? 'Așteptăm cercetarea…' : 'Vezi raportul'} <ChevronRight size={17} aria-hidden="true" />
+              <button type="button" className="nb-detail" aria-haspopup="dialog" aria-label={t('Raport pentru ', 'Report for ') + partner.name} disabled={busy || batch.pending} onClick={() => inspect(index, false)}>
+                {batch.pending ? t('Așteptăm cercetarea…', 'Research in progress…') : t('Vezi raportul', 'View report')} <ChevronRight size={17} aria-hidden="true" />
               </button>
             </div>
           </article>
         ))}
       </div>
-      {count > 1 && <div className="nb-dots" aria-label="Alege o recomandare">
-        {partners.map((partner, index) => <button key={partner.name} aria-current={index === active ? 'true' : undefined} aria-label={`Mergi la ${partner.name}`} onClick={() => reveal(index)} type="button"><span /></button>)}
+      {count > 1 && <div className="nb-dots" aria-label={t('Alege o recomandare', 'Choose a recommendation')}>
+        {partners.map((partner, index) => <button key={partner.name} aria-current={index === active ? 'true' : undefined} aria-label={t('Mergi la ', 'Go to ') + partner.name} onClick={() => reveal(index)} type="button"><span /></button>)}
       </div>}
       <div className="nb-card-actions">
+        <DiscoverySnapshot partner={current} brief={brief} preview={preview} disabled={busy || batch.pending}
+          onAnalyze={() => onSelect(current, active)} />
         <button type="button" className="nb-button" disabled={busy} onClick={() => onSkip(active)}>Skip</button>
-        <button type="button" className="nb-button nb-primary" disabled={busy || batch.pending} aria-haspopup="dialog" onClick={() => inspect(active, true)}>Contactează</button>
+        <button type="button" className="nb-button nb-primary" disabled={busy || batch.pending} aria-haspopup="dialog" onClick={() => inspect(active, true)}>{t('Contactează', 'Contact')}</button>
       </div>
-      <p className="sr-only" aria-live="polite">{current.name} · {active + 1} din {count}</p>
+      <p className="sr-only" aria-live="polite">{current.name} · {active + 1} {t('din', 'of')} {count}</p>
       {panel && selected && <PartnerDialog preview={preview} batch={batch} partner={selected} brief={brief}
         {...invitations.forPartner(selected)} contact={panel.contact} onClose={() => setPanel(null)} onAnalyze={() => onSelect(selected, panel.index)} />}
     </div>
   )
 }
 
-const moreLabels = { artist: 'Caută alți artiști', brand: 'Caută alte branduri', creator: 'Caută alți creatori' }
+const moreLabels = { artist: 'discover.moreArtists', brand: 'discover.moreBrands', creator: 'discover.moreCreators' } as const
 
 function NextRound({ data, market, kind, busy, liveAvailable, submit, advance, edit }: {
   data: Discovery; market: LiveMarket; kind: TargetKind; busy: boolean; liveAvailable: boolean
   submit: (event: FormEvent<HTMLFormElement>) => void; advance: () => void; edit: () => void
 }) {
+  const { locale, t } = useLocale()
   const step = nextStep(data)
-  const label = moreLabels[kind]
+  const label = text(locale, moreLabels[kind])
   if (step === 'live' && liveAvailable) {
     return <form className="nb-batch-toggle nb-next-round" onSubmit={submit}>
       <label><input type="checkbox" name="nextLive" required disabled={busy} />
-        Accept o nouă căutare LIVE cu posibile costuri API
+        {t('Accept o nouă căutare LIVE cu posibile costuri API', 'I agree to another LIVE search that may incur API charges')}
       </label>
-      <p>Aceleași filtre și piață ({liveMarkets[market]}), fără profilurile afișate deja. Pentru profesioniști 18+.</p>
+      <p>{t(`Aceleași filtre și piață (${liveMarkets[market]}), fără profilurile afișate deja. Pentru profesioniști 18+.`, `Same filters and market (${optionLabel(locale, liveMarkets[market])}), excluding previous results. For professionals aged 18+.`)}</p>
       <button className="nb-button" type="submit" disabled={busy}>{label} <ArrowRight size={17} aria-hidden="true" /></button>
     </form>
   }
@@ -497,18 +584,33 @@ function NextRound({ data, market, kind, busy, liveAvailable, submit, advance, e
       {label} {filters ? <SlidersHorizontal size={17} aria-hidden="true"/> : <ArrowRight size={17} aria-hidden="true" />}
     </button>
     <p className="nb-small">{filters
-      ? 'Modifică filtrele sau nișa în brief. Păstrăm ce ai completat.'
-      : step === 'catalog' ? 'Continuă în catalog cu aceleași filtre.'
-      : 'Arată profilurile rămase în această rundă, fără o nouă cerere.'}</p>
+      ? t('Modifică filtrele sau nișa în brief. Păstrăm ce ai completat.', 'Change the filters or category in your brief. We keep your other entries.')
+      : step === 'catalog' ? t('Continuă în catalog cu aceleași filtre.', 'Continue in the catalog with the same filters.')
+      : t('Arată profilurile rămase în această rundă, fără o nouă cerere.', 'Show the remaining profiles in this round without a new request.')}</p>
   </div>
 }
 
-function liveError(status: number) {
-  if (status === 401 || status === 403) return 'Contul nu are acces la căutarea LIVE.'
-  if (status === 429) return 'Căutarea LIVE este ocupată sau limita a fost atinsă. Încearcă mai târziu.'
-  if (status === 502) return 'Răspuns incomplet de la Wikidata sau Gemini. Încearcă mai târziu.'
-  if (status === 503) return 'Căutarea LIVE nu este disponibilă în această sesiune.'
-  return 'Căutarea LIVE nu a returnat un răspuns verificabil.'
+function liveError(status: number): Copy {
+  if (status === 401 || status === 403) return ['Contul nu are acces la căutarea LIVE.', 'This account does not have LIVE search access.']
+  if (status === 429) return ['Căutarea LIVE este ocupată sau limita a fost atinsă. Încearcă mai târziu.', 'LIVE search is busy or the limit has been reached. Try again later.']
+  if (status === 502) return ['Răspuns incomplet de la Wikidata sau Gemini. Încearcă mai târziu.', 'Wikidata or Gemini returned an incomplete response. Try again later.']
+  if (status === 503) return ['Căutarea LIVE nu este disponibilă în această sesiune.', 'LIVE search is unavailable in this session.']
+  return ['Căutarea LIVE nu a returnat un răspuns verificabil.', 'LIVE search did not return verifiable results.']
+}
+
+// Only localize known provider notices. Never rewrite a source, a user
+// entry or text generated during an earlier search.
+function discoveryNotice(locale: Locale, notice: string) {
+  if (locale === 'ro') return notice
+  switch (notice) {
+    case 'Rezultate din catalogul public. Nu confirmă interesul, disponibilitatea sau câștigurile unei colaborări noi.':
+      return 'Public catalog results do not confirm interest, availability or the returns from a new partnership.'
+    case 'Selecție din catalog, pe baza nișei și a filtrelor alese. Orașul și publicul ajută la ordonarea rezultatelor. Nu confirmă interesul, disponibilitatea sau câștigurile unei colaborări noi.':
+      return 'Catalog suggestions are based on your category and filters, ranked using location and audience. These examples do not confirm interest, availability or future results.'
+    case 'Wikidata · date publice CC0. Gemini propune idei, nu confirmă tarife sau rezervări.':
+      return 'Wikidata · public CC0 data. Gemini suggests ideas, not confirmed rates or bookings.'
+    default: return notice
+  }
 }
 
 function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, onSelect, startedAt, onEdit, onChange, onNext, error, invitations }: {
@@ -527,7 +629,10 @@ function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, on
   onEdit: () => void
 }) {
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState('')
+  const { t, locale } = useLocale()
+  const [status, setStatus] = useState<Copy | null>(null)
+  const artistType = artistTypes.find(entry => entry.value === brief.artistType)
+  const notice = discoveryNotice(locale, discovery.notice)
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
 
@@ -560,7 +665,7 @@ function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, on
       request.current = controller
       const timeout = window.setTimeout(() => controller.abort(), 15000)
       setBusy(true)
-      setStatus('Verificăm dacă există și alte opțiuni…')
+      setStatus(['Verificăm dacă există și alte opțiuni…', 'Checking for more matches…'])
       try {
         const body = { ...briefPayload(brief), excludeNames: excluded.map(p => p.name), excludeIds: excluded.map(p => p.id).filter(Boolean) }
         if (STATIC_PREVIEW) {
@@ -576,7 +681,7 @@ function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, on
         }
         if (refill.mode !== discovery.mode) throw new Error('Unexpected discovery source')
       } catch {
-        setStatus('Nu am putut actualiza lista. Am păstrat selecția. Încearcă din nou.')
+        setStatus(['Nu am putut actualiza lista. Am păstrat selecția. Încearcă din nou.', 'Could not update the list. We kept your selection. Try again.'])
         return
       } finally {
         window.clearTimeout(timeout)
@@ -586,7 +691,7 @@ function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, on
     }
     if (index === undefined) {
       focusNewList.current = true
-      setStatus('')
+      setStatus(null)
       onChange(advanceRound(discovery, refill), 0)
       return
     }
@@ -594,48 +699,56 @@ function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, on
     if (!next.partners.length) focusNewList.current = true
     const nextIndex = Math.max(0, Math.min(index, next.partners.length - 1))
     onChange(next, nextIndex)
-    setStatus(next.partners.length === discovery.partners.length ? `În locul propunerii apare ${next.partners[index].name}.` : 'Ai trecut peste ' + discovery.partners[index].name + '.')
+    const replacement = next.partners.length === discovery.partners.length
+    const name = replacement ? next.partners[index].name : discovery.partners[index].name
+    setStatus(replacement ? [`În locul propunerii apare ${name}.`, `Now showing ${name}.`] : [`Ai trecut peste ${name}.`, `You skipped ${name}.`])
   }
 
   return (
     <section ref={section} className="nb-result">
       <p className="nb-small nb-live-note">{discovery.mode === 'live'
-        ? 'Wikidata · ' + liveMarkets[market] + (discovery.partners.length ? '. Idei de la Gemini. Skip nu pornește altă căutare.' : '')
-        : 'Catalog local · România'}</p>
+        ? 'Wikidata · ' + optionLabel(locale, liveMarkets[market]) + (discovery.partners.length ? t('. Idei de la Gemini. Skip nu pornește altă căutare.', '. Ideas from Gemini. Skipping does not start another search.') : '')
+        : t('Catalog local · România', 'Local catalog · Romania')}</p>
       {error && <p className="nb-alert" role="alert" tabIndex={-1}><CircleAlert size={18} aria-hidden="true" /> {error}</p>}
       <BatchResearch state={batch} />
       {discovery.partners.length
         ? <Carousel preview={preview} batch={batch} partners={discovery.partners} startedAt={startedAt} onSelect={onSelect} brief={brief} onSkip={advance} busy={busy} invitations={invitations} />
         : <div className="nb-empty">
           <h1 tabIndex={-1} data-nb-focus>{discovery.mode === 'catalog'
-            ? (history.length ? 'Ai parcurs catalogul pentru aceste filtre' : 'Nicio potrivire în catalog')
-            : (history.length ? 'Ai parcurs această rundă' : 'Nicio potrivire pentru aceste filtre')}</h1>
-          {!error && <p>{!history.length && discovery.notice ? discovery.notice
-            : filtersOnly ? 'Nu mai sunt profiluri noi pentru această căutare.'
-            : 'Poți căuta alte profiluri fără să le repeți pe cele afișate deja.'}</p>}
+            ? (history.length ? t('Ai parcurs catalogul pentru aceste filtre', 'No more catalog results for these filters') : t('Nicio potrivire în catalog', 'No matches in the catalog'))
+            : (history.length ? t('Ai parcurs această rundă', 'You’ve reached the end of this round') : t('Nicio potrivire pentru aceste filtre', 'No matches for these filters'))}</h1>
+          {!error && <p>{!history.length && notice ? notice
+            : filtersOnly ? t('Nu mai sunt profiluri noi pentru această căutare.', 'No new profiles match this search.')
+            : t('Poți căuta alte profiluri fără să le repeți pe cele afișate deja.', 'Find more profiles without repeating previous results.')}</p>}
         </div>}
-      {status && discovery.partners.length > 0 && <p className="nb-small" role="status">{status}</p>}
-      {filtersOnly && discovery.partners.length > 0 && !error && <p className="nb-small">Acestea sunt ultimele profiluri pentru filtrele alese.</p>}
+      {status && discovery.partners.length > 0 && <p className="nb-small" role="status">{t(...status)}</p>}
+      {filtersOnly && discovery.partners.length > 0 && !error && <p className="nb-small">{t('Acestea sunt ultimele profiluri pentru filtrele alese.', 'These are the last profiles matching your filters.')}</p>}
       <NextRound key={history.length} data={discovery} market={market} kind={brief.targetKind}
         busy={busy || batch.pending} liveAvailable={liveAvailable} submit={onNext} advance={() => void advance()} edit={onEdit} />
       {history.length > 0 && <details className="nb-round-history nb-research">
-        <summary>Profiluri anterioare ({history.length}) <ChevronRight size={17} aria-hidden="true" /></summary>
-        <p className="nb-small">Rapoartele și invitațiile editate rămân aici doar pe durata acestei căutări.</p>
+        <summary>{t('Profiluri anterioare', 'Previous profiles')} ({history.length}) <ChevronRight size={17} aria-hidden="true" /></summary>
+        <p className="nb-small">{t('Rapoartele și invitațiile editate rămân aici doar pe durata acestei căutări.', 'Reports and edited invitations stay here only for this search.')}</p>
         {history.map(item => <button key={item.id || item.name} type="button" className="nb-button" disabled={busy || batch.pending}
           aria-haspopup="dialog" onClick={() => setPrevious(item)}>{item.name}
-          {invitations.forPartner(item).draft !== undefined && <small>Invitație editată</small>}
+          {invitations.forPartner(item).draft !== undefined && <small>{t('Invitație editată', 'Edited invitation')}</small>}
           <ChevronRight size={17} aria-hidden="true" /></button>)}
       </details>}
       {previous && <PartnerDialog preview={preview} batch={batch} partner={previous} brief={brief}
         {...invitations.forPartner(previous)} contact={false} onClose={() => setPrevious(null)} onAnalyze={() => onSelect(previous, startedAt)} />}
-      {!filtersOnly && <button type="button" disabled={busy} className="nb-button nb-back" onClick={onEdit}><ArrowLeft size={18} aria-hidden="true" /> Editează brief-ul</button>}
-      <p className="nb-small nb-criteria">{[brief.title, targetLabels[brief.targetKind], brief.category, brief.genres.join(', '), brief.artistType && artistTypes.find(t => t.value === brief.artistType)?.label, brief.city, brief.eventDate.split('-').reverse().join('.'), brief.budgetEur && `Buget: ${brief.budgetEur} €`].filter(Boolean).join(' · ')}</p>
-      {discovery.partners.length > 0 && <p className="nb-small">{discovery.notice || (discovery.mode === 'live' ? 'Wikidata · date publice CC0. Cere confirmarea disponibilității direct de la partener.' : 'Exemplele nu confirmă interesul, bugetul sau disponibilitatea.')}</p>}
+      {!filtersOnly && <button type="button" disabled={busy} className="nb-button nb-back" onClick={onEdit}><ArrowLeft size={18} aria-hidden="true" /> {t('Editează brief-ul', 'Edit brief')}</button>}
+      <p className="nb-small nb-criteria">{[
+        brief.title, targets[locale][brief.targetKind], optionLabel(locale, brief.category),
+        brief.genres.map(genre => optionLabel(locale, genre)).join(', '),
+        brief.artistType && artistType && optionLabel(locale, artistType.label),
+        brief.city, brief.eventDate && (locale === 'ro' ? brief.eventDate.split('-').reverse().join('.') : formattedDay(brief.eventDate, locale)),
+        brief.budgetEur && t(`Buget: ${brief.budgetEur} €`, `Budget: €${brief.budgetEur}`),
+      ].filter(Boolean).join(' · ')}</p>
+      {discovery.partners.length > 0 && <p className="nb-small">{notice || (discovery.mode === 'live' ? t('Wikidata · date publice CC0. Cere confirmarea disponibilității direct de la partener.', 'Wikidata · public CC0 data. Confirm availability directly with the partner.') : t('Exemplele nu confirmă interesul, bugetul sau disponibilitatea.', 'Examples do not confirm interest, budget or availability.'))}</p>}
       {liveAvailable && !batch.active && <Research onStart={() => {
         void batch.search(brief, undefined, discovery.mode === 'live' ? market : defaultLiveMarket)
         window.scrollTo(0, 0)
       }} />}
-      {discovery.mode !== 'live' && (preview ? <p className="nb-small">Urmărirea căutărilor și alertele nu sunt disponibile în versiunea de test.</p> : <WatchBrief brief={brief} />)}
+      {discovery.mode !== 'live' && (preview ? <p className="nb-small">{t('Urmărirea căutărilor și alertele nu sunt disponibile în versiunea de test.', 'Search tracking and alerts are unavailable in preview.')}</p> : <WatchBrief brief={submittedBrief(brief, t('Proiect fără nume', 'Untitled project'))} />)}
     </section>
   )
 }
@@ -682,7 +795,9 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
   const [partner, setPartner] = useState<Partner | null>(null)
   const [offer, setOffer] = useState<DealOfferDraft | null>(null)
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
+  const { t } = useLocale()
+  const [errorCopy, setError] = useState<Copy | null>(null)
+  const error = errorCopy ? t(...errorCopy) : ''
   const [preferLive, setLive] = useState(true)
   const [market, setMarket] = useState<LiveMarket>(defaultLiveMarket)
   const [expired, setExpired] = useState(false)
@@ -690,6 +805,9 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
   const login = expired || session?.mode === 'login'
   const liveAvailable = !STATIC_PREVIEW && !login && session?.mode === 'user' && session.preview !== true && session.liveResearchAvailable === true
   const live = liveAvailable && preferLive
+  function searchBrief() {
+    return { ...brief, genre: catalogTerms(brief.targetKind, brief.genre) }
+  }
   const request = useRef<AbortController | null>(null)
   const stage = planning ? 'strategy' : pending && live ? 'pending' : offer ? 'offer' : partner ? 'deal' : discovery ? 'shortlist' : 'brief'
 
@@ -759,35 +877,36 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
     if (request.current || batch.pending || (next && !liveAvailable)) return
     batch.reset()
     setLive(next)
-    setError('')
+    setError(null)
   }
 
   function selectMarket(value: string) {
     if (request.current || batch.pending || !liveAvailable || !isLiveMarket(value)) return
     setMarket(value)
-    setError('')
+    setError(null)
   }
 
   function rememberBrief() {
     try {
-      sessionStorage.setItem(loginDraftKey, JSON.stringify({ created: Date.now(), brief: tidyBrief(brief) }))
+      sessionStorage.setItem(loginDraftKey, JSON.stringify({ created: Date.now(), brief: tidyBrief(searchBrief()) }))
     } catch { /* Continue to sign in even when storage is disabled. */ }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (request.current || batch.pending) return
-    const payload = briefPayload(brief)
+    const query = searchBrief()
+    const payload = briefPayload(query)
     if (!payload.category || !payload.goal) {
-      setError('Completează nișa și obiectivul evenimentului.')
+      setError(['Completează nișa și obiectivul proiectului.', 'Choose your project category and goal.'])
       return
     }
     if (payload.genres.length > maxGenres) {
-      setError('Alege cel mult 8 genuri sau interese.')
+      setError(['Alege cel mult 8 genuri sau interese.', 'Select up to 8 genres or interests.'])
       return
     }
     if (payload.targetKind === 'brand' && payload.genres.some(value => !interestsByKind.brand.includes(value))) {
-      setError('Alege domeniul brandului din lista de sugestii sau lasă câmpul gol.')
+      setError(['Alege domeniul brandului din lista de sugestii sau lasă câmpul gol.', 'Choose a brand category from the suggestions or leave the field blank.'])
       event.currentTarget.querySelector<HTMLInputElement>('.nb-genre-picker input')?.focus()
       return
     }
@@ -796,7 +915,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
     if (discovery && (!live || nextStep(discovery) !== 'live')) return
     const checkbox = event.currentTarget.elements.namedItem(nextRound ? 'nextLive' : live ? 'live' : 'research')
     if (live && (!liveAvailable || !isLiveMarket(market) || !(checkbox instanceof HTMLInputElement) || !checkbox.checked)) {
-      setError('Pentru căutarea LIVE, confirmă cererea sau revino la catalog.')
+      setError(['Pentru căutarea LIVE, confirmă cererea sau revino la catalog.', 'Confirm the LIVE request or return to the catalog.'])
       return
     }
     if (!nextRound) {
@@ -805,12 +924,12 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
     }
     if (checkbox instanceof HTMLInputElement && checkbox.checked) {
       checkbox.checked = false
-      if (!live && liveAvailable) void batch.search(brief, undefined, defaultLiveMarket)
+      if (!live && liveAvailable) void batch.search(query, undefined, defaultLiveMarket)
     }
     const controller = new AbortController()
     request.current = controller
     setPending(true)
-    setError('')
+    setError(null)
     let timedOut = false
     const timeout = window.setTimeout(() => { timedOut = true; controller.abort() }, live ? 55_000 : 30_000)
     try {
@@ -826,7 +945,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(live ? {
-          ...livePayload(brief, market),
+          ...livePayload(query, market),
           ...(nextRound && {
             excludeIds: excluded.map(partner => partner.id),
             excludeNames: excluded.map(partner => partner.name),
@@ -845,11 +964,11 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
       }
       if (response.status === 401) {
         setExpired(true)
-        setError('Intră în cont ca să poți căuta parteneri.')
+        setError(['Intră în cont ca să poți căuta parteneri.', 'Sign in to find partners.'])
         return
       }
       if (!response.ok) {
-        setError(response.status === 429 ? 'Sunt prea multe căutări acum. Încearcă din nou în câteva momente.' : 'Căutarea nu este disponibilă acum. Încearcă din nou.')
+        setError(response.status === 429 ? ['Sunt prea multe căutări acum. Încearcă din nou în câteva momente.', 'Too many searches. Try again in a moment.'] : ['Căutarea nu este disponibilă acum. Încearcă din nou.', 'Search is unavailable right now. Try again.'])
         return
       }
       const data = asDiscovery(await response.json(), excluded)
@@ -858,7 +977,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
       setBrief(current => ({ ...current, genres: payload.genres, genre: '' }))
       setDiscovery(discovery ? advanceRound(discovery, data) : data)
     } catch {
-      if (!controller.signal.aborted || timedOut) setError(timedOut ? 'Căutarea a durat prea mult. Încearcă din nou.' : 'Nu am putut verifica rezultatele. Încearcă din nou.')
+      if (!controller.signal.aborted || timedOut) setError(timedOut ? ['Căutarea a durat prea mult. Încearcă din nou.', 'Search timed out. Try again.'] : ['Nu am putut verifica rezultatele. Încearcă din nou.', 'Could not verify the results. Try again.'])
     } finally {
       window.clearTimeout(timeout)
       if (request.current === controller) {
@@ -868,19 +987,19 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
     }
   }
 
-  const resume = planning ? 'Continuă strategia' : offer ? 'Continuă oferta' : partner ? 'Continuă analiza'
-    : pending && live ? 'Vezi căutarea în curs' : discovery ? 'Revino la rezultate' : brief.title ? 'Continuă căutarea' : 'Descoperă parteneri'
+  const resume = planning ? t('Continuă strategia', 'Continue strategy') : offer ? t('Continuă oferta', 'Continue offer') : partner ? t('Continuă analiza', 'Continue analysis')
+    : pending && live ? t('Vezi căutarea în curs', 'View search in progress') : discovery ? t('Revino la rezultate', 'Back to results') : brief.title ? t('Continuă căutarea', 'Continue search') : t('Descoperă parteneri', 'Find partners')
   return (
     <div className="nb-stage" ref={stageRef} tabIndex={-1}>
       <div hidden={tab !== 'discover' || welcome}>
-        {storageFailed && !discovery && <p role="status" className="nb-alert">Profilul nu s-a putut salva în browser. Schimbarea e valabilă doar până reîncarci pagina.</p>}
-        {partner && <div hidden={Boolean(offer)}><Deal readOnly={preview} brief={submittedBrief(brief)} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
+        {storageFailed && !discovery && <p role="status" className="nb-alert">{t('Profilul nu s-a putut salva în browser. Schimbarea e valabilă doar până reîncarci pagina.', 'Could not save your profile in this browser. Changes will be lost on reload.')}</p>}
+        {partner && <div hidden={Boolean(offer)}><Deal readOnly={preview} brief={submittedBrief(brief, t('Proiect fără nume', 'Untitled project'))} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
         {offer && !preview && <OfferComposer draft={offer} onBack={() => setOffer(null)} />}
         {planning !== null && <div hidden={!planning}>
           <StrategyPlanner brief={brief} market={market} close={() => setPlanning(false)} />
         </div>}
         {!planning && !partner && (pending && live ? <LiveLoading kind={brief.targetKind} market={market} />
-          : discovery ? <Shortlist invitations={invitations} onNext={submit} error={error} liveAvailable={liveAvailable} preview={preview} batch={batch} discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={submittedBrief(brief)} market={market} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => { batch.reset(); setError(''); setDiscovery(null) }} />
+          : discovery ? <Shortlist invitations={invitations} onNext={submit} error={error} liveAvailable={liveAvailable} preview={preview} batch={batch} discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={tidyBrief(brief)} market={market} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => { batch.reset(); setError(null); setDiscovery(null) }} />
           : <DiscoveryForm compare={() => setPlanning(true)} profile={profile} applyProfile={() => profile && applyProfile(profile)} liveAvailable={liveAvailable} live={live} source={source} market={market} selectMarket={selectMarket} brief={brief} update={update} submit={submit} pending={pending || batch.pending} error={error} login={login} rememberBrief={rememberBrief} />)}
         {!planning && !discovery && !pending && <BatchResearch state={batch} />}
       </div>
@@ -897,6 +1016,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
 }
 
 export default function Discover() {
+  const { t } = useLocale()
   const [hash, setHash] = useState(() => window.location.hash)
   const [visitedConnect, setVisitedConnect] = useState(hash === '#connect')
   const route = routeFromHash(hash)
@@ -924,13 +1044,13 @@ export default function Discover() {
   }, [])
   const legacy = !STATIC_PREVIEW && new URLSearchParams(window.location.search).get('legacy') === '1'
   const pilot = session?.readOnly === true
-  if (STATIC_PREVIEW && route) return <Frame><section className="nb-empty"><h1>Link indisponibil în preview</h1><p>Ofertele private se deschid doar în aplicația conectată, nu pe GitHub Pages.</p><a className="nb-button" href="./">Deschide catalogul</a></section></Frame>
+  if (STATIC_PREVIEW && route) return <Frame><section className="nb-empty"><h1>{t('Link indisponibil în preview', 'Link unavailable in preview')}</h1><p>{t('Ofertele private se deschid doar în aplicația conectată, nu pe GitHub Pages.', 'Private offers open only in the connected app, not on GitHub Pages.')}</p><a className="nb-button" href="./">{t('Deschide catalogul', 'Open catalog')}</a></section></Frame>
   if (route || legacy) {
-    if (session === undefined) return <Frame><p role="status">Verificăm accesul…</p></Frame>
-    if (!session || pilot || session.preview === true) return <Frame pilot={pilot}><section className="nb-empty"><h1>Link indisponibil</h1><p>Ofertele private și versiunea anterioară sunt dezactivate în această sesiune.</p><a className="nb-button" href="./">Deschide catalogul</a></section></Frame>
+    if (session === undefined) return <Frame><p role="status">{t('Verificăm accesul…', 'Checking access…')}</p></Frame>
+    if (!session || pilot || session.preview === true) return <Frame pilot={pilot}><section className="nb-empty"><h1>{t('Link indisponibil', 'Link unavailable')}</h1><p>{t('Ofertele private și versiunea anterioară sunt dezactivate în această sesiune.', 'Private offers and the previous version are disabled in this session.')}</p><a className="nb-button" href="./">{t('Deschide catalogul', 'Open catalog')}</a></section></Frame>
     if (route?.name === 'offer') return <Frame privateMode><OfferRecipient key={route.token} token={route.token} /></Frame>
     if (route?.name === 'manage') return <Frame privateMode><OfferOwner key={route.token} ownerToken={route.token} /></Frame>
-    if (legacy) return <Suspense fallback={<p role="status">Se deschide versiunea anterioară…</p>}><Legacy /></Suspense>
+    if (legacy) return <Suspense fallback={<p role="status">{t('Se deschide versiunea anterioară…', 'Opening the previous version…')}</p>}><Legacy /></Suspense>
   }
   const tab = hash === '#connect' ? 'connect' : hash === '#profile' ? 'profile' : 'discover'
   return <Frame pilot={pilot}><Workflow visitedConnect={visitedConnect} session={session} tab={tab} landing={!hash || hash === '#discover'} /></Frame>

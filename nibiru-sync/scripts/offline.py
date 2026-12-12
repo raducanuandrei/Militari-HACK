@@ -1,4 +1,4 @@
-"""Build the portable Nibiru Sync demo after npm run build. No secrets or network required."""
+"""Build the portable SYNQ demo after npm run build. No secrets or network required."""
 from pathlib import Path
 from base64 import b64encode
 from argparse import ArgumentParser
@@ -26,7 +26,7 @@ def main():
     script = js.read_text(encoding='utf8').replace('</script', '<\\/script')
     parts = ['<!doctype html><html lang="ro"><meta charset="utf-8">',
              '<meta name="viewport" content="width=device-width, initial-scale=1">',
-             '<title>Nibiru Sync · Demo</title>', '<style>', style, '</style><body><div id="root"></div>']
+             '<title>SYNQ · Demo</title>', '<style>', style, '</style><body><div id="root"></div>']
     for i, track in enumerate(args.tracks or [], 1):
         parts.append(f'<script type="application/octet-stream" id="demo-track-{i}">{encode(track)}</script>')
     parts.extend(['<script type="module">', script, '</script>'])

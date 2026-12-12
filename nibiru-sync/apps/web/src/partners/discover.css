@@ -38,7 +38,7 @@ textarea.nb-input { resize:vertical; }
 @keyframes nb-rotation { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion:reduce) { .nb-spin { animation:none; } }
 
-/* Event brief */
+/* Partnership brief */
 .nb-brief,.nb-result { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; }
 .nb-brief h1 { font-size:clamp(1.9rem,9.3vw,3rem); line-height:1.03; font-weight:820; margin-inline:4px; letter-spacing:-.043em; }
 .nb-title,.nb-row input { display:block; width:100%; min-width:0; background:transparent; color:inherit; font:inherit; padding:0; border:none; }
@@ -109,6 +109,14 @@ textarea.nb-input { resize:vertical; }
 .nb-partner:has(.nb-detail:focus-visible) { outline:3px solid #de9bff; outline-offset:1px; }
 .nb-partner-header { min-height:clamp(180px, min(91cqw, 100dvh - 596px), 410px); position:relative; display:grid; align-items:end; background:linear-gradient(137deg,#59158a, #291a37); }
 .nb-art, .nb-photo { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 30%; color:#baa3fd; }
+/* Keep faces visible in wide, short crops. Scope to these specific assets,
+   not partner IDs: a live result may bring a different image of the artist. */
+.nb-partner-header .nb-photo[src$="/artist-delia.jpg"] { object-position:50% 5%; }
+.nb-partner-header .nb-photo[src$="/artist-inna.jpg"] { object-position:50% 4%; }
+.nb-partner-header .nb-photo[src$="/artist-olivia-addams.jpg"] { object-position:50% 7%; }
+.nb-partner-header .nb-photo[src$="/artist-miss-platnum.jpg"] { object-position:50% 51%; }
+.nb-partner-header .nb-photo[src$="/artist-killa-fonic.jpg"] { object-position:50% 38%; }
+.nb-partner-header .nb-photo[src$="/artist-miss-platnum.jpg"] + .nb-credit { left:14px; right:auto; }
 .nb-art--flow { color:#8bc6eb; }
 .nb-art--grid { color:#ebbbff; }
 .nb-credit { position:absolute; z-index:2; right:14px; top:10px; display:flex; align-items:center; min-height:30px; padding:5px 10px; font-size:.63rem; background:#0b021ae0; border-radius:999px; color:#f1ddff; text-underline-offset:.15em; }
@@ -313,7 +321,7 @@ body:has(.nb-report[open]) { overflow:hidden; }
   .nb-intro p { display:block; font-size:1.13rem; color:#d5c9e6; line-height:1.5; max-width:45ch; text-wrap:pretty; }
   .nb-hero { aspect-ratio:1.7; max-height:none; margin:4px 0 0; border-radius:25px; box-shadow:0 12px 50px #51008d39; }
   .nb-fields {
-    display:grid; min-width:0; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
+    display:grid; min-width:0; grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); gap:10px;
     background:linear-gradient(135deg,#250e40d6,#130821ea); border:var(--nb-border);
     box-shadow:0 24px 70px #08011070; border-radius:28px; padding:clamp(18px,1.8vw,26px);
   }
@@ -323,7 +331,7 @@ body:has(.nb-report[open]) { overflow:hidden; }
   .nb-title-row .nb-title { order:0; margin:0; background:#0f041b; border:1px solid #aa65e678; border-radius:14px; padding:10px 15px; font-size:1.07rem; min-height:48px; color:white; }
   .nb-segments { margin:3px 0 2px; }
   .nb-row { gap:10px; padding:7px 11px; min-height:60px; background:#3108599c; }
-  .nb-row:has(input:is([type=date],[type=number])) { grid-column:auto; }
+  .nb-row:has(input:is([type=date],[type=number])) { grid-column:auto; grid-template-columns:auto minmax(0,1fr); gap:8px; }
   .nb-row:has(input:is([type=date],[type=number])) .nb-chevron { display:none; }
   .nb-row input[type=date]::-webkit-calendar-picker-indicator { opacity:1; cursor:pointer; }
   .nb-icon { width:36px; height:36px; border-radius:11px; }
@@ -399,3 +407,57 @@ body:has(.nb-report[open]) { overflow:hidden; }
 .nb-report .nb-procontra { margin-top:10px; }
 .nb-report .nb-reason p { display:block; overflow:visible; margin:0; }
 .nb-stage:has(.nb-pending) { min-height:calc(100dvh - 40px); }
+
+/* Only the populated discovery rail gets a second column. The strategy
+   carousel, dialogs, mobile controls and loading placeholders stay independent. */
+.nb-discover-snapshot { display:none; }
+@media (min-width:960px) {
+  .nb-top:has(+ .nb-main .nb-stage > div:not([hidden]) .nb-compare),
+  .nb-shell .nb-main:has(.nb-stage > div:not([hidden]) .nb-compare) > .nb-pages-banner { max-width:1200px; }
+  .nb-result:has(> .nb-compare) { max-width:none; }
+  .nb-result:has(> .nb-compare) > :not(.nb-compare,.nb-live-note) { width:min(100%,var(--nb-max)); justify-self:center; }
+  .nb-compare {
+    display:grid; grid-template-columns:53% minmax(0,1fr);
+    column-gap:clamp(20px,3vw,48px); align-items:start;
+  }
+  .nb-compare > .nb-carousel-controls {
+    grid-area:1/1; margin:0; min-height:44px;
+  }
+  .nb-compare:has(> .nb-nav) > .nb-carousel-controls { margin-right:108px; }
+  .nb-compare > .nb-carousel-controls h1 { font-size:clamp(1.3rem,2.4vw,1.8rem); }
+  .nb-compare > .nb-nav { grid-area:1/1; position:static; justify-self:end; }
+  .nb-compare .nb-arrow:not(:disabled) { background:#43137985; }
+  .nb-compare .nb-carousel-buttons { gap:6px; }
+  .nb-compare > .nb-shortlist {
+    grid-area:2/1; min-width:0; margin-inline:0;
+    --card:min(44cqw,500px);
+    padding-inline:calc((53cqw - var(--card)) / 2);
+  }
+  .nb-compare .nb-partner-header { min-height:clamp(206px,100dvh - 578px,396px); }
+  .nb-compare > .nb-dots { grid-area:3/1; margin:0; }
+  .nb-compare > .nb-card-actions {
+    grid-column:2; grid-row:2/4; min-width:0; margin-top:10px;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);
+  }
+  .nb-discover-snapshot {
+    grid-column:1/-1; min-width:0; display:grid; grid-template-columns:minmax(0,1fr);
+    gap:clamp(12px,2dvh,22px); padding:clamp(18px,2vw,28px);
+    border:var(--nb-border); border-radius:28px; background:var(--nb-panel);
+    box-shadow:inset 0 1px #ffffff12,0 12px 30px #03010d65,0 24px 60px #14041f60;
+  }
+  .nb-discover-snapshot header span { display:block; color:#d5b9fc; font-weight:710; font-size:.8rem; letter-spacing:.06em; text-transform:uppercase; }
+  .nb-discover-snapshot header h2 { margin:5px 0; font-size:clamp(1.65rem,3.2vw,2.45rem); letter-spacing:-.04em; line-height:1.04; }
+  .nb-discover-snapshot header p { color:#e4d7f0; line-height:1.4; }
+  .nb-snapshot-source { background:#10021d75; border:var(--nb-border); border-radius:17px; padding:4px 15px; }
+  .nb-snapshot-source a,.nb-discover-snapshot dt { display:flex; gap:9px; align-items:center; }
+  .nb-snapshot-source a { min-height:44px; padding-block:6px; color:#efe3ff; font-weight:700; font-size:.94rem; text-decoration:none; }
+  .nb-snapshot-source a:hover { text-decoration:underline; text-underline-offset:.18em; }
+  .nb-discover-snapshot svg { flex:none; color:#d5adff; }
+  .nb-snapshot-source a svg:last-child { margin-left:auto; }
+  .nb-snapshot-source p { padding-bottom:10px; font-size:.92rem; color:#dbcde8; line-height:1.46; }
+  .nb-discover-snapshot dl { margin:0; display:grid; gap:10px; font-size:.93rem; }
+  .nb-discover-snapshot dl > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px 12px; }
+  .nb-discover-snapshot dt { color:#ddc8f5; }
+  .nb-discover-snapshot dd { font-weight:670; margin:0; }
+  .nb-card-actions .nb-discover-snapshot .nb-button { min-height:46px; font-size:1rem; color:#f4eaff; border-color:#a34cef8c; background:#58179563; }
+}

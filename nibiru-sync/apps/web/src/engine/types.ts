@@ -1,4 +1,4 @@
-// Contractul comun al motorului Nibiru Sync.
+// Contractul comun al motorului SYNQ.
 // Regulile sunt deterministe: aceeași intrare dă mereu aceeași evaluare.
 // AI-ul nu decide niciodată eligibilitatea; doar extrage brief-ul și redactează text.
 

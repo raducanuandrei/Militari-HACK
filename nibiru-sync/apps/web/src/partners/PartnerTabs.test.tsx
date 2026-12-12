@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { LocaleProvider } from '../i18n/locale'
 import { ConnectView, PartnerTabs, ProfileView } from './PartnerTabs'
 
 describe('Partner tabs', () => {
@@ -38,5 +39,22 @@ describe('Partner tabs', () => {
       expect(html.includes('Conexiune e-mail')).toBe(showMail)
       expect(html).not.toContain('name="target"')
     }
+  })
+})
+
+describe('English preview', () => {
+  it('localizes navigation and profile display without translating names or route IDs', () => {
+    const profile = { role: 'brand' as const, name: 'Clienți noi', category: 'Sport și fitness', goal: 'Expunere' }
+    const html = renderToStaticMarkup(<LocaleProvider initialLocale="en">
+      <PartnerTabs current="profile"/>
+      <ProfileView profile={profile} onSave={() => {}} onSkip={() => {}} resume="Resume" welcome={false} showMail={false}/>
+    </LocaleProvider>)
+    expect(html).toContain('aria-label="Main navigation"')
+    expect(html).toContain('href="#profile" aria-current="page"')
+    expect(html).toContain('>Profile<')
+    expect(html).toContain('Sports &amp; fitness')
+    expect(html).toContain('Brand awareness')
+    expect(html).toContain('>Clienți noi<')
+    expect(html).toContain('Edit profile')
   })
 })

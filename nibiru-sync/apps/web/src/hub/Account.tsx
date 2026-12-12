@@ -52,7 +52,7 @@ export function Settings({
     download(
       kind + '.txt',
       [
-        '[DATE DEMO FICTIVE] Nibiru Sync',
+        '[DATE DEMO FICTIVE] SYNQ',
         kind + ' demonstrativ · fără valoare fiscală sau contractuală',
         a.identity.name,
         ...rows,

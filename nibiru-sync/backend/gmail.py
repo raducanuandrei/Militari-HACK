@@ -96,7 +96,7 @@ def check_mutation(request: Request) -> Config:
         raise HTTPException(503, "Trimiterea prin Gmail nu este configurată.")
     subject(request)
     if request.headers.get("origin") != settings.origin:
-        raise HTTPException(403, "Confirmarea trebuie făcută în Nibiru Sync.")
+        raise HTTPException(403, "Confirmarea trebuie făcută în SYNQ.")
     return settings
 
 
@@ -190,7 +190,7 @@ def callback_page(ok: bool) -> HTMLResponse:
         "Gmail nu a fost conectat. Închide această filă și încearcă din invitație.")
     return HTMLResponse("<!doctype html><html lang='ro'><meta charset='utf-8'>"
                         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-                        "<title>Conectare Gmail · Nibiru Sync</title>"
+                        "<title>Conectare Gmail · SYNQ</title>"
                         f"<main><h1>{text}</h1></main></html>", 200 if ok else 400, headers={
         "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
         "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",

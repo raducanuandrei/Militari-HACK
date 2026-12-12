@@ -2,7 +2,7 @@ import { formatEur, RIGHTS_LABEL } from './pricing'
 import { CATEGORY_LABEL, FORMAT_LABEL, formatDate } from './labels'
 import type { Brief, Evaluation, Moment, Talent } from './types'
 
-/** Contractul cu „Nibiru Sync · Brand View” (Lovable). Nu schimba numele câmpurilor. */
+/** Contractul cu „Brand View” (Lovable). Nu schimba numele câmpurilor. */
 export interface Proposal {
   label: '[DATE DEMO FICTIVE]'
   createdAt: string

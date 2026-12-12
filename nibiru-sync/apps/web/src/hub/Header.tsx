@@ -52,7 +52,7 @@ export function Header({
       <div className="headrow">
         <span className="logo">
           <AudioLines />
-          Nibiru Sync
+          SYNQ
         </span>
         <span className="demo-pill">{demoDataset.label}</span>
         <button
