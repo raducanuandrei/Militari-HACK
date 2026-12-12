@@ -10,7 +10,7 @@ import time
 import httpx
 
 OUTPUT = Path(__file__).resolve().parents[1] / "apps/web/dist/clip-previews.json"
-IDS = ("Q0mJyXbMJaE", "AlkwRe0yFFc", "6K5OO-9vs94", "HZaNEtdMVmY",
+IDS = ("Q0mJyXbMJaE", "AlkwRe0yFFc", "6K5OO-9vs94", "HZaNEtdMVmY", "yHwdYR-96MI", "POmFABZYoo4",
        "lajvVPPbNfs", "skK5KIFeVt0", "Etpd-6X0bhc", "TMu71cAON8Y", "_QJhFqp_JKA")
 FIELDS = ("provider_name", "type", "author_url", "title", "thumbnail_url")
 

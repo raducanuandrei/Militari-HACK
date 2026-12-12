@@ -9,6 +9,8 @@ describe('Separate YouTube cover, not a portrait or a ranking signal', () => {
     ['MGK666', 'Q0mJyXbMJaE', '@MGK666'],
     ['Bvcovia', 'AlkwRe0yFFc', '@bvcoviaofficial'],
     ['Ian', '6K5OO-9vs94', '@nusuntian'],
+    ['Nane', 'yHwdYR-96MI', '@NANEmernic'],
+    ['Tataee', 'POmFABZYoo4', '@MicutzuStandupOfficial'],
     ['Oscar', 'HZaNEtdMVmY', '@oskyrecords'],
   ])('links the verified %s video without inserting player markup or resolving a thumbnail before visibility', (name, video, author) => {
     const clip = musicPreview('artist', { name, id: 'artist-' + name.toLowerCase(), evidence: [] })
@@ -21,7 +23,10 @@ describe('Separate YouTube cover, not a portrait or a ranking signal', () => {
       html: '<iframe src="https://invalid.invalid/"></iframe>',
     }
     expect(html).toContain('href="https://www.youtube.com/watch?v=' + video + '"')
-    expect(html).toContain('Videoclip pe YouTube')
+    expect(html).toContain(name === 'Tataee' ? 'Interviu pe YouTube' : 'Videoclip pe YouTube')
+    expect(html).toContain('Imagine ilustrativă')
+    expect(html).toContain('festival.webp')
+    expect(html.indexOf('Imagine ilustrativă')).toBeLessThan(html.indexOf('<a '))
     expect(html).not.toMatch(/<iframe|i\.ytimg|autoplay/i)
     expect(checkedCover(clip.url, raw)).toEqual({ url: clip.url, title: raw.title, thumbnail: raw.thumbnail_url })
     const now = 1800000000000

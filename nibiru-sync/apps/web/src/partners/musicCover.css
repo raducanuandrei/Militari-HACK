@@ -1,10 +1,9 @@
 /* Sibling of the report action, not a clickable overlay over the video. */
-.nb-clip {
+.nb-clip-frame {
   position:relative; z-index:2; display:grid; overflow-wrap:anywhere; min-width:0;
-  background:#0b0912; color:#f8f6ff; text-decoration:none; padding:10px 12px;
+  background:#0b0912; color:#f8f6ff; padding:10px 12px;
   border:1px solid #ffffff26; border-radius:17px;
 }
-.nb-clip:not(:has(.nb-clip-cover))::before { content:""; height:clamp(132px, 42cqw, 223px); background:radial-gradient(ellipse at 38% 82%, #682eb2, transparent 70%), linear-gradient(132deg, #28123a, #3e2865); }
 .nb-clip-cover { display:block; margin-inline:auto; width:100%; height:clamp(132px, 42cqw, 223px); object-fit:contain; }
 .nb-clip-label { display:flex; gap:11px; align-items:center; min-height:46px; font-size:.75rem; color:#c8bfdc; }
 .nb-clip-label { padding-top:7px; }
@@ -13,5 +12,19 @@
 .nb-clip-label strong { display:block; font-size:.86rem; line-height:1.26; color:white; }
 .nb-clip:hover strong { text-decoration:underline; }
 .nb-partner-header:has(.nb-clip) { align-content:end; padding-top:13px; }
-.nb-partner-header .nb-clip { margin-inline:6%; }
+.nb-partner-header .nb-clip-frame { margin-inline:6%; pointer-events:none; }
 .nb-partner-header:has(.nb-clip) .nb-partner-banner { padding-top:12px; }
+.nb-clip { display:grid; pointer-events:auto; color:inherit; text-decoration:none; }
+.nb-clip-cover[hidden] { display:none; }
+.nb-festival-art { display:block; position:absolute; inset:0; pointer-events:none; }
+.nb-festival-art img { width:100%; height:100%; object-fit:cover; object-position:50% 62%; }
+.nb-festival-art span { position:absolute; top:10px; right:14px; padding:6px 10px; color:white; background:#0b021ae0; font-size:.72rem; border-radius:999px; }
+.nb-clip-frame .nb-festival-art { position:relative; height:clamp(132px, 42cqw, 223px); }
+.nb-artist-visual { position:absolute; inset:0; pointer-events:none; }
+.nb-artist-visual img[hidden] { display:none; }
+.nb-source-note { position:absolute; z-index:2; top:10px; right:14px; max-width:calc(100% - 28px); padding:7px 12px; background:#0b021ae8; border-radius:14px; color:white; font-size:.72rem; }
+.nb-source-note strong { color:#ffd896; }
+.nb-source-note span { display:flex; gap:10px; }
+.nb-source-note a { color:inherit; line-height:31px; pointer-events:auto; white-space:nowrap; }
+.nb-source-note a:first-child { overflow:hidden; text-overflow:ellipsis; }
+.nb-source-note small { color:#ddcdea; font-size:.65rem; }

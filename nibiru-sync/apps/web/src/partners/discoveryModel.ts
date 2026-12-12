@@ -41,7 +41,7 @@ export type Partner = {
   concern?: string
   evidence: Evidence[]
 }
-export type Discovery = { partners: Partner[]; skipped?: Partner[]; reserve: Partner[]; hasMore: boolean; mode: 'live' | 'web' | 'catalog'; notice: string }
+export type Discovery = { exhausted?: boolean; partners: Partner[]; skipped?: Partner[]; reserve: Partner[]; hasMore: boolean; mode: 'live' | 'web' | 'catalog'; notice: string }
 
 export const blankBrief: Brief = {
   title: '', category: '', city: '', audience: '', goal: '', contribution: '', targetKind: 'brand', genre: '', genres: [], artistType: '', eventDate: '', budgetEur: '',
@@ -71,7 +71,7 @@ function displayText(value: unknown, limit = 450): string {
 // The live endpoint resolves Wikidata P18/P154 and validates Commons licensing.
 // Treat its payload as untrusted: a file, thumbnail and license must agree before
 // the browser may contact the single allowlisted image host. Never render HTML.
-function commonsPortrait(raw: unknown, kind: unknown): Portrait | undefined {
+export function commonsPortrait(raw: unknown, kind: unknown): Portrait | undefined {
   const { title, artist, thumbnailUrl, sourceUrl, license, licenseUrl } = object(raw)
   if (typeof title !== 'string' || typeof artist !== 'string' || typeof thumbnailUrl !== 'string'
       || typeof sourceUrl !== 'string' || typeof license !== 'string' || typeof licenseUrl !== 'string') return

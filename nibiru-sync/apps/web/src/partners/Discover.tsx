@@ -6,10 +6,13 @@ import Deal from './Deal'
 import { OfferComposer, OfferOwner, OfferRecipient } from './Offer'
 import { artistTypes, genreKey, interestsByKind, maxGenres, mergedGenres, asDiscovery, blankBrief, briefPayload, livePayload, categories, goals, routeFromHash, skipPartner, submittedBrief, tidyBrief, defaultLiveMarket, isLiveMarket, liveMarkets } from './discoveryModel'
 import type { Brief, Discovery, LiveMarket, Partner, TargetKind } from './discoveryModel'
+import { advanceRound, nextStep, shownProfiles } from './discoveryRounds'
 import { WatchBrief } from './Watch'
 import { ConnectView, PartnerTabs, ProfileView } from './PartnerTabs'
-import type { PartnerProfile, PartnerTab } from './PartnerTabs'
+import type { PartnerTab } from './PartnerTabs'
+import { readProfile, skippedProfile, skipProfile, storeProfile, type PartnerProfile } from './profileSession'
 import { PartnerDialog, PartnerReasons, Scoreboard } from './PartnerReport'
+import { ArtistPhoto } from './ArtistPhoto'
 import { MusicCover } from './MusicCover'
 import { hasCover } from './clipMetadata'
 import { musicPreview } from './musicPreview'
@@ -324,10 +327,28 @@ function PartnerImage({ partner, index, kind }: { partner: Partner; index: numbe
   </>
   const clip = musicPreview(kind, partner)
   if (hasCover(clip)) return <MusicCover clip={clip} />
+  if (kind === 'artist') return <ArtistPhoto partner={partner} />
   return <PartnerArt category={partner.category} index={index} />
 }
 
-function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip, busy }: {
+// Only in memory, scoped to this brief. Keep invitations through a deal,
+// a failed request, or another page of results; never send them to search.
+function useInvitations() {
+  const [values, set] = useState<Record<string, string>>({})
+  function forPartner(partner: Partner) {
+    const key = 'invitation:' + (partner.id || partner.name)
+    return {
+      draft: values[key],
+      saveDraft: (message: string) => set(previous => ({ ...previous, [key]: message })),
+    }
+  }
+  return { forPartner, reset: () => set({}) }
+}
+
+type Invitations = ReturnType<typeof useInvitations>
+
+function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip, busy, invitations }: {
+  invitations: Invitations
   brief: Brief
   preview: boolean
   busy: boolean
@@ -340,12 +361,10 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
   const railRef = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(startedAt)
   const count = partners.length
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [panel, setPanel] = useState<{ index: number; contact: boolean } | null>(null)
   const heading = partners[0].live ? targetLabels[brief.targetKind] + ' · LIVE' : { artist: 'Artiști din catalog', brand: 'Branduri potrivite', creator: 'Creatori potriviți' }[brief.targetKind]
   const current = partners[Math.min(active, count - 1)]
   const selected = panel && partners[panel.index]
-  const draftKey = selected ? 'invitation:' + (selected.id || selected.name) : ''
   useEffect(() => {
     // Back from a report must not leave the hidden tab holding a modal focus trap.
     if (!panel) return
@@ -445,24 +464,38 @@ function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip
       </div>
       <p className="sr-only" aria-live="polite">{current.name} · {active + 1} din {count}</p>
       {panel && selected && <PartnerDialog preview={preview} batch={batch} partner={selected} brief={brief}
-        draft={drafts[draftKey]} saveDraft={message => setDrafts(last => ({ ...last, [draftKey]: message }))} contact={panel.contact} onClose={() => setPanel(null)} onAnalyze={() => onSelect(selected, panel.index)} />}
+        {...invitations.forPartner(selected)} contact={panel.contact} onClose={() => setPanel(null)} onAnalyze={() => onSelect(selected, panel.index)} />}
     </div>
   )
 }
 
-// Exhausting a round is not consent for another billable request. Only appear
-// once every verified card (including reserves) has been explicitly skipped.
-function NextLiveRound({ excluded, market, submit }: {
-  excluded: Partner[]; market: LiveMarket; submit: (event: FormEvent<HTMLFormElement>) => void
+const moreLabels = { artist: 'Caută alți artiști', brand: 'Caută alte branduri', creator: 'Caută alți creatori' }
+
+function NextRound({ data, market, kind, busy, liveAvailable, submit, advance, edit }: {
+  data: Discovery; market: LiveMarket; kind: TargetKind; busy: boolean; liveAvailable: boolean
+  submit: (event: FormEvent<HTMLFormElement>) => void; advance: () => void; edit: () => void
 }) {
-  if (!excluded.length || excluded.length > 100) return null
-  return <form className="nb-batch-toggle" onSubmit={submit}>
-    <label><input type="checkbox" name="nextLive" required />
-      Accept o nouă căutare LIVE cu posibile costuri API
-    </label>
-    <p>Aceleași filtre și piață ({liveMarkets[market]}), fără profilurile deja văzute. Pentru profesioniști 18+.</p>
-    <button className="nb-button" type="submit">Caută alte profiluri LIVE</button>
-  </form>
+  const step = nextStep(data)
+  const label = moreLabels[kind]
+  if (step === 'live' && liveAvailable) {
+    return <form className="nb-batch-toggle nb-next-round" onSubmit={submit}>
+      <label><input type="checkbox" name="nextLive" required disabled={busy} />
+        Accept o nouă căutare LIVE cu posibile costuri API
+      </label>
+      <p>Aceleași filtre și piață ({liveMarkets[market]}), fără profilurile afișate deja. Pentru profesioniști 18+.</p>
+      <button className="nb-button" type="submit" disabled={busy}>{label} <ArrowRight size={17} aria-hidden="true" /></button>
+    </form>
+  }
+  const filters = step !== 'reserve' && step !== 'catalog'
+  return <div className="nb-next-round">
+    <button className="nb-button" type="button" disabled={busy} onClick={filters ? edit : advance}>
+      {label} {filters ? <SlidersHorizontal size={17} aria-hidden="true"/> : <ArrowRight size={17} aria-hidden="true" />}
+    </button>
+    <p className="nb-small">{filters
+      ? 'Modifică filtrele sau nișa în brief. Păstrăm ce ai completat.'
+      : step === 'catalog' ? 'Continuă în catalog cu aceleași filtre.'
+      : 'Arată profilurile rămase în această rundă, fără o nouă cerere.'}</p>
+  </div>
 }
 
 function liveError(status: number) {
@@ -473,7 +506,8 @@ function liveError(status: number) {
   return 'Căutarea LIVE nu a returnat un răspuns verificabil.'
 }
 
-function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, onSelect, startedAt, onEdit, onChange, onNext, error }: {
+function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, onSelect, startedAt, onEdit, onChange, onNext, error, invitations }: {
+  invitations: Invitations
   onNext: (event: FormEvent<HTMLFormElement>) => void
   error: string
   batch: ReturnType<typeof useResearch>
@@ -492,11 +526,31 @@ function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, on
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
 
-  async function skip(index: number) {
-    if (request.current || !discovery.partners[index]) return
-    const excluded = [...(discovery.skipped ?? []), ...discovery.partners]
+  const [previous, setPrevious] = useState<Partner | null>(null)
+  useEffect(() => {
+    if (!previous) return
+    const close = () => setPrevious(null)
+    window.addEventListener('hashchange', close)
+    return () => window.removeEventListener('hashchange', close)
+  }, [previous])
+
+  const step = nextStep(discovery)
+  const history = discovery.skipped ?? []
+  const filtersOnly = step === 'filters' || (step === 'live' && !liveAvailable)
+  const section = useRef<HTMLElement>(null)
+  const focusNewList = useRef(false)
+  useLayoutEffect(() => {
+    if (!focusNewList.current || !section.current || section.current.closest('[hidden]')) return
+    focusNewList.current = false
+    section.current.scrollIntoView({ block: 'start', behavior: 'instant' })
+    section.current.querySelector<HTMLElement>('[data-nb-focus]')?.focus({ preventScroll: true })
+  }, [discovery])
+
+  async function advance(index?: number) {
+    if (request.current || (index !== undefined ? !discovery.partners[index] : !['reserve','catalog'].includes(step))) return
+    const excluded = shownProfiles(discovery)
     let refill: Discovery | undefined
-    if (discovery.mode !== 'live' && !discovery.reserve.length && discovery.hasMore) {
+    if (step === 'catalog') {
       const controller = new AbortController()
       request.current = controller
       const timeout = window.setTimeout(() => controller.abort(), 15000)
@@ -525,32 +579,51 @@ function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, on
         setBusy(false)
       }
     }
+    if (index === undefined) {
+      focusNewList.current = true
+      setStatus('')
+      onChange(advanceRound(discovery, refill), 0)
+      return
+    }
     const next = skipPartner(discovery, index, refill)
+    if (!next.partners.length) focusNewList.current = true
     const nextIndex = Math.max(0, Math.min(index, next.partners.length - 1))
     onChange(next, nextIndex)
-    setStatus(next.partners.length === discovery.partners.length ? `În locul propunerii apare ${next.partners[index].name}.` : 'Nu mai avem alte propuneri verificate pentru aceste criterii.')
+    setStatus(next.partners.length === discovery.partners.length ? `În locul propunerii apare ${next.partners[index].name}.` : 'Ai trecut peste ' + discovery.partners[index].name + '.')
   }
 
   return (
-    <section className="nb-result">
+    <section ref={section} className="nb-result">
       <p className="nb-small nb-live-note">{discovery.mode === 'live'
         ? 'Wikidata · ' + liveMarkets[market] + (discovery.partners.length ? '. Idei de la Gemini. Skip nu pornește altă căutare.' : '')
         : 'Catalog local · România'}</p>
+      {error && <p className="nb-alert" role="alert" tabIndex={-1}><CircleAlert size={18} aria-hidden="true" /> {error}</p>}
       <BatchResearch state={batch} />
       {discovery.partners.length
-        ? <Carousel preview={preview} batch={batch} partners={discovery.partners} startedAt={startedAt} onSelect={onSelect} brief={brief} onSkip={skip} busy={busy} />
+        ? <Carousel preview={preview} batch={batch} partners={discovery.partners} startedAt={startedAt} onSelect={onSelect} brief={brief} onSkip={advance} busy={busy} invitations={invitations} />
         : <div className="nb-empty">
           <h1 tabIndex={-1} data-nb-focus>{discovery.mode === 'catalog'
-            ? (discovery.skipped?.length ? 'Ai parcurs catalogul pentru aceste filtre' : 'Nicio potrivire în catalog')
-            : (discovery.skipped?.length ? 'Ai parcurs această rundă' : 'Nicio potrivire pentru aceste filtre')}</h1>
-          {error && <p className="nb-alert" role="alert" tabIndex={-1}><CircleAlert size={18} aria-hidden="true" /> {error}</p>}
-          {!error && <p>{!discovery.skipped?.length && discovery.notice ? discovery.notice : 'Încearcă o altă nișă sau modifică filtrele.'}</p>}
-          <button className="nb-button nb-primary" type="button" onClick={onEdit}>Revino la brief</button>
+            ? (history.length ? 'Ai parcurs catalogul pentru aceste filtre' : 'Nicio potrivire în catalog')
+            : (history.length ? 'Ai parcurs această rundă' : 'Nicio potrivire pentru aceste filtre')}</h1>
+          {!error && <p>{!history.length && discovery.notice ? discovery.notice
+            : filtersOnly ? 'Nu mai sunt profiluri noi pentru această căutare.'
+            : 'Poți căuta alte profiluri fără să le repeți pe cele afișate deja.'}</p>}
         </div>}
-      {!discovery.partners.length && discovery.mode === 'live' && liveAvailable && discovery.skipped?.length && !batch.pending
-        ? <NextLiveRound excluded={discovery.skipped} market={market} submit={onNext} /> : null}
       {status && discovery.partners.length > 0 && <p className="nb-small" role="status">{status}</p>}
-      {discovery.partners.length > 0 && <button type="button" className="nb-button nb-back" onClick={onEdit}><ArrowLeft size={18} aria-hidden="true" /> Editează brief-ul</button>}
+      {filtersOnly && discovery.partners.length > 0 && !error && <p className="nb-small">Acestea sunt ultimele profiluri pentru filtrele alese.</p>}
+      <NextRound key={history.length} data={discovery} market={market} kind={brief.targetKind}
+        busy={busy || batch.pending} liveAvailable={liveAvailable} submit={onNext} advance={() => void advance()} edit={onEdit} />
+      {history.length > 0 && <details className="nb-round-history nb-research">
+        <summary>Profiluri anterioare ({history.length}) <ChevronRight size={17} aria-hidden="true" /></summary>
+        <p className="nb-small">Rapoartele și invitațiile editate rămân aici doar pe durata acestei căutări.</p>
+        {history.map(item => <button key={item.id || item.name} type="button" className="nb-button" disabled={busy || batch.pending}
+          aria-haspopup="dialog" onClick={() => setPrevious(item)}>{item.name}
+          {invitations.forPartner(item).draft !== undefined && <small>Invitație editată</small>}
+          <ChevronRight size={17} aria-hidden="true" /></button>)}
+      </details>}
+      {previous && <PartnerDialog preview={preview} batch={batch} partner={previous} brief={brief}
+        {...invitations.forPartner(previous)} contact={false} onClose={() => setPrevious(null)} onAnalyze={() => onSelect(previous, startedAt)} />}
+      {!filtersOnly && <button type="button" disabled={busy} className="nb-button nb-back" onClick={onEdit}><ArrowLeft size={18} aria-hidden="true" /> Editează brief-ul</button>}
       <p className="nb-small nb-criteria">{[brief.title, targetLabels[brief.targetKind], brief.category, brief.genres.join(', '), brief.artistType && artistTypes.find(t => t.value === brief.artistType)?.label, brief.city, brief.eventDate.split('-').reverse().join('.'), brief.budgetEur && `Buget: ${brief.budgetEur} €`].filter(Boolean).join(' · ')}</p>
       {discovery.partners.length > 0 && <p className="nb-small">{discovery.notice || (discovery.mode === 'live' ? 'Wikidata · date publice CC0. Cere confirmarea disponibilității direct de la partener.' : 'Exemplele nu confirmă interesul, bugetul sau disponibilitatea.')}</p>}
       {liveAvailable && !batch.active && <Research onStart={() => {
@@ -562,8 +635,8 @@ function Shortlist({ preview, liveAvailable, batch, discovery, brief, market, on
   )
 }
 
-function initialBrief(): Brief {
-  if (STATIC_PREVIEW) return { ...blankBrief, targetKind: 'artist', category: categories[0], goal: goals[0] }
+function loginBrief(): Brief | null {
+  if (STATIC_PREVIEW) return null
   try {
     const raw = sessionStorage.getItem(loginDraftKey)
     if (raw) {
@@ -577,7 +650,7 @@ function initialBrief(): Brief {
       }
     }
   } catch { /* Draft recovery is optional. */ }
-  return { ...blankBrief, targetKind: 'artist', category: categories[0], goal: goals[0] }
+  return null
 }
 
 type SessionCapabilities = {
@@ -589,13 +662,14 @@ type SessionCapabilities = {
 
 function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: boolean; session: SessionCapabilities | null | undefined; tab: PartnerTab; landing: boolean }) {
   const batch = useResearch()
-  const [brief, setBrief] = useState<Brief>(initialBrief)
-  const [profile, setProfile] = useState<PartnerProfile | null>(null)
-  const [intro, setIntro] = useState(() => {
-    if (!landing) return false
-    try { return !sessionStorage.getItem('nb_intro_seen_v1') && !sessionStorage.getItem(loginDraftKey) }
-    catch { return true }
+  const invitations = useInvitations()
+  const [profile, setProfile] = useState(readProfile)
+  const [storageFailed, setStorageFailed] = useState(false)
+  const [recovered] = useState(loginBrief)
+  const [brief, setBrief] = useState<Brief>(() => recovered ?? {
+    ...blankBrief, targetKind: 'artist', category: profile?.category ?? categories[0], goal: profile?.goal ?? goals[0],
   })
+  const [intro, setIntro] = useState(() => landing && !profile && !recovered && !skippedProfile())
   const welcome = intro && landing
   const [discovery, setDiscovery] = useState<Discovery | null>(null)
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -621,7 +695,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
   const stageRef = useRef<HTMLDivElement>(null)
   function dismissWelcome() {
     setIntro(false)
-    try { sessionStorage.setItem('nb_intro_seen_v1', '1') } catch { /* Optional, non-personal flag. */ }
+    skipProfile()
   }
   useEffect(() => {
     // Following a tab link skips setup; Back must not cover an existing draft.
@@ -634,10 +708,11 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
     setBrief(current => ({ ...current, category: value.category, goal: value.goal }))
   }
   function saveProfile(value: PartnerProfile | null) {
+    setStorageFailed(!storeProfile(value))
     setProfile(value)
     if (welcome && value) {
       applyProfile(value)
-      dismissWelcome()
+      setIntro(false)
     }
   }
   const view = welcome ? 'welcome' : tab === 'discover' ? stage : tab
@@ -710,15 +785,18 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
       event.currentTarget.querySelector<HTMLInputElement>('.nb-genre-picker input')?.focus()
       return
     }
-    const excluded = discovery?.skipped ?? []
+    const excluded = discovery ? shownProfiles(discovery) : []
     const nextRound = Boolean(discovery)
-    if (nextRound && (!live || discovery?.mode !== 'live' || discovery.partners.length || !excluded.length || excluded.length > 100)) return
+    if (discovery && (!live || nextStep(discovery) !== 'live')) return
     const checkbox = event.currentTarget.elements.namedItem(nextRound ? 'nextLive' : live ? 'live' : 'research')
     if (live && (!liveAvailable || !isLiveMarket(market) || !(checkbox instanceof HTMLInputElement) || !checkbox.checked)) {
       setError('Pentru căutarea LIVE, confirmă cererea sau revino la catalog.')
       return
     }
-    batch.reset()
+    if (!nextRound) {
+      batch.reset()
+      invitations.reset()
+    }
     if (checkbox instanceof HTMLInputElement && checkbox.checked) {
       checkbox.checked = false
       if (!live && liveAvailable) void batch.search(brief, undefined, defaultLiveMarket)
@@ -743,7 +821,10 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(live ? {
           ...livePayload(brief, market),
-          ...(nextRound && { excludeIds: excluded.map(partner => partner.id) }),
+          ...(nextRound && {
+            excludeIds: excluded.map(partner => partner.id),
+            excludeNames: excluded.map(partner => partner.name),
+          }),
         } : payload),
         cache: 'no-store',
         signal: controller.signal,
@@ -769,8 +850,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
       if ((data.mode === 'live') !== live) throw new Error('Unexpected discovery source')
       setSelectedIndex(0)
       setBrief(current => ({ ...current, genres: payload.genres, genre: '' }))
-      // Preserve exclusions for another paid round only if there are new cards.
-      setDiscovery(nextRound && data.partners.length ? { ...data, skipped: excluded } : data)
+      setDiscovery(discovery ? advanceRound(discovery, data) : data)
     } catch {
       if (!controller.signal.aborted || timedOut) setError(timedOut ? 'Căutarea a durat prea mult. Încearcă din nou.' : 'Nu am putut verifica rezultatele. Încearcă din nou.')
     } finally {
@@ -787,10 +867,11 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
   return (
     <div className="nb-stage" ref={stageRef} tabIndex={-1}>
       <div hidden={tab !== 'discover' || welcome}>
+        {storageFailed && !discovery && <p role="status" className="nb-alert">Profilul nu s-a putut salva în browser. Schimbarea e valabilă doar până reîncarci pagina.</p>}
         {partner && <div hidden={Boolean(offer)}><Deal readOnly={preview} brief={submittedBrief(brief)} partner={partner} onBack={() => setPartner(null)} onOffer={setOffer} /></div>}
         {offer && !preview && <OfferComposer draft={offer} onBack={() => setOffer(null)} />}
         {!partner && (pending && live ? <LiveLoading kind={brief.targetKind} market={market} />
-          : discovery ? <Shortlist onNext={submit} error={error} liveAvailable={liveAvailable} preview={preview} batch={batch} discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={submittedBrief(brief)} market={market} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => { batch.reset(); setError(''); setDiscovery(null) }} />
+          : discovery ? <Shortlist invitations={invitations} onNext={submit} error={error} liveAvailable={liveAvailable} preview={preview} batch={batch} discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={submittedBrief(brief)} market={market} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => { batch.reset(); setError(''); setDiscovery(null) }} />
           : <DiscoveryForm profile={profile} applyProfile={() => profile && applyProfile(profile)} liveAvailable={liveAvailable} live={live} source={source} market={market} selectMarket={selectMarket} brief={brief} update={update} submit={submit} pending={pending || batch.pending} error={error} login={login} rememberBrief={rememberBrief} />)}
         {!discovery && !pending && <BatchResearch state={batch} />}
       </div>
@@ -798,7 +879,7 @@ function Workflow({ session, tab, landing, visitedConnect }: { visitedConnect: b
         <ConnectView visible={tab === 'connect'} authenticated={session?.mode === 'user' && !login && !preview} resume={resume} />
       </div>}
       <div hidden={tab !== 'profile' && !welcome}>
-        <ProfileView profile={profile} welcome={welcome} onSkip={dismissWelcome} onSave={saveProfile}
+        <ProfileView profile={profile} storageFailed={storageFailed} welcome={welcome} onSkip={dismissWelcome} onSave={saveProfile}
           showMail={tab === 'profile' && !login && !preview} resume={resume} />
       </div>
       <PartnerTabs current={tab} />
@@ -843,5 +924,5 @@ export default function Discover() {
     if (legacy) return <Suspense fallback={<p role="status">Se deschide versiunea anterioară…</p>}><Legacy /></Suspense>
   }
   const tab = hash === '#connect' ? 'connect' : hash === '#profile' ? 'profile' : 'discover'
-  return <Frame pilot={pilot}><Workflow visitedConnect={visitedConnect} session={session} tab={tab} landing={!hash} /></Frame>
+  return <Frame pilot={pilot}><Workflow visitedConnect={visitedConnect} session={session} tab={tab} landing={!hash || hash === '#discover'} /></Frame>
 }

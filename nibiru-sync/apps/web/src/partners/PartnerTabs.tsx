@@ -4,6 +4,7 @@ import { ConnectInbox as Inbox } from './ConnectInbox'
 import { GmailConnection } from './GmailOutreach'
 import { projectAsset } from './previewMode'
 import { categories, goals } from './discoveryModel'
+import { profileNameLimit, validProfile, type PartnerProfile } from './profileSession'
 import { WatchInbox } from './Watch'
 import './tabBar.css'
 
@@ -75,7 +76,7 @@ const roles = {
   },
   artist: {
     name: 'Artist', description: 'Muzică sau spectacol live',
-    label: 'Numele de scenă', niche: 'În ce zonă vrei să cânți sau să apari?',
+    label: 'Numele de scenă', niche: 'Ce tip de eveniment te interesează?',
     goal: 'Ce ai vrea să îți ofere un partener?',
   },
   creator: {
@@ -84,10 +85,6 @@ const roles = {
     goal: 'Ce urmărești cu următoarea campanie?',
   },
 } as const
-
-// Identity is not a discovery target. Only two public, editable filters can be
-// copied to the brief. Names never enter storage, a request or a contact draft.
-export type PartnerProfile = { role: keyof typeof roles; name: string; category: string; goal: string }
 
 function RoleArt({ role }: Pick<PartnerProfile, 'role'>) {
   return <svg className="nb-role-art" width="72" height="72" viewBox="0 0 72 72" fill="none" stroke="currentColor"
@@ -112,6 +109,7 @@ function RoleArt({ role }: Pick<PartnerProfile, 'role'>) {
 
 type ProfileProps = {
   profile: PartnerProfile | null
+  storageFailed?: boolean
   onSave: (value: PartnerProfile | null) => void
   onSkip: () => void
   welcome: boolean
@@ -119,11 +117,13 @@ type ProfileProps = {
   resume: string
 }
 
-export function ProfileView({ profile, onSave, onSkip, welcome, showMail, resume }: ProfileProps) {
+export function ProfileView({ profile, storageFailed, onSave, onSkip, welcome, showMail, resume }: ProfileProps) {
   const [draft, setDraft] = useState<PartnerProfile | null>(profile)
   const [editing, setEditing] = useState(!profile)
+  const [invalid, setInvalid] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
   function edit(value: PartnerProfile | null) {
+    setInvalid(false)
     setEditing(true)
     setDraft(value)
     title.current?.focus()
@@ -131,35 +131,50 @@ export function ProfileView({ profile, onSave, onSkip, welcome, showMail, resume
   const role = draft && roles[draft.role]
   return <section className="nb-destination nb-profile" aria-labelledby="nb-profile-title">
     <div>
+      {editing && <p className="nb-kicker">Pasul {draft ? 2 : 1} din 2 · Profil</p>}
       <h1 id="nb-profile-title" ref={title} tabIndex={-1} data-nb-focus>
-        {!editing ? 'Profilul tău' : !draft ? 'Cine ești?' : 'Ce te interesează?'}
+        {!editing ? 'Profilul tău' : !draft ? 'Cine ești?' : 'Completează profilul'}
       </h1>
       {editing && <p>{!draft ? 'Alege rolul tău, apoi spune-ne ce cauți într-o colaborare.'
-        : 'Nișa și obiectivul devin filtre pentru căutare. Le poți schimba oricând.'}</p>}
+        : welcome ? 'Pornim căutarea cu nișa și obiectivul tău. Le poți schimba oricând.' : 'Poți aplica nișa și obiectivul în Descoperă.'}</p>}
+      {storageFailed && <p role="status" className="nb-alert">Browserul a blocat salvarea. Schimbarea e valabilă doar până reîncarci pagina.</p>}
     </div>
     {!editing && profile ? <>
       <div className="nb-destination-panel">
         <div className="nb-role-tile">
           <RoleArt role={profile.role}/>
-          <div><h2>{profile.name || roles[profile.role].name}</h2><p>{profile.name && roles[profile.role].name + ' · '}{profile.category} · {profile.goal}</p></div>
+          <div><h2>{profile.name}</h2><p>{roles[profile.role].name}</p></div>
         </div>
+        <dl className="nb-profile-summary">
+          <div><dt>Nișă</dt><dd>{profile.category}</dd></div>
+          <div><dt>Obiectiv</dt><dd>{profile.goal}</dd></div>
+        </dl>
         <button className="nb-button" type="button" onClick={() => edit(profile)}><Pencil size={17} aria-hidden="true"/> Editează profilul</button>
-        <p className="nb-small">Profilul rămâne doar în această pagină. Poți aplica filtrele în Descoperă fără să schimbi rezultatele sau ofertele în lucru.</p>
+        <p className="nb-small">Profil local pentru această filă. Nu se sincronizează cu contul. Editarea nu schimbă ofertele în lucru.</p>
         <button type="button" className="nb-prompt-link" onClick={() => { onSave(null); edit(null) }}>Șterge profilul local</button>
       </div>
       <a className="nb-button nb-primary" href="#discover">{resume} <ArrowRight size={18} aria-hidden="true" /></a>
     </> : draft && role ? <form className="nb-destination-panel" onSubmit={event => {
       event.preventDefault()
-      onSave({ ...draft, name: draft.name.trim() })
+      const value = validProfile(draft)
+      if (!value) {
+        setInvalid(true)
+        event.currentTarget.querySelector('input')?.focus()
+        return
+      }
+      onSave(value)
       setEditing(false)
       title.current?.focus()
     }}>
       <button className="nb-role-tile" type="button" onClick={() => edit(null)}>
         <RoleArt role={draft.role}/><span><strong>{role.name}</strong><small>Schimbă rolul</small></span><ChevronRight aria-hidden="true" />
       </button>
-      <label>{role.label} (opțional)
-        <input className="nb-input" value={draft.name} maxLength={70} autoComplete="off" onChange={event => setDraft({ ...draft, name: event.target.value })}/>
+      <label>{role.label}
+        <input className="nb-input" required value={draft.name} maxLength={profileNameLimit} autoComplete="off"
+          aria-invalid={invalid} aria-describedby={invalid ? 'nb-invalid-name' : undefined}
+          onChange={event => { setInvalid(false); setDraft({ ...draft, name: event.target.value }) }}/>
       </label>
+      {invalid && <p id="nb-invalid-name" role="alert" className="nb-alert">Scrie un nume de cel mult {profileNameLimit} de caractere, nu doar spații.</p>}
       <label>{role.niche}
         <select className="nb-input" value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })}>
           {categories.map(category => <option key={category}>{category}</option>)}
@@ -170,8 +185,8 @@ export function ProfileView({ profile, onSave, onSkip, welcome, showMail, resume
           {goals.map(goal => <option key={goal}>{goal}</option>)}
         </select>
       </label>
-      <p className="nb-small">Numele și rolul rămân aici până reîncarci pagina. Nu le trimitem către Gemini sau parteneri.</p>
-      <button className="nb-button nb-primary" type="submit">{welcome ? 'Continuă la căutare' : 'Salvează profilul'} <ArrowRight size={18} aria-hidden="true" /></button>
+      <p className="nb-small">Profilul se păstrează în această filă, inclusiv după reîncărcare. Numele și rolul nu ajung la Gemini sau la parteneri.</p>
+      <button className="nb-button nb-primary" type="submit">{welcome ? 'Salvează și continuă' : 'Salvează profilul'} <ArrowRight size={18} aria-hidden="true" /></button>
     </form> : <div className="nb-role-list">
       {(Object.keys(roles) as PartnerProfile['role'][]).map(key =>
         <button type="button" key={key} className="nb-role-tile" onClick={() => edit(

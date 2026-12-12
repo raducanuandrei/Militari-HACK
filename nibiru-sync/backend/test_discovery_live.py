@@ -176,6 +176,24 @@ class LiveDiscoveryTest(unittest.TestCase):
         self.assertEqual(unknown.json()["partners"], [])
         self.assertEqual(len(self.calls), 2)
 
+    def test_continuation_does_not_rank_old_ids_or_aliases(self):
+        self.rows = [
+            row(), row(q="Q100000001", name="Killa Fonic"), row(q="Q100000002", name="Fresh Artist"),
+        ]
+        fresh = {**IDEA, "id": "Q100000002"}
+        self.reply = response([IDEA, fresh])
+        reply = self.client.post(PATH, headers=USER, json={
+            **BRIEF, "excludeIds": ["wd-Q42907726"], "excludeNames": ["Killa Fonic"],
+        })
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual([p["id"] for p in reply.json()["partners"]], ["wd-Q100000002"])
+        self.assertEqual(len(self.calls), 2)
+        query, request = self.calls
+        self.assertNotIn("Killa Fonic", query.url.params["query"])
+        body = json.loads(request.content)
+        self.assertNotIn("Killa Fonic", body["input"])
+        self.assertNotIn("Q42907726", body["input"])
+
     def test_market_uses_country_property_for_each_partner_type_not_event_city(self):
         for market, qid, country, kind, subtype, role, prop, basis in (
             ("US", "Q30", "Statele Unite", "artist", "solo", "Q2252262", "P27", "cetățenie"),

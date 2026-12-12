@@ -5,6 +5,8 @@ const channels = new Map([
   ['Q0mJyXbMJaE', '@MGK666'],
   ['AlkwRe0yFFc', '@bvcoviaofficial'],
   ['6K5OO-9vs94', '@nusuntian'],
+  ['yHwdYR-96MI', '@NANEmernic'],
+  ['POmFABZYoo4', '@MicutzuStandupOfficial'],
   ['HZaNEtdMVmY', '@oskyrecords'],
   ['lajvVPPbNfs', '@Aztegramul'],
   ['skK5KIFeVt0', '@EMYALUPEI'],
@@ -13,7 +15,7 @@ const channels = new Map([
   ['_QJhFqp_JKA', '@GuessWhoRomania'],
 ])
 
-export type Clip = { title: string; url: string }
+export type Clip = { title: string; url: string; interview?: true }
 export type Cover = { url: string; title: string; thumbnail: string }
 
 export function videoId(url: string) {

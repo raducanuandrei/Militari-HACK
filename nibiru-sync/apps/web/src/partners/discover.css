@@ -137,7 +137,40 @@ textarea.nb-input { resize:vertical; }
 .nb-dots span { width:10px; height:10px; border-radius:100%; background:#cbb9dd66; }
 .nb-dots [aria-current=true] span { background:white; }
 .nb-card-actions { display:grid; align-items:stretch; grid-template-columns:1fr 1.65fr; gap:12px; }
-.nb-carousel > .nb-card-actions { position:sticky; bottom:0; padding-bottom:max(6px, env(safe-area-inset-bottom)); z-index:3; background:linear-gradient(0deg,#07030f 30%,transparent); }
+/* Let the controls follow the card. Pinning them hides the report link on
+   short screens, even when the report has keyboard focus. */
+.nb-carousel > .nb-card-actions { padding-bottom:max(6px, env(safe-area-inset-bottom)); }
+/* Keep the attributed thumbnail next to its video title on shorter
+   displays. A multiline title or larger text can still expand vertically. */
+@media (max-height:820px) {
+  .nb-partner-header .nb-clip {
+    grid-template-columns: minmax(0, 1fr) minmax(0, .86fr); gap:12px; align-items:center;
+  }
+  .nb-partner-header .nb-clip:not(:has(.nb-clip-cover))::before,
+  .nb-partner-header .nb-clip .nb-clip-cover { height:auto; aspect-ratio:16/9; width:100%; }
+  .nb-partner-header .nb-clip-label { padding:0; gap:7px; }
+  .nb-partner-header .nb-clip-label svg { display:none; }
+  .nb-partner-header:has(.nb-clip) .nb-partner-banner { padding-top:7px; }
+  .nb-partner-banner h2 { font-size:clamp(1.7rem,8cqw,2rem); }
+  .nb-carousel-controls h1 { font-size:1.35rem; }
+  .nb-carousel-controls { margin-bottom:5px; }
+  .nb-partner-body { padding-top:8px; }
+}
+@media (min-width:540px) and (max-height:720px) {
+  .nb-partner-header .nb-clip { grid-template-columns:minmax(0, .62fr) minmax(0, 1fr); }
+  .nb-partner-header .nb-clip:not(:has(.nb-clip-cover))::before,
+  .nb-partner-header .nb-clip .nb-clip-cover { max-height:84px; }
+  .nb-result > .nb-live-note { padding-block:5px; }
+}
+@media (max-width:380px) and (max-height:820px) {
+  .nb-partner-header .nb-clip { gap:8px; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
+  .nb-partner-header .nb-clip-label { display:grid; }
+}
+.nb-next-round { display:grid; gap:7px; }
+.nb-next-round .nb-button { background:#30115c8a; border-color:#a34cef8c; color:#e7d4ff; }
+.nb-round-history .nb-button { border:0; border-top:var(--nb-border); border-radius:0; justify-content:space-between; text-align:left; margin-top:5px; }
+.nb-round-history small { font-size:.75rem; color:#ceaff4; margin-left:auto; }
+.nb-round-history svg { flex:none; }
 .nb-card-actions .nb-button { min-height:52px; font-size:1.15rem; }
 .nb-back { justify-self:start; margin-top:7px; border-color:transparent; padding-left:0; color:#d8baff; }
 .nb-empty { display:grid; justify-items:start; gap:15px; }

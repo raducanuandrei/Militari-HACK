@@ -16,6 +16,8 @@ describe('Curated artist releases', () => {
     ['Q12349', 'INNA', '8N6PNgh3rBM'],
     ['Q42907726', 'Killa Fonic', '09Or-73pMXI'],
     ['Q134310202', 'Bvcovia', 'AlkwRe0yFFc'],
+    ['Q100347166', 'Nane', 'yHwdYR-96MI'],
+    ['Q3981467', 'Tataee', 'POmFABZYoo4'],
     ['Q134310901', 'Ian', '6K5OO-9vs94'],
     ['Q28589212', 'Irina Rimes', 'O2JyOz2wFgk'],
     ['Q1377109', 'Delia Matache', 'EWvOMGj0OQY'],

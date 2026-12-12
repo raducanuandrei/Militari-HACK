@@ -3,11 +3,13 @@ import type { Partner, TargetKind } from './discoveryModel'
 /** Curated releases only. Never accept a URL or artist identity proposed by a model.
  * Future provider lookups must bind the same QID to the official channel/directory
  * and verify the release there. Missing evidence should stay silent. */
-type Release = { artist: string; title: string; video: string; qid?: string }
+type Release = { artist: string; title: string; video: string; qid?: string; interview?: true }
 const releases: Record<string, Release> = {
   'artist-mgk666': { artist: 'MGK666', title: 'X6', video: 'Q0mJyXbMJaE' },
   'artist-killa-fonic': { artist: 'Killa Fonic', title: 'Toshiro Mifune', video: '09Or-73pMXI', qid: 'Q42907726' },
   'artist-bvcovia': { artist: 'Bvcovia', title: 'Te Văd în Trecut (cu Ian)', video: 'AlkwRe0yFFc', qid: 'Q134310202' },
+  'artist-nane': { artist: 'Nane', title: 'Rece', video: 'yHwdYR-96MI', qid: 'Q100347166' },
+  'artist-tataee': { artist: 'Tataee', title: 'Interviu cu Vlad Irimia (Tataee) · M.C.N. Podcast 10', video: 'POmFABZYoo4', qid: 'Q3981467', interview: true },
   'artist-ian': { artist: 'Ian', title: 'Rollie Rose Gold (cu Oscar)', video: '6K5OO-9vs94', qid: 'Q134310901' },
   'artist-oscar': { artist: 'Oscar', title: 'Toxic', video: 'HZaNEtdMVmY' },
   'artist-inna': { artist: 'Inna', title: 'Hot', video: '8N6PNgh3rBM', qid: 'Q12349' },
@@ -36,5 +38,5 @@ export function musicPreview(kind: TargetKind, partner: Pick<Partner, 'live' | '
   if (partner.live && !partner.evidence.some(item => item.url === 'https://www.wikidata.org/wiki/' + release.qid)) return
   const name = partner.name.trim().toLowerCase()
   if (name !== release.artist.toLowerCase() && !(release.qid === 'Q1377109' && name === 'delia matache')) return
-  return { title: release.title, url: 'https://www.youtube.com/watch?v=' + release.video }
+  return { title: release.title, interview: release.interview, url: 'https://www.youtube.com/watch?v=' + release.video }
 }

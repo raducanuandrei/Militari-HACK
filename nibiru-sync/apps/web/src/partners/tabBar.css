@@ -1,4 +1,4 @@
-/* A single dock, with its space reserved below forms and sticky result actions. */
+/* A single dock, with its space reserved below forms and result actions. */
 .nb-stage:has(.nb-tabs) {
   --nb-dock: calc(3.9rem + 25px + env(safe-area-inset-bottom, 0px));
   padding-bottom:var(--nb-dock);
@@ -21,8 +21,7 @@
   background:linear-gradient(115deg,#700ae6,#8c0dfc); color:white;
   box-shadow:inset 0 1px #ffffff30,0 3px 14px #7514e346; font-weight:780;
 }
-.nb-stage:has(.nb-tabs) .nb-carousel > .nb-card-actions { bottom:var(--nb-dock); padding-bottom:4px;
-  background:#07030f; box-shadow:0 -5px 14px #07030fd6,0 17px 0 #07030f; }
+.nb-stage:has(.nb-tabs) .nb-carousel > .nb-card-actions { padding-bottom:4px; }
 .nb-stage:has(.nb-tabs) :is(input,textarea,select,summary,button,a):not(dialog *) { scroll-margin-bottom:var(--nb-dock); }
 .nb-destination { max-width:var(--nb-max); margin:auto; padding-block:8px; }
 .nb-destination h1 { margin-bottom:18px; font-size:clamp(2rem,7vw,3rem); font-weight:820; letter-spacing:-.043em; }
@@ -113,3 +112,10 @@ button.nb-role-tile { cursor:pointer; border-radius:20px; }
 .nb-result form.nb-batch-toggle .nb-button { margin-top:12px; }
 .nb-profile-filters a { min-width:0; overflow-wrap:anywhere; }
 .nb-profile-filters a svg { flex:none; }
+
+.nb-profile .nb-role-tile > div { min-width:0; overflow-wrap:anywhere; }
+.nb-profile-summary { display:grid; gap:9px; margin:0; padding-block:14px; border-block:var(--nb-border); }
+.nb-profile-summary > div { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; }
+.nb-profile-summary dt { color:#d5c9e6; }
+.nb-profile-summary dd { margin:0 0 0 auto; font-weight:650; }
+.nb-profile .nb-kicker { width:fit-content; margin-bottom:9px; }
