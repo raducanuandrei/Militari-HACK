@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asDiscovery, blankBrief, briefPayload, routeFromHash, secureUrl, skipPartner, invitation, mergedGenres, tidyBrief } from './discoveryModel'
+import { asDiscovery, blankBrief, briefPayload, routeFromHash, secureUrl, skipPartner, invitation, interestsByKind, mergedGenres, tidyBrief } from './discoveryModel'
 
 const example = { name: 'Brand', category: 'Sport', website: 'https://example.com', rationale: 'Context real', activation: 'O activare', evidence: [{ title: 'Sursa', url: 'https://example.com/case', detail: 'Caz' }] }
 
@@ -85,5 +85,28 @@ describe('Genre selection', () => {
     const raw = { ...blankBrief, webResearch: true }
     expect(tidyBrief(raw)).not.toHaveProperty('webResearch')
     expect(briefPayload(raw)).not.toHaveProperty('webResearch')
+  })
+})
+
+describe('Partner types and outreach', () => {
+  it('uses sector options for sponsors, content themes for creators and genres for artists', () => {
+    expect(interestsByKind.brand).toContain('Hidratare')
+    expect(interestsByKind.brand).not.toContain('Trap')
+    expect(interestsByKind.creator).toContain('Video')
+    expect(interestsByKind.creator).not.toContain('Hidratare')
+    expect(interestsByKind.artist).toContain('Trap')
+    expect(interestsByKind.artist).not.toContain('Retail alimentar')
+    expect(mergedGenres(['Plăți'], 'plati; bauturi')).toEqual(['Plăți','Băuturi'])
+  })
+  it('keeps pitch content specific to the recipient, not a quoted evidence title or budget', () => {
+    const brief = { ...blankBrief, title: 'ing', budgetEur:'12345', city:'Cluj' }
+    const partner = asDiscovery({ mode:'catalog', partners:[{ ...example, category:'Apă și hidratare' }] }).partners[0]
+    const message = invitation(brief, partner)
+    expect(message).toContain('punct de hidratare')
+    expect(message).toContain('ing · Cluj')
+    expect(message).not.toContain('Sursa')
+    expect(message).not.toContain('12345')
+    expect(invitation({ ...brief, targetKind:'artist', artistType:'dj' }, partner)).toContain('set DJ')
+    expect(invitation({ ...brief, targetKind:'creator' }, partner)).toContain('material despre eveniment')
   })
 })

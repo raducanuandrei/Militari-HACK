@@ -90,6 +90,28 @@ class DiscoveryV2Test(unittest.TestCase):
         self.assertIn("nu este documentat", " ".join(top[-1].cons))
         self.assertIsNone(next(p for p in top if p.name == "Bvcovia").contactUrl)
 
+    def test_rationale_states_a_documented_candidate_specific_precedent(self):
+        partners = catalog_partners(EventBrief(title="Festival local", category="Muzică",
+                                               targetKind="brand", goal="Expunere"), limit=11)
+        aqua = next(p for p in partners if p.name == "AQUA Carpatica")
+        orange = next(p for p in partners if p.name == "Orange România")
+        self.assertIn("activări de hidratare", aqua.rationale)
+        self.assertIn("5G", orange.rationale)
+        self.assertIn("expunere", " ".join(aqua.pros))
+        self.assertIsNone(aqua.costEur)
+
+    def test_brand_interests_filter_by_real_catalog_sectors(self):
+        def read(**filters):
+            brief = EventBrief(title="Festival local", category="Muzică", targetKind="brand", **filters)
+            return catalog_partners(brief, limit=15)
+        self.assertEqual([p.name for p in read(genres=["Hidratare", "hidratare", "Trap"])], ["AQUA Carpatica"])
+        combined = read(genres=["Telecom", "Retail alimentar"])
+        self.assertEqual({p.name for p in combined}, {"Orange România", "Lidl România", "Mega Image"})
+        lidl = next(p for p in combined if p.name == "Lidl România")
+        self.assertIn("Interes comun: Retail alimentar.", lidl.pros)
+        self.assertEqual(lidl.imageUrl, "/partner-portraits/brand-lidl-romania.png")
+        self.assertEqual(read(genres=["Trap"]), read())
+
     def test_never_pads_or_duplicates_names(self):
         with patch("backend.discovery.CATALOG", CATALOG + CATALOG):
             choices = catalog_partners(EventBrief(**BRIEF), limit=50)
@@ -147,13 +169,18 @@ class DiscoveryV2Test(unittest.TestCase):
         from backend.discovery_catalog import PORTRAITS
         root = Path(__file__).resolve().parents[1] / "apps" / "web" / "public"
         credits = (root / "partner-portraits" / "credits.html").read_text(encoding="utf-8")
-        rows = catalog_partners(EventBrief(**BRIEF), limit=100)
+        rows = [p for kind in ("artist", "brand", "creator")
+                for niche in ("Muzică", "Sport", "Business", "Food", "Cultură")
+                for p in catalog_partners(EventBrief(title="Evenimentul nostru", category=niche,
+                                                     targetKind=kind), limit=100)]
         self.assertEqual({p.name for p in rows if p.imageUrl}, set(PORTRAITS))
         for p in rows:
             if p.imageUrl:
-                self.assertEqual(p.imageUrl, "/partner-portraits/" + p.id + ".jpg")
+                extension = ".png" if p.targetKind == "brand" else ".jpg"
+                self.assertEqual(p.imageUrl, "/partner-portraits/" + p.id + extension)
                 self.assertTrue((root / p.imageUrl[1:]).is_file())
                 self.assertIn(p.id, credits)
+
 
     def test_only_canonical_multi_genres_and_type_sent_for_one_batch(self):
         with patch("backend.discovery.research_web", new_callable=AsyncMock, return_value=gemini._decode(REPLY)) as call:

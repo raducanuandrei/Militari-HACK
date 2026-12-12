@@ -162,10 +162,19 @@ body:has(.nb-report[open]) { overflow:hidden; }
 .nb-panel p { margin-top:6px; color:#dacfec; line-height:1.36; }
 .nb-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
 .nb-tags span { display:inline-flex; align-items:center; gap:4px; background:#ca9dff23; font-size:.8rem; border-radius:10px; padding:8px; }
-.nb-panel-contact details { grid-column:1/-1; margin-top:-16px; scroll-margin-top:12px; }
-.nb-panel-contact summary { font-size:.88rem; color:#e7d4ff; padding-left:55px; }
+.nb-panel-contact details { grid-column:1/-1; }
+.nb-panel-contact summary { font-size:.94rem; font-weight:650; color:#e7d4ff; padding:6px 12px; border:var(--nb-border); background:#350d5940; border-radius:14px; }
+.nb-panel-contact { scroll-margin-block:14px; }
+.nb-panel-contact h2 { font-size:1.04rem; }
+.nb-contact .nb-button { width:100%; }
+.nb-contact .nb-preview-notice { margin-top:12px; border-top:var(--nb-border); padding-top:12px; color:#cbbfe0; }
+.nb-contact textarea { field-sizing:content; max-height:30rem; line-height:1.45; scroll-margin-block:54px; }
+.nb-brief-context { padding-inline:4px; font-size:.96rem; }
+.nb-brief-context p + p { color:#cbbfe0; font-size:.84rem; margin-top:3px; }
+.nb-tags svg { flex:none; }
+.nb-panel-contact .nb-watch { display:block; }
 .nb-panel-contact .nb-site { font-size:.9rem; }
-.nb-contact label { display:grid; gap:8px; margin-block:10px; }
+.nb-contact label { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin-block:10px; }
 .nb-sources,.nb-research { display:block; padding:8px 16px; background:#350d598c; border:var(--nb-border); border-radius:18px; font-size:1rem; }
 .nb-sources h3 { margin-top:16px; font-size:1rem; }
 .nb-sources p { font-size:.9rem; }
@@ -185,7 +194,6 @@ body:has(.nb-report[open]) { overflow:hidden; }
 @media (max-width:360px) {
   .nb-panel { padding:15px 11px; gap:8px; }
   .nb-icon { width:36px; height:36px; }
-  .nb-panel-contact summary { padding-left:0; }
   .nb-partner-body { gap:8px; }
   .nb-card-actions .nb-button { font-size:1rem; }
 }
@@ -204,8 +212,10 @@ body:has(.nb-report[open]) { overflow:hidden; }
 .nb-genres { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
 .nb-genres button,.nb-genres-list button { color:inherit; display:flex; gap:6px; justify-content:space-between; align-items:center; min-height:44px; cursor:pointer; padding:8px 13px; font-size:.94rem; text-align:left; overflow-wrap:anywhere; }
 .nb-genres button { background:#381367; border:1px solid #a34cef8c; border-radius:18px; max-width:100%; }
+.nb-genre-picker:focus-within .nb-genres { flex-wrap:nowrap; overflow:auto; }
+.nb-genre-picker:focus-within .nb-genres button { flex:none; }
 .nb-genres button svg,.nb-genres-list button svg { flex:none; }
-.nb-genres-list { background:#190729; border:var(--nb-border); border-radius:17px; max-height:min(28dvh,200px); overflow:auto; overscroll-behavior:contain; margin-top:5px; }
+.nb-genres-list { background:#190729; border:var(--nb-border); border-radius:17px; max-height:min(28dvh,200px,var(--nb-suggestion-height,200px)); overflow:auto; overscroll-behavior:contain; margin-top:5px; }
 .nb-genres-list button { width:100%; border:0; border-bottom:1px solid #e8cffa21; background:transparent; }
 .nb-genres-list button[aria-selected=true],.nb-genres-list button:hover { background:#500990; }
 .nb-batch-toggle { background:#1b072c; border:var(--nb-border); padding:7px 13px 10px; border-radius:17px; }
@@ -218,3 +228,17 @@ body:has(.nb-report[open]) { overflow:hidden; }
 .nb-batch-toggle label:has(input:disabled) { color:var(--text-muted); cursor:default; }
 .nb-detail:disabled { color:var(--text-muted); cursor:wait; }
 .nb-niche { font-size:.94rem; min-height:44px; }
+/* A logo needs its complete mark, unlike a cropped portrait. */
+.nb-photo[data-logo=true],.nb-identity img[data-logo=true] {
+  object-fit:contain; object-position:center; background:#fff; padding:9%;
+}
+.nb-photo[data-logo=true] {
+  position:relative; inset:auto; align-self:center;
+  width:40%; height:86px; margin:34px 0 0 6%; padding:10px;
+  border-radius:17px; box-shadow:0 6px 24px #10021d4d;
+}
+.nb-partner-header:has(.nb-photo[data-logo=true]) .nb-partner-banner { padding-top:14px; }
+
+.nb-identity a:has([data-logo=true]) { border-radius:20%; }
+.nb-genres-list > span { display:block; padding:10px 12px; }
+.nb-credit { max-width:calc(100% - 28px); }

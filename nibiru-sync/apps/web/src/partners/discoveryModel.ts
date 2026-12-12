@@ -24,7 +24,7 @@ export type Partner = {
   pros: string[]
   cons: string[]
   contactUrl: string
-  portrait?: { url: string; credit: string; creditUrl: string }
+  portrait?: { url: string; credit: string; creditUrl: string; logo?: boolean }
   name: string
   category: string
   website: string
@@ -120,13 +120,21 @@ export const artistTypes = [
   { value: '', label: 'Orice tip' }, { value: 'solo', label: 'Artist solo' },
   { value: 'band', label: 'Trupă' }, { value: 'dj', label: 'DJ' }, { value: 'comedian', label: 'Comediant' },
 ]
-export const genres = [
-  'Trap', 'Hip-hop', 'Rap', 'Pop', 'Dance', 'Folclor', 'Stand-up', 'Fitness', 'Gaming', 'Gastronomie',
-  'Tehnologie', 'Cultură', 'Alergare', 'Video', 'Lifestyle', 'Rock', 'Electronică', 'Jazz', 'R&B',
+const artistGenres = [
+  'Trap', 'Hip-hop', 'Rap', 'Pop', 'Dance', 'Folclor', 'Stand-up', 'Rock', 'Electronică', 'Jazz', 'R&B',
   'House', 'Techno', 'Indie', 'Reggaeton', 'Afrobeat', 'Metal', 'Drum and bass', 'Reggae', 'Latin',
   'Muzică clasică', 'Funk', 'Soul', 'Disco', 'K-pop', 'Country', 'Blues', 'Punk', 'Manele',
   'Muzică populară', 'Dubstep', 'Alternative',
 ]
+export const interestsByKind: Record<TargetKind, string[]> = {
+  brand: [
+    'Hidratare', 'Băuturi', 'Retail alimentar', 'Telecom', 'Plăți', 'Servicii financiare',
+    'Tehnologie', 'Echipament sportiv', 'Transport și turism', 'Gastronomie', 'Fitness', 'Alergare', 'Antreprenoriat',
+  ],
+  creator: ['Video', 'Lifestyle', 'Gaming', 'Gastronomie', 'Fitness', 'Cultură', 'Tehnologie', 'Alergare', 'Stand-up'],
+  artist: artistGenres,
+}
+const genres = Object.values(interestsByKind).flat()
 export const maxGenres = 8
 
 export function genreKey(text: string) {
@@ -174,9 +182,30 @@ export function skipPartner(discovery: Discovery, index: number, refill?: Discov
   return { ...discovery, partners, reserve, skipped: [...(discovery.skipped ?? []), discovery.partners[index]], hasMore: refill ? Boolean(next && refill.hasMore) : discovery.hasMore }
 }
 
+// Suggestions only. Never copy a negotiation note, internal budget, or audience into outreach.
+const sponsorshipIdeas: Record<string, string> = {
+  'Apă și hidratare': 'un punct de hidratare pentru participanți, cu distribuția apei organizată împreună',
+  'Retail alimentar': 'o zonă de degustare unde participanții pot descoperi produsele voastre',
+  'Telecom și tehnologie': 'o zonă de conectivitate unde participanții pot testa tehnologia voastră',
+  'Plăți': 'o activare dedicată plăților fără numerar la eveniment',
+  'Servicii financiare': 'o experiență interactivă pentru participanți, cu un spațiu dedicat brandului vostru',
+  'Echipament sportiv': 'un stand unde participanții pot testa echipamente sportive',
+  'Retail sportiv': 'un cod de reducere la echipament pentru participanți',
+  'Transport și turism': 'o ofertă pentru participanții care călătoresc din alte orașe',
+  'Servicii pentru afaceri': 'un atelier pentru antreprenori și întâlniri individuale cu fondatorii',
+  'Accelerare și comunitate de business': 'o sesiune de feedback pentru fondatori',
+}
+
+export function eventLabel(brief: Brief) {
+  return [brief.title, brief.city, brief.eventDate.split('-').reverse().join('.')].filter(Boolean).join(' · ')
+}
+
 export function invitation(brief: Brief, partner: Partner) {
-  const event = [brief.title, brief.city, brief.eventDate.split('-').reverse().join('.')].filter(Boolean).join(' · ')
-  const ask = brief.targetKind === 'brand' ? 'un parteneriat' : brief.targetKind === 'creator' ? 'o colaborare de conținut' : 'o apariție în program'
-  const details = brief.targetKind === 'brand' ? 'Ce formate de colaborare aveți în vedere?' : 'Ne puteți confirma disponibilitatea, tariful și condițiile?'
-  return `Bună, echipa ${partner.name}!\n\nOrganizăm ${event} și am vrea să discutăm despre ${ask}. Ne-a atras atenția „${partner.evidence[0].title}”.\n\n${details} Putem stabili o discuție scurtă?\n\nMulțumim,\nEchipa ${brief.title}`
+  const idea = sponsorshipIdeas[partner.category] ?? 'o activare a brandului vostru la eveniment'
+  const proposal = brief.targetKind === 'brand'
+    ? `Vă propunem ${idea}. Cu cine putem discuta despre contribuția fiecărei echipe și promovarea parteneriatului?`
+    : brief.targetKind === 'creator'
+      ? 'Ne-ar plăcea să realizăm împreună un material despre eveniment. Ne puteți spune ce format ați propune, care ar fi onorariul și unde am putea publica materialul?'
+      : `Ne-ar plăcea să includem în program ${brief.artistType === 'dj' ? 'un set DJ' : brief.artistType === 'comedian' ? 'un moment de stand-up' : 'o apariție live'}. Ne puteți confirma disponibilitatea, onorariul și cerințele tehnice?`
+  return `Bună, echipa ${partner.name}!\n\nVă invităm să colaborăm la următorul eveniment:\n${eventLabel(brief)}\n\n${proposal}\n\nMulțumim,\nEchipa ${brief.title}`
 }

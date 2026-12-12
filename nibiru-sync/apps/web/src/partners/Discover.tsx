@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Calendar, ChevronRight, CircleAlert, Coins, LoaderCircle, MapPin, Mic, SlidersHorizontal, UsersRound, X, Plus } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, ChevronRight, CircleAlert, Coins, LoaderCircle, MapPin, Mic, SlidersHorizontal, UsersRound, X, Plus, Store, Video } from 'lucide-react'
 import type { DealOfferDraft } from './Deal'
 import Deal from './Deal'
 import { OfferComposer, OfferOwner, OfferRecipient } from './Offer'
-import { artistTypes, genreKey, genres, maxGenres, mergedGenres, asDiscovery, blankBrief, briefPayload, categories, goals, routeFromHash, skipPartner, tidyBrief } from './discoveryModel'
+import { artistTypes, genreKey, interestsByKind, maxGenres, mergedGenres, asDiscovery, blankBrief, briefPayload, categories, goals, routeFromHash, skipPartner, tidyBrief } from './discoveryModel'
 import type { Brief, Discovery, Partner, TargetKind } from './discoveryModel'
 import { WatchBrief, WatchInbox } from './Watch'
 import { PartnerDialog, Scoreboard } from './PartnerReport'
@@ -57,7 +57,7 @@ function GenrePicker({ brief, update }: { brief: Brief; update: UpdateBrief }) {
   const list = useRef<HTMLDivElement>(null)
   const chosen = brief.genres
   const term = genreKey(brief.genre)
-  const options = genres.filter(option => genreKey(option).includes(term) && !chosen.includes(option))
+  const options = interestsByKind[brief.targetKind].filter(option => genreKey(option).includes(term) && !chosen.includes(option))
   const duplicate = chosen.some(g => genreKey(g) === term)
   const atLimit = chosen.length >= maxGenres
   const expanded = open && !atLimit
@@ -65,7 +65,7 @@ function GenrePicker({ brief, update }: { brief: Brief; update: UpdateBrief }) {
 
   function commit(value: string) {
     const next = mergedGenres(chosen, value)
-    if (next.length > maxGenres) return
+    if (next.length > maxGenres || (brief.targetKind === 'brand' && next.some(value => !interestsByKind.brand.includes(value)))) return
     update('genres', next)
     update('genre', '')
     setHighlight(-1)
@@ -92,7 +92,7 @@ function GenrePicker({ brief, update }: { brief: Brief; update: UpdateBrief }) {
       event.preventDefault()
       if (expanded && active !== -1) commit(options[active])
       else if (term) commit(options.length === 1 ? options[0] : brief.genre)
-      else setOpen(false)
+      else { setOpen(false); input.current?.blur() }
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       if (!options.length || atLimit) return
@@ -102,18 +102,25 @@ function GenrePicker({ brief, update }: { brief: Brief; update: UpdateBrief }) {
   }
 
   useLayoutEffect(() => {
-    if (expanded && active >= 0) list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+    const box = list.current
+    if (!expanded || active < 0 || !box) return
+    const option = box.children[active] as HTMLElement
+    const top = option.getBoundingClientRect().top - box.getBoundingClientRect().top
+    if (top < 0) box.scrollTop += top
+    else if (top + option.offsetHeight > box.clientHeight) box.scrollTop += top + option.offsetHeight - box.clientHeight
   }, [expanded, active])
 
-  const label = brief.targetKind === 'artist' ? 'Gen' : 'Interes'
+  const label = { artist: 'Gen', brand: 'Domeniul brandului', creator: 'Tema conținutului' }[brief.targetKind]
+  const icon = { artist: <Mic />, brand: <Store />, creator: <Video /> }[brief.targetKind]
+  const hint = { artist: 'Ex. Trap, Hip-hop', brand: 'Ex. Hidratare, Telecom', creator: 'Ex. Video, Gaming' }[brief.targetKind]
   return <div className="nb-genre-picker" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setHighlight(-1) }
   }}>
-    <InputRow icon={<Mic />} label={label}>
+    <InputRow icon={icon} label={label}>
       <input ref={input} role="combobox" aria-label={label} aria-autocomplete="list" aria-expanded={expanded}
         aria-controls="nb-genres" aria-activedescendant={expanded && active >= 0 ? 'nb-genre-' + active : undefined}
         autoComplete="off" maxLength={60} readOnly={atLimit} enterKeyHint="done"
-        placeholder={atLimit ? '8 selectate' : chosen.length ? 'Adaugă încă unul' : 'Caută și alege mai multe'}
+        placeholder={atLimit ? '8 selectate' : chosen.length ? 'Adaugă o preferință' : hint}
         value={brief.genre} onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
         onChange={event => { update('genre', event.target.value); setOpen(true); setHighlight(-1) }}
         onKeyDown={keydown} />
@@ -124,11 +131,61 @@ function GenrePicker({ brief, update }: { brief: Brief; update: UpdateBrief }) {
     <div id="nb-genres" className="nb-genres-list" role="listbox" aria-label="Sugestii" ref={list} hidden={!expanded}>
       {options.map((option, i) => <button type="button" key={option} tabIndex={-1} role="option" aria-selected={i === active} id={'nb-genre-' + i}
         onMouseDown={event => event.preventDefault()} onClick={() => commit(option)}>{option}<Plus size={16} aria-hidden="true" /></button>)}
-      {!options.length && duplicate && <span className="nb-small">Ai ales deja acest gen.</span>}
-      {!options.length && !duplicate && term && <button type="button" tabIndex={-1} role="option" aria-selected="false"
+      {!options.length && duplicate && <span className="nb-small">Ai selectat deja această opțiune.</span>}
+      {!options.length && !duplicate && term && brief.targetKind === 'brand' && <span className="nb-small">Domeniu necunoscut. Alege unul din listă.</span>}
+      {!options.length && !duplicate && term && brief.targetKind !== 'brand' && <button type="button" tabIndex={-1} role="option" aria-selected="false"
         onMouseDown={event => event.preventDefault()} onClick={() => commit(brief.genre)}>Adaugă „{brief.genre}”<Plus size={16} aria-hidden="true" /></button>}
     </div>
   </div>
+}
+
+// iOS shrinks the visual viewport, not necessarily the layout viewport, for the keyboard.
+// Keep the suggestions scrollable and leave the next field clear of the keyboard toolbar.
+function useBriefKeyboard() {
+  const ref = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => {
+    const form = ref.current
+    const screen = window.visualViewport
+    if (!screen || !form) return
+    let frame = 0
+    function position() {
+      if (!form || !screen || screen.scale > 1.05) return
+      const input = document.activeElement
+      if (!(input instanceof HTMLElement) || !form.contains(input) || !input.matches('input:not([type=radio],[type=checkbox]),textarea,select')) return
+      const picker = input.closest('.nb-genre-picker')
+      const row = picker ?? input.closest('.nb-row') ?? input
+      let bottom = row.getBoundingClientRect().bottom
+      const top = row.getBoundingClientRect().top
+      const visibleTop = screen.offsetTop + 10
+      const visibleBottom = screen.offsetTop + screen.height - 54
+      const location = form.querySelector('[list=nb-cities]')?.closest('.nb-row')
+      if (picker && location) {
+        const list = picker.querySelector<HTMLElement>('.nb-genres-list')
+        const fixed = location.getBoundingClientRect().bottom - top - (list?.offsetHeight ?? 0)
+        const available = Math.max(50, Math.floor(visibleBottom - visibleTop - fixed))
+        form.style.setProperty('--nb-suggestion-height', available + 'px')
+        bottom = location.getBoundingClientRect().bottom
+      }
+      const delta = Math.min(top - visibleTop, Math.max(0, bottom - visibleBottom))
+      if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' })
+    }
+    function schedule() {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(position)
+    }
+    const picker = form.querySelector('.nb-genre-picker')
+    const observer = new ResizeObserver(schedule)
+    if (picker) observer.observe(picker)
+    form.addEventListener('focusin', schedule)
+    screen.addEventListener('resize', schedule)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+      form.removeEventListener('focusin', schedule)
+      screen.removeEventListener('resize', schedule)
+    }
+  }, [])
+  return ref
 }
 
 function DiscoveryForm({ preview, brief, update, submit, pending, error, login, rememberBrief }: {
@@ -141,8 +198,9 @@ function DiscoveryForm({ preview, brief, update, submit, pending, error, login, 
   preview: boolean
   rememberBrief: () => void
 }) {
+  const form = useBriefKeyboard()
   return (
-    <form className="nb-brief" id="brief" onSubmit={submit} aria-busy={pending}>
+    <form ref={form} className="nb-brief" id="brief" onSubmit={submit} aria-busy={pending}>
       <h1 tabIndex={-1} data-nb-focus>Găsește următorul partener</h1>
       <input className="nb-title" aria-label="Numele evenimentului" placeholder="Numele evenimentului" autoComplete="off" maxLength={120} required value={brief.title} onChange={(event) => update('title', event.target.value)} />
       <img className="nb-hero" src="/festival.png" alt="" />
@@ -181,7 +239,7 @@ function DiscoveryForm({ preview, brief, update, submit, pending, error, login, 
         <label>Obiectiv<select className="nb-input" value={brief.goal} onChange={(event) => update('goal', event.target.value)}>{goals.map(c => <option key={c}>{c}</option>)}</select></label>
         <label>Publicul tău<input className="nb-input" placeholder="Ex. Alergători amatori, 25–40 de ani" autoComplete="off" maxLength={240} value={brief.audience} onChange={(event) => update('audience', event.target.value)} /></label>
         <label>Contribuție și condiții<textarea className="nb-input" placeholder="Ex. Stand de sampling și promovare în 2 newslettere." rows={2} maxLength={500} value={brief.contribution} onChange={(event) => update('contribution', event.target.value)} /></label>
-        <p className="nb-small">Genurile ajută la ordonare. E suficientă o potrivire cu unul dintre ele. Data și bugetul sunt repere pentru negociere, nu confirmări ale disponibilității sau tarifului.</p>
+        <p className="nb-small">{brief.targetKind === 'brand' ? 'Afișăm brandurile din cel puțin un domeniu selectat.' : 'Preferințele ordonează rezultatele. E suficientă o potrivire cu una dintre ele.'} Data și bugetul sunt repere pentru negociere, nu confirmări ale disponibilității sau tarifului.</p>
       </details>
       {!login && <div className="nb-batch-toggle">
         <label><input type="checkbox" name="research" value="yes" disabled={pending || preview} aria-describedby="nb-research-note" />Caută și cercetează pe web cu Gemini</label>
@@ -230,14 +288,16 @@ function PartnerArt({ category, index }: { category: string; index: number }) {
 function PartnerImage({ partner, index }: { partner: Partner; index: number }) {
   const [failed, setFailed] = useState(false)
   if (partner.portrait && !failed) return <>
-    <img className="nb-photo" src={partner.portrait.url} alt="" onError={() => setFailed(true)} />
+    {partner.portrait.logo && <PartnerArt category={partner.category} index={index} />}
+    <img className="nb-photo" data-logo={partner.portrait.logo} src={partner.portrait.url} alt="" onError={() => setFailed(true)} />
     <a className="nb-credit" href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer">{partner.portrait.credit}</a>
   </>
   return <PartnerArt category={partner.category} index={index} />
 }
 
-function Carousel({ batch, partners, onSelect, startedAt, brief, onSkip, busy }: {
+function Carousel({ preview, batch, partners, onSelect, startedAt, brief, onSkip, busy }: {
   brief: Brief
+  preview: boolean
   busy: boolean
   batch: ReturnType<typeof useResearch>
   onSkip: (index: number) => void
@@ -345,7 +405,7 @@ function Carousel({ batch, partners, onSelect, startedAt, brief, onSkip, busy }:
         <button type="button" className="nb-button nb-primary" disabled={busy || batch.pending} aria-haspopup="dialog" onClick={() => inspect(active, true)}>Contactează</button>
       </div>
       <p className="sr-only" aria-live="polite">{current.name} · {active + 1} din {count}</p>
-      {panel && selected && <PartnerDialog batch={batch} partner={selected} brief={brief} contact={panel.contact} onClose={() => setPanel(null)} onAnalyze={() => onSelect(selected, panel.index)} />}
+      {panel && selected && <PartnerDialog preview={preview} batch={batch} partner={selected} brief={brief} contact={panel.contact} onClose={() => setPanel(null)} onAnalyze={() => onSelect(selected, panel.index)} />}
     </div>
   )
 }
@@ -402,7 +462,7 @@ function Shortlist({ preview, batch, discovery, brief, onSelect, startedAt, onEd
     <section className="nb-result">
       <BatchResearch state={batch} />
       {discovery.partners.length
-        ? <Carousel batch={batch} partners={discovery.partners} startedAt={startedAt} onSelect={onSelect} brief={brief} onSkip={skip} busy={busy} />
+        ? <Carousel preview={preview} batch={batch} partners={discovery.partners} startedAt={startedAt} onSelect={onSelect} brief={brief} onSkip={skip} busy={busy} />
         : <div className="nb-empty"><h1 tabIndex={-1} data-nb-focus>{discovery.skipped?.length ? 'Ai parcurs toate propunerile' : 'Niciun partener cu surse suficiente'}</h1><p>Încearcă o altă nișă sau modifică filtrele.</p><button className="nb-button nb-primary" type="button" onClick={onEdit}>Revino la brief</button></div>}
       {status && <p className="nb-small" role="status">{status}</p>}
       {discovery.partners.length > 0 && <button type="button" className="nb-button nb-back" onClick={onEdit}><ArrowLeft size={18} aria-hidden="true" /> Editează brief-ul</button>}
@@ -412,7 +472,7 @@ function Shortlist({ preview, batch, discovery, brief, onSelect, startedAt, onEd
         void batch.search(brief)
         window.scrollTo(0, 0)
       }} />}
-      <WatchBrief brief={brief} />
+      {preview ? <p className="nb-small">Urmărirea căutărilor și alertele nu sunt disponibile în versiunea de test.</p> : <WatchBrief brief={brief} />}
     </section>
   )
 }
@@ -471,8 +531,17 @@ function Workflow() {
     target?.focus({ preventScroll: true })
   }, [stage])
 
+  // Keep different filters for each tab without persisting the brief or sending hidden preferences.
+  const filters = useRef<Partial<Record<TargetKind, Pick<Brief, 'genre' | 'genres' | 'artistType'>>>>({})
   function update<K extends keyof Brief>(key: K, value: Brief[K]) {
     if (request.current) return
+    if (key === 'targetKind' && value !== brief.targetKind) {
+      filters.current[brief.targetKind] = { genre: brief.genre, genres: brief.genres, artistType: brief.artistType }
+      const targetKind = value as TargetKind
+      const preferences = filters.current[targetKind] ?? { genre: '', genres: [], artistType: '' }
+      setBrief(current => ({ ...current, targetKind, ...preferences }))
+      return
+    }
     setBrief((current) => ({ ...current, [key]: value }))
   }
 
@@ -492,6 +561,11 @@ function Workflow() {
     }
     if (payload.genres.length > maxGenres) {
       setError('Alege cel mult 8 genuri sau interese.')
+      return
+    }
+    if (payload.targetKind === 'brand' && payload.genres.some(value => !interestsByKind.brand.includes(value))) {
+      setError('Alege domeniul brandului din lista de sugestii sau lasă câmpul gol.')
+      event.currentTarget.querySelector<HTMLInputElement>('.nb-genre-picker input')?.focus()
       return
     }
     const checkbox = event.currentTarget.elements.namedItem('research')
@@ -544,7 +618,7 @@ function Workflow() {
       {!partner && (discovery ? <Shortlist preview={preview} batch={batch} discovery={discovery} onChange={(data, index) => { setSelectedIndex(index); setDiscovery(data) }} brief={tidyBrief(brief)} startedAt={selectedIndex} onSelect={(candidate, index) => { setSelectedIndex(index); setPartner(candidate) }} onEdit={() => { batch.reset(); setDiscovery(null) }} />
         : <DiscoveryForm preview={preview} brief={brief} update={update} submit={submit} pending={pending || batch.pending} error={error} login={login} rememberBrief={rememberBrief} />)}
       {!discovery && !pending && <BatchResearch state={batch} />}
-      {!partner && <WatchInbox />}
+      {!partner && !preview && !login && <WatchInbox />}
     </div>
   )
 }

@@ -14,3 +14,12 @@
 .nb-watch-btn:disabled{opacity:.55}
 .nb-watch-date{flex-wrap:wrap;font-size:.9rem}
 .nb-watch-date input{min-height:44px;color-scheme:dark}
+.nb-watch-date { width:100%; min-width:0; }
+.nb-watch-date > span { display:flex; gap:7px; align-items:center; }
+.nb-watch-picker { position:relative; min-width:0; }
+.nb-watch-picker input { width:100%; min-width:0; font-size:1rem; }
+.nb-watch-picker input:not(:focus):has(+ span) { color:transparent; }
+.nb-watch-picker input:focus + span { display:none; }
+.nb-watch-picker > span { position:absolute; inset-inline-start:13px; font-size:1rem; pointer-events:none; color:#dacde6; }
+.nb-watch-picker input::-webkit-date-and-time-value { text-align:left; }
+.nb-watch-date + button { width:100%; justify-content:center; }

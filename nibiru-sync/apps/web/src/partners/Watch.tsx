@@ -60,23 +60,31 @@ export function WatchBrief({ brief }: { brief: WatchInput }) {
 export function WatchFollowup({ brief, partnerName }: { brief: WatchInput; partnerName: string }) {
   const [date, setDate] = useState('')
   const [minimum] = useState(followupDay)
+  const maximum = new Date(Date.parse(minimum) + 366 * 86400000).toISOString().slice(0, 10)
+  const valid = date !== '' && date >= minimum && date <= maximum
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState(false)
   async function save() {
+    if (!valid || pending) return
     setPending(true)
     try {
       await startWatch(payload(brief, { partnerName, followupDate: date }))
-      setMessage('Follow-up salvat. Îl vei vedea în alertele din aplicație.')
+      setMessage('Memento salvat. Îl vei vedea în Alerte.')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Follow-up-ul nu s-a salvat.')
+      setMessage(error instanceof Error ? error.message : 'Nu am putut salva mementoul.')
     } finally { setPending(false) }
   }
   return <section className="nb-watch nb-watch-inline">
-    <label className="nb-watch-date"><CalendarClock size={17} aria-hidden="true" /> Data de follow-up
-      <input type="date" min={minimum} value={date} onChange={(e) => setDate(e.target.value)} />
+    <label className="nb-watch-date">
+      <span><CalendarClock size={17} aria-hidden="true" /> Când revii cu un mesaj?</span>
+      <span className="nb-watch-picker">
+        <input type="date" aria-label="Data de follow-up" min={minimum} max={maximum} value={date}
+          disabled={pending} onChange={(e) => { setDate(e.target.value); setMessage('') }} />
+        {!date && <span aria-hidden="true">Alege o dată</span>}
+      </span>
     </label>
-    <button type="button" className="nb-watch-btn" disabled={!date || pending} onClick={() => void save()}>Amintește-mi în aplicație</button>
-    <p role="status">{message}</p>
+    <button type="button" className="nb-watch-btn" disabled={!valid || pending} onClick={() => void save()}>Amintește-mi în aplicație</button>
+    <p role="status">{message || (date && !valid ? 'Alege o dată între azi și ' + maximum.split('-').reverse().join('.') + '.' : 'Mementoul apare în Alerte. Nu trimitem mesaje partenerului.')}</p>
   </section>
 }
 

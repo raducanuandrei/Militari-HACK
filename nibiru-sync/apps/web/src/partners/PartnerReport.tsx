@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Calendar, CheckCircle2, ChevronRight, Coins, Copy, FileText, Info, Send, UserRound } from 'lucide-react'
-import { invitation } from './discoveryModel'
+import { invitation, eventLabel } from './discoveryModel'
 import type { Brief, Partner, TargetKind } from './discoveryModel'
 import { BatchResearch } from './Research'
 import type { useResearch } from './useResearch'
@@ -28,7 +28,7 @@ export function Scoreboard({ partner, kind }: { partner: Partner; kind: TargetKi
   </>
 }
 
-function Contact({ brief, partner }: { brief: Brief; partner: Partner }) {
+function Contact({ brief, partner, preview, channel }: { brief: Brief; partner: Partner; preview: boolean; channel: string }) {
   const [message, setMessage] = useState(() => invitation(brief, partner))
   const [notice, setNotice] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
@@ -43,15 +43,18 @@ function Contact({ brief, partner }: { brief: Brief; partner: Partner }) {
   }
   return <div className="nb-contact">
     <label>Invitație pentru {partner.name}
-      <textarea className="nb-input" value={message} ref={input} rows={7} onChange={(event) => { setMessage(event.target.value); setNotice('') }} />
+      <textarea className="nb-input" value={message} ref={input} rows={9} onChange={(event) => { setMessage(event.target.value); setNotice('') }} />
     </label>
     <button className="nb-button" type="button" disabled={!message.trim()} onClick={copy}><Copy size={17} aria-hidden="true" /> Copiază mesajul</button>
-    <p className="nb-small" role="status">{notice || 'Verifică mesajul și trimite-l tu prin canalul oficial.'}</p>
-    <WatchFollowup brief={brief} partnerName={partner.name} />
+    <p className="nb-small" role="status">{notice || (channel ? 'Poți modifica textul înainte să îl copiezi. Tu alegi când îl trimiți.' : 'Verifică unde primește partenerul propuneri înainte de a trimite mesajul.')}</p>
+    {preview
+      ? <p className="nb-small nb-preview-notice">În versiunea de test poți copia invitația, dar nu poți seta un memento.</p>
+      : <WatchFollowup brief={brief} partnerName={partner.name} />}
   </div>
 }
 
-export function PartnerDialog({ batch, brief, partner, contact, onClose, onAnalyze }: {
+export function PartnerDialog({ preview, batch, brief, partner, contact, onClose, onAnalyze }: {
+  preview: boolean
   batch: ReturnType<typeof useResearch>
   brief: Brief; partner: Partner; contact: boolean; onClose: () => void; onAnalyze: () => void
 }) {
@@ -65,8 +68,8 @@ export function PartnerDialog({ batch, brief, partner, contact, onClose, onAnaly
     modal.showModal()
     if (contact && contactRef.current) {
       contactRef.current.open = true
-      contactRef.current.querySelector('summary')?.focus()
-      contactRef.current.scrollIntoView({ block: 'start' })
+      contactRef.current.querySelector('summary')?.focus({ preventScroll: true })
+      contactRef.current.closest('section')?.scrollIntoView({ block: 'start' })
     } else modal.querySelector('h1')?.focus()
     return () => modal.close()
   }, [contact])
@@ -76,13 +79,17 @@ export function PartnerDialog({ batch, brief, partner, contact, onClose, onAnaly
       <div className="nb-brand">Nibiru Sync <span className="nb-kicker">Catalog</span></div>
       <header className="nb-identity">
         {partner.portrait && !failed
-          ? <a href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer"><img src={partner.portrait.url} alt={partner.portrait.credit} onError={() => setFailed(true)} /></a>
+          ? <a href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer"><img data-logo={partner.portrait.logo} src={partner.portrait.url} alt={partner.portrait.credit} onError={() => setFailed(true)} /></a>
           : <span aria-hidden="true">{partner.name.slice(0, 2)}</span>}
-        <div><h1 tabIndex={-1} id="nb-report-name">Raport · {partner.name}</h1><p>{brief.title}</p></div>
+        <div><span className="nb-label">Raport de compatibilitate</span><h1 tabIndex={-1} id="nb-report-name">{partner.name}</h1><p>{partner.category}</p></div>
       </header>
+      <div className="nb-brief-context">
+        <p>Eveniment: <strong>{eventLabel(brief)}</strong></p>
+        <p>{brief.category} · Obiectiv: {brief.goal}</p>
+      </div>
       <section className="nb-panel">
         <span className="nb-icon"><CheckCircle2 aria-hidden="true" /></span>
-        <div><h2>De ce se potrivește</h2><p>{partner.rationale}</p></div>
+        <div><h2>De ce s-ar potrivi</h2><p>{partner.rationale}</p></div>
       </section>
       {brief.targetKind === 'artist' && sample && <section className="nb-panel">
         <span className="nb-icon"><ArrowUpRight aria-hidden="true" /></span>
@@ -92,20 +99,20 @@ export function PartnerDialog({ batch, brief, partner, contact, onClose, onAnaly
         <span className="nb-icon"><Calendar aria-hidden="true" /></span>
         <div><h2>Ce trebuie confirmat</h2>
           <div className="nb-tags">
-            <span><Coins size={15} aria-hidden="true" />{brief.targetKind === 'brand' ? 'Buget' : 'Onorariu'}</span>
-            <span><Calendar size={15} aria-hidden="true" />Disponibilitate</span>
+            <span><Coins size={15} aria-hidden="true" />{brief.targetKind === 'brand' ? 'Contribuția sponsorului' : 'Onorariul'}</span>
+            <span><Calendar size={15} aria-hidden="true" />Disponibilitatea{brief.eventDate && ' pe ' + brief.eventDate.split('-').reverse().join('.')}</span>
           </div>
         </div>
       </section>
       <section className="nb-panel nb-panel-contact">
         <span className="nb-icon"><Send aria-hidden="true" /></span>
         <div>
-          <h2>Contact</h2>
+          <h2>Contact · {partner.name}</h2>
           {channel ? <a className="nb-site" href={channel} target="_blank" rel="noopener noreferrer"><UserRound size={17} aria-hidden="true" /> {partner.contactUrl ? 'Canal profesional' : 'Pagina oficială'} <ArrowUpRight size={14} aria-hidden="true" /></a> : <p>Canal profesional de verificat</p>}
         </div>
         <details ref={contactRef}>
-          <summary><FileText size={17} aria-hidden="true" />Mesaj pregătit, nu trimis <ChevronRight size={15} aria-hidden="true" /></summary>
-          <Contact brief={brief} partner={partner} />
+          <summary><FileText size={17} aria-hidden="true" />Editează invitația <ChevronRight size={15} aria-hidden="true" /></summary>
+          <Contact brief={brief} partner={partner} preview={preview} channel={channel} />
         </details>
       </section>
       <details className="nb-panel nb-sources">
@@ -123,7 +130,9 @@ export function PartnerDialog({ batch, brief, partner, contact, onClose, onAnaly
         {partner.portrait
           ? <a className="nb-site" href={partner.portrait.creditUrl} target="_blank" rel="noopener noreferrer">{partner.portrait.credit}</a>
           : <p><a className="nb-site" href={`https://commons.wikimedia.org/w/index.php?title=Special%3AMediaSearch&type=image&search=${encodeURIComponent(partner.name)}`} target="_blank" rel="noopener noreferrer">Caută o fotografie pe Wikimedia Commons <ArrowUpRight size={14} aria-hidden="true" /></a></p>}
-        {brief.targetKind !== 'brand' && <p>Calculatorul ofertei estimează o cofinanțare. Nu estimează tariful de booking.</p>}
+        <p>{brief.targetKind === 'brand'
+          ? 'În ofertă propui o contribuție din partea sponsorului.'
+          : 'În ofertă poți cere sau propune un onorariu plătit de organizator. Tariful îl stabilești cu partenerul.'}</p>
       </details>
       {batch.active && <details className="nb-research">
         <summary>Rezultatul web al căutării <ChevronRight size={17} aria-hidden="true" /></summary>

@@ -111,7 +111,7 @@ def _prompt(kind: str, niche: str, city: str, goal: str, genre: str, partner: st
     return (
         f"{focus} Nișa: {niche}. Zona: {city}. Obiectivul: {goal}. "
         + (f"Limitează selecția la tipul: {artist_type}. " if artist_type else "")
-        + (f"Caută cel puțin unul dintre genurile sau formatele: {genre}. " if genre else "")
+        + (f"Caută cel puțin o potrivire după {'domeniile' if kind == 'brand' else 'genurile ori formatele'}: {genre}. " if genre else "")
         + "Caută pe web, în surse oficiale ale organizatorilor, companiilor sau agențiilor. "
         "În română, text simplu, indică pentru fiecare nume un precedent datat cu sursă, "
         "ce s-ar potrivi și ce ar trebui confirmat. Distinge genul unui festival de cel al unui artist. "

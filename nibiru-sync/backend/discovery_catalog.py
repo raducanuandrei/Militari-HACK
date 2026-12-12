@@ -402,4 +402,8 @@ PORTRAITS = {
     "Delia": "/partner-portraits/artist-delia.jpg",
     "INNA": "/partner-portraits/artist-inna.jpg",
     "Irina Rimes": "/partner-portraits/artist-irina-rimes.jpg",
+    "Lidl România": "/partner-portraits/brand-lidl-romania.png",
+    "Orange România": "/partner-portraits/brand-orange-romania.png",
+    "Banca Transilvania": "/partner-portraits/brand-banca-transilvania.png",
+    "Decathlon": "/partner-portraits/brand-decathlon.png",
 }

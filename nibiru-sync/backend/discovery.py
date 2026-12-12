@@ -82,7 +82,7 @@ class DiscoveryResult(BaseModel):
     hasMore: bool = False
     mode: str = "catalog"
     notice: str = (
-        "Selecție din catalog, pe baza nișei și a tipului ales. Genurile, orașul și publicul ordonează rezultatele. Nu confirmă interesul, "
+        "Selecție din catalog, pe baza nișei și a filtrelor alese. Orașul și publicul ajută la ordonarea rezultatelor. Nu confirmă interesul, "
         "disponibilitatea sau câștigurile unei colaborări noi."
     )
 
@@ -125,6 +125,26 @@ GOALS = {
 }
 
 
+# Sector tags curated from documented catalog entries, not from company names.
+BRAND_SECTORS = {
+    "Decathlon": ("Echipament sportiv", "Fitness", "Alergare"),
+    "SportGuru": ("Echipament sportiv", "Alergare"),
+    "Wizz Air": ("Transport și turism", "Alergare"),
+    "AQUA Carpatica": ("Hidratare", "Băuturi"),
+    "Banca Transilvania": ("Servicii financiare",),
+    "Visa": ("Plăți", "Servicii financiare"),
+    "Lidl România": ("Retail alimentar", "Gastronomie"),
+    "Mega Image": ("Retail alimentar", "Gastronomie"),
+    "Carrefour România": ("Retail alimentar", "Gastronomie"),
+    "Orange România": ("Telecom", "Tehnologie"),
+    "Raiffeisen Bank România": ("Servicii financiare", "Antreprenoriat"),
+    "InnovX": ("Antreprenoriat", "Tehnologie"),
+}
+PUBLIC_BRAND_INTERESTS = {
+    normalize(label): label for labels in BRAND_SECTORS.values() for label in labels
+}
+
+
 def _id(kind: str, name: str) -> str:
     return kind + "-" + normalize(name).replace(" ", "-")
 
@@ -138,7 +158,9 @@ def _genres(brief: EventBrief) -> dict[str, str]:
     result = {}
     for value in brief.genres or [brief.genre]:
         key = normalize(value)
-        if key:
+        if brief.targetKind == "brand" and key in PUBLIC_BRAND_INTERESTS:
+            result.setdefault(key, PUBLIC_BRAND_INTERESTS[key])
+        elif brief.targetKind != "brand" and key:
             key = GENRE_ALIASES.get(key, key)
             result.setdefault(key, PUBLIC_GENRES.get(key, value))
     return result
@@ -156,8 +178,9 @@ def _partner(
     risk = 40  # availability and cost are both unknown in this catalog
     if matched:
         fit += 20  # any of the requested genres qualifies, not a bonus per tag
-        pros.append("Gen sau format comun: " + ", ".join(matched) + ".")
-    elif brief.genres or brief.genre:
+        label = "Interes comun: " if brief.targetKind == "brand" else "Gen sau format comun: "
+        pros.append(label + ", ".join(matched) + ".")
+    elif brief.targetKind != "brand" and (brief.genres or brief.genre):
         risk += 15
         cons.append("Niciunul dintre genurile alese nu e documentat aici." if len(brief.genres) > 1
                     else "Genul ales nu este documentat în acest profil.")
@@ -169,7 +192,8 @@ def _partner(
         cons.append("Nu avem un precedent local pentru orașul ales.")
     if goal_fit:
         fit += 10
-        pros.append("Format potrivit pentru obiectivul tău.")
+        goal_label = PUBLIC_GOALS[GOALS[normalize(brief.goal)]]
+        pros.append(f"Merită explorat pentru {goal_label}. Condițiile se confirmă direct.")
     elif brief.goal:
         risk += 10
         cons.append("Confirmă dacă obiectivul tău intră în tipul de colaborări acceptat.")
@@ -202,7 +226,7 @@ def _partner(
         id=_id(row.target_kind, row.name), name=row.name, category=row.vertical,
         website=row.website, activation=row.activation, targetKind=brief.targetKind, artistType=row.artist_type,
         fit=fit, risk=risk, pros=pros, cons=cons, contactUrl=contact, imageUrl=PORTRAITS.get(row.name),
-        rationale=" ".join(pros[1:] or pros),
+        rationale=" ".join([row.source_summary, *pros[1:]]),
         evidence=[Evidence(title=row.source_title, url=row.source_url, detail=row.source_summary)],
     )
 
@@ -233,6 +257,11 @@ def catalog_partners(brief: EventBrief, *, limit: int = 3) -> list[Partner]:
         audience = sorted(crowd.intersection(row.signals))
         tags = set(row.signals) | set(normalize(row.vertical).split())
         matched = [label for key, label in genres.items() if tags.issuperset(key.split())]
+        if brief.targetKind == "brand" and genres:
+            row_sectors = {normalize(label) for label in BRAND_SECTORS.get(row.name, ())}
+            matched = [label for key, label in genres.items() if key in row_sectors]
+            if not matched:
+                continue
         if row.name == "Ovvy" and not (audience or matched):
             continue
         seen.update((name, ident))
@@ -376,7 +405,8 @@ async def research(brief: ResearchBrief, request: Request, response: Response) -
         if not partner:
             raise HTTPException(422, "Alege un profil din catalogul acestei nișe.")
     # Only server-owned strings cross the provider boundary. Never send raw free-text tags.
-    genres = [PUBLIC_GENRES[key] for key in _genres(brief) if key in PUBLIC_GENRES]
+    public_labels = PUBLIC_BRAND_INTERESTS if brief.targetKind == "brand" else PUBLIC_GENRES
+    genres = [public_labels[key] for key in _genres(brief) if key in public_labels]
     return await research_web(
         subject=subject, kind=brief.targetKind, niche=niche,
         city=PUBLIC_CITIES.get(normalize(brief.city), "România"),
