@@ -30,3 +30,11 @@ Exclusivitate: verifică doar istoricul acordurilor pus la dispoziție, după ca
 
 ## Regula economică care face comparația utilă
 La lansare orientată pe vânzări, arată pragul la care fiecare rută merită, nu o prognoză de ROI. Exemplu ilustrativ, cu marja declarată de €10 per client suplimentar: o activare de €1.200 cere 120 de clienți noi incrementali; una de €3.000 cere 300; a doua trebuie să aducă cel puțin 180 în plus ca să justifice diferența. Plafonul disponibil nu este costul activării. Fără cost complet sau marjă, arată „nu se poate calcula” și cere datele lipsă. Pentru finanțare urmărește contribuția netă după livrabile; pentru B2B întâlnirile calificate; pentru produse/servicii costul evitat, nu prețul de raft.
+
+## Direcție vizuală și extindere
+În Descoperă, fără tab nou: carduri mari în stilul existent (aceeași paletă, colțuri, lumină și umbre). Fiecare are o singură idee și un motiv vizibil din prima; detaliile se deschid la tap. Pe mobil, swipe plus acces cu tastatura și o comparație scurtă în același ecran; pe desktop, comparație fără a pierde contextul brief-ului. Folosește imagini reprezentative pentru strategii, nu portrete care ar sugera un partener verificat. Căutarea directă rămâne disponibilă.
+
+După primul flux, compară până la trei parteneri, inclusiv din strategii diferite, după aceleași criterii și cu aceeași etichetare a surselor. Adăugarea manuală a unui partener nu înseamnă validare. Extinderea către evenimente, locații și distribuție intră separat, când există surse suficiente. La pilotul extins, urmărește minimum 7 din 10 brief-uri cu o strategie și o întrebare pentru partener în mai puțin de cinci minute; apoi verifică primele 5 propuneri aprobate și rezultatele primelor 3 campanii încheiate. Sunt praguri propuse, nu rezultate.
+
+### Reutilizare din Connect
+Auditul ramurii [Connect Hub a lui Radu](https://github.com/raducanuandrei/Militari-HACK/tree/24d7af1ef0958dca0c11225faa4a0f4b898db93e/nibiru-connect) confirmă că inboxul, contraofertele și reviziile au deja echivalent în aplicația principală. Extindem fluxul existent cu drafturi după scop și ton, reevaluarea drepturilor/exclusivității la revizie și propuneri de întâlnire cu opțiune de contra-propunere. Nu importăm conversații simulate și nu dublăm integrarea de e-mail.
