@@ -1,4 +1,5 @@
 import type { Language as Locale } from './model'
+import { catalogAngle, type MatchFilters } from './catalogAngles'
 import { demoPartner } from './demoData'
 import { optionLabel } from './options'
 import { catalogEnglish } from './catalogEnglish'
@@ -71,7 +72,17 @@ export function displayCredit(credit: string, locale: Locale) {
 }
 
 /** Display only. Never change identity, URLs, scores, quoted prices or LIVE prose. */
-export function catalogDisplay(partner: Partner, locale: Locale): Partner {
+export function catalogDisplay(raw: Partner, locale: Locale, filters?: MatchFilters): Partner & { briefSummary?: string } {
+  const partner = translatePartner(raw, locale)
+  const angle = filters && catalogAngle(raw, filters, locale)
+  if (!angle) return partner
+  // Keep the scorer's location, format, cost and availability caveats.
+  const remaining = partner.cons.filter((_, index) =>
+    raw.cons[index] !== 'Confirmă dacă obiectivul tău intră în tipul de colaborări acceptat.')
+  return { ...partner, briefSummary: angle.summary, cons: [angle.tradeOff, ...remaining] }
+}
+
+function translatePartner(partner: Partner, locale: Locale): Partner {
   if (partner.demo) return demoPartner(partner.demo, locale)
   if (locale !== 'en' || partner.live) return partner
   const translate = (line: string) => catalogEnglish.get(line) ?? line

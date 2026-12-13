@@ -15,7 +15,7 @@ export function Modal({ title, close, children, closeLabel = 'Închide' }: { tit
       className="popup"
       aria-label={title}
       ref={ref}
-      onCancel={close}
+      onCancel={(event) => { if (event.target === event.currentTarget) close() }}
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}

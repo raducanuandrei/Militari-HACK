@@ -10,7 +10,7 @@ export type Explanation = { summary: string; reasons: Reason[] }
 
 // Use the catalog's actual overlap, not a selected filter: a genre is a
 // preference, not a hard constraint. A past example is not a new offer.
-export function explainPartner(row: Partner, filters: { category: string; goal: string }, lang: Language): Explanation {
+export function explainPartner(row: Partner & { briefSummary?: string }, filters: { category: string; goal: string }, lang: Language): Explanation {
   const idea = pick(lang, ['Idee de activare', 'Activation idea'])
   if (row.grounded) return {
     summary: row.rationale,
@@ -44,6 +44,10 @@ export function explainPartner(row: Partner, filters: { category: string; goal: 
   if (overlap) reasons.push({ label: pick(lang, ['În comun', 'Overlap']), detail: overlap })
   const goal = signals.some(isGoal) && filters.goal ? ' · ' + optionLabel(lang, filters.goal) : ''
   reasons.push({ label: idea + goal, detail: row.activation })
+  if (row.briefSummary) {
+    reasons.unshift({ label: pick(lang, ['Precedent', 'Past work']), detail: summary })
+    return { summary: row.briefSummary, reasons }
+  }
   return { summary, reasons }
 }
 

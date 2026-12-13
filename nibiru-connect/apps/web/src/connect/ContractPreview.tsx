@@ -40,10 +40,10 @@ function printDraft(draft: Draft, report: (status: string) => void, errorMessage
   document.querySelectorAll('.contract-print-frame').forEach(node => node.remove())
   document.body.append(iframe)
 }
-export function ContractPreview({input,language,close}: {input: DraftInput; language: ConnectedLanguage; close: () => void}) {
+export function ContractPreview({input,language,close,practice}: {input: DraftInput; language: ConnectedLanguage; close: () => void; practice?: { kind: ContractKind; admin: Admin }}) {
   const t = (ro:string,en:string) => language === 'ro' ? ro : en
-  const [kind,select] = useState<ContractKind | ''>('')
-  const [admin, setAdmin] = useState<Admin>({})
+  const [kind,select] = useState<ContractKind | ''>(practice?.kind ?? '')
+  const [admin, setAdmin] = useState<Admin>(practice?.admin ?? {})
   const [preview, setPreview] = useState(false)
   const [status, report] = useState('')
   const [busy, setBusy] = useState(false)
@@ -57,6 +57,7 @@ export function ContractPreview({input,language,close}: {input: DraftInput; lang
   }, [preview])
   const draft = kind && preview ? makeDraft(input, kind, admin) : null
   const agreedTerms = input.versions.find(version => version.version === input.acceptedVersion)?.terms
+  if (draft && practice) draft.title = 'DEMO · ' + draft.title
   const roleA = kind ? t(types[kind].roles[0], partyNames[kind][0]) : ''
   const roleB = kind ? t(types[kind].roles[1], partyNames[kind][1]) : ''
   const unresolved = [
@@ -109,7 +110,7 @@ export function ContractPreview({input,language,close}: {input: DraftInput; lang
     } catch { report(t('Nu s-a putut genera Word. Poți încerca Tipărește / PDF.', 'Could not generate Word. Try Print / PDF.')) }
     finally { setBusy(false) }
   }
-  return <Modal title={t("Ciornă de contract", "Draft contract")} close={close} closeLabel={t("Închide","Close")}>
+  return <Modal title={(practice ? 'Demo · ' : '') + t("Ciornă de contract", "Draft contract")} close={close} closeLabel={t("Închide","Close")}>
     <div className="contract-preview">
       <div className="contract-preview-summary"><strong>{t('Ofertă acceptată','Accepted offer')} · v{input.acceptedVersion}</strong>
         <p>{t('Suma, livrabilele și termenul sunt preluate din această versiune și nu se schimbă aici.', 'The amount, deliverables and deadline come from this version and cannot be changed here.')}</p>

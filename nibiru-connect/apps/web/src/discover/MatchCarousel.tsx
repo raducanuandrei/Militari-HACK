@@ -3,9 +3,12 @@ import { ArrowRight, ChevronLeft, ChevronRight, CircleCheck, CircleHelp } from '
 import { buildArtistResearch, type ArtistResearchBrief } from './artistResearch'
 import { catalogDisplay, displayCredit } from './catalogDisplay'
 import { explainPartner } from './explainMatch'
+import type { MatchFilters } from './catalogAngles'
 import type { Partner } from './matchData'
 import { feeLabel, pick as t, roles, type Language } from './model'
 import { PartnerRoute, routeHint } from './PartnerRoute'
+import { PracticeAction } from './DemoMember'
+import type { PracticeIdentity } from './practicePartners'
 import './matchCarousel.css'
 
 type Props = {
@@ -13,7 +16,8 @@ type Props = {
   selected: Partner
   lang: Language
   brief: ArtistResearchBrief
-  filters: { category: string; goal: string }
+  filters: MatchFilters
+  onPractice: (demo: PracticeIdentity) => void
   onSelect: (id: string) => void
   onReport: (source: HTMLElement) => void
   compare: ReactNode
@@ -28,9 +32,9 @@ function Portrait({ partner }: { partner: Partner }) {
     <span className="sd-slide-initials" aria-hidden>{partner.name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()}</span>
 }
 
-export function MatchCarousel({ rows, selected, lang, filters, brief, onSelect, onReport, compare }: Props) {
+export function MatchCarousel({ rows, selected, lang, filters, brief, onSelect, onReport, compare, onPractice }: Props) {
   const index = rows.indexOf(selected)
-  const row = catalogDisplay(selected, lang)
+  const row = catalogDisplay(selected, lang, filters)
   const route = row.demo ? 'sandbox' : 'external'
   const tracker = useRef<{ id: number; x: number; y: number } | null>(null)
   const suppressClick = useRef(false)
@@ -106,7 +110,8 @@ export function MatchCarousel({ rows, selected, lang, filters, brief, onSelect, 
         <p><CircleCheck size={17} aria-hidden /><span><b>{t(lang, ['Avantaj', 'Strength'])}</b>{pro}</span></p>
         {con && <p><CircleHelp size={17} aria-hidden /><span><b>{t(lang, ['De verificat', 'Trade-off'])}</b>{con}</span></p>}
         <div className="sd-actions">
-          <button type="button" className="sd-primary sd-action" onClick={event => onReport(event.currentTarget)}>
+          {row.demo?.local && <PracticeAction demo={row.demo} lang={lang} start={onPractice} />}
+          <button type="button" className={row.demo?.local ? 'sd-action' : 'sd-primary sd-action'} onClick={event => onReport(event.currentTarget)}>
             {t(lang, ['Vezi raportul', 'View report'])}<ArrowRight size={16} aria-hidden />
           </button>
           {compare}

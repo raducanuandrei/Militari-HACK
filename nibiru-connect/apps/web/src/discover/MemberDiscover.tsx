@@ -5,9 +5,11 @@ import type { Directory, Language, ListingDraft, Member, MemberRole, Pair, Prece
 import { ProfileDashboard } from './ProfileDashboard'
 import { PartnerRoute, routeHint } from './PartnerRoute'
 import { ResearchInvitation } from './PartnerResearch'
-import { memberDirectory, type ListedMember } from './memberListings'
+import { memberDirectory, testOrigin, type ListedMember } from './memberListings'
 import { DemoConnect } from './DemoMember'
 import { withDemo } from './demoData'
+import { practicePartners, type PracticeIdentity } from './practicePartners'
+import { PracticeDialog } from './PracticeDialog'
 import { Matches } from './Matches'
 import { ContextualResearch, DiscoverActionSlot, ResearchComparison, ShortlistStatus } from './ContextualResearch'
 import { buildArtistResearch, compareArtistResearch, type ArtistResearchBrief } from './artistResearch'
@@ -65,9 +67,10 @@ function Discover({ auth, lang, briefOutlet, onConversation, onProfile, preferen
   }, [mode])
   const requestId = useRef(0)
   const searchingFestivals = mode === 'catalog' && role === 'festival'
+  const [practice, setPractice] = useState<PracticeIdentity>()
   const [sample, setSample] = useState<Partner>()
   useEffect(() => {
-    if (!auth || !searchingFestivals || !catalogSubmitted) return
+    if (!testOrigin() || !auth || !searchingFestivals || !catalogSubmitted) return
     const controller = new AbortController()
     void withDemo([], 'festival', lang, controller.signal).then(([row]) => {
       if (!controller.signal.aborted) setSample(row)
@@ -85,8 +88,12 @@ function Discover({ auth, lang, briefOutlet, onConversation, onProfile, preferen
     : []
   const filtered = searchingFestivals ? festivalMatches : precedents.filter(entry => (!role || entry.role === role)
     && normalize(entry.name + ' ' + entry.category.join(' ')).includes(normalize(query)))
-  const showDemo = demoFestival && (!selection || selection === demoFestival.id) && compare.length < 2
-  const resultCount = filtered.length + (demoFestival ? 1 : 0)
+  const samples = testOrigin() ? (demoFestival ? [demoFestival] : [])
+    : mode === 'catalog' && (!searchingFestivals || catalogSubmitted)
+      ? practicePartners(lang, role, query, preferences?.role) : []
+  const selectedSample = samples.find(item => item.id === selection) ?? (!selection ? samples[0] : undefined)
+  const showDemo = !!selectedSample && compare.length < 2
+  const resultCount = filtered.length + samples.length
   const selectedCatalog = filtered.find(entry => entry.id === selection) ?? filtered[0]
   const comparisons = filtered.filter(entry => compare.includes(entry.id))
   const reset = () => { setCatalogSubmitted(false); requestId.current++; setDrawer(false); setRecords(undefined); setSelectedMember(undefined); setError(''); setBusy(false); setCompare([]); setSelection('') }
@@ -147,7 +154,8 @@ function Discover({ auth, lang, briefOutlet, onConversation, onProfile, preferen
       && industry === preferences.category && city.trim() === preferences.city
       && <CatalogShortcut outlet={briefOutlet} language={lang} target="festival" results={results}
         submitted={catalogSubmitted} start={() => setCatalogSubmitted(true)} />}
-    {mode === 'matches' ? <Matches briefOutlet={briefOutlet} onConversation={onConversation} auth={auth} lang={lang} preferences={preferences} savePreferences={savePreferences} onFestivalCatalog={openFestivalCatalog} /> : <div className="sd-grid">
+    {practice && <PracticeDialog demo={practice} lang={lang} close={() => setPractice(undefined)} />}
+    {mode === 'matches' ? <Matches onPractice={setPractice} briefOutlet={briefOutlet} onConversation={onConversation} auth={auth} lang={lang} preferences={preferences} savePreferences={savePreferences} onFestivalCatalog={openFestivalCatalog} /> : <div className="sd-grid">
       <aside className="sd-panel sd-filters">
         <h2><SlidersHorizontal size={17} aria-hidden />{t(lang, ['Filtre', 'Filters'])}</h2>
         <form className="sd-stack" onSubmit={search}>
@@ -177,7 +185,7 @@ function Discover({ auth, lang, briefOutlet, onConversation, onProfile, preferen
           && <SaveFilterDefaults language={lang} initial={preferences} category={industry} city={city} save={savePreferences} />}
         <p className="sd-note">{mode === 'members'
           ? t(lang, ['Sunt găsiți doar membrii care au ales să apară. Numele de afișare nu certifică identitatea.', 'Only opt-in members appear. Display names do not verify identity.'])
-          : t(lang, ['Acestea sunt exemple documentate, nu rezultate live, oferte ori confirmări de disponibilitate.', 'These are documented precedents, not live results, offers, or confirmations of availability.'])}</p>
+          : t(lang, ['Exemplele documentate nu confirmă disponibilitatea. Profilurile Demo sunt fictive și permit negocierea de test.', 'Past work does not confirm availability. Demo profiles are fictional and support practice negotiations.'])}</p>
       </aside>
       <section ref={results} tabIndex={-1} className="sd-panel sd-results" aria-label={t(lang, ['Rezultate', 'Results'])}>
         <div className="sd-title-line"><h2>{t(lang, ['Rezultate', 'Results'])}</h2>
@@ -202,11 +210,11 @@ function Discover({ auth, lang, briefOutlet, onConversation, onProfile, preferen
               body={searchingFestivals ? t(lang, ['Încearcă alt nume sau altă nișă.', 'Try another name or industry.'])
                 : t(lang, ['Schimbă numele sau rolul.', 'Try another name or role.'])} />}
           {filtered.length >= 2 && <ShortlistStatus lang={lang} names={comparisons.map(entry => entry.name)} />}
-          {demoFestival && <button type="button" className="sd-row" aria-pressed={Boolean(showDemo)}
-            onClick={event => { setCompare([]); setSelection(demoFestival.id); goToReport(event.currentTarget) }}>
-            <img className="sd-avatar" src={demoFestival.portrait?.url} alt="" width={50} height={50} />
-            <span><b>{demoFestival.name}</b><small>{demoFestival.category}</small><PartnerRoute route="sandbox" lang={lang} /></span><ArrowRight size={16} aria-hidden />
-          </button>}
+          {samples.map(row => <button type="button" key={row.id} className="sd-row" aria-pressed={showDemo && selectedSample?.id === row.id}
+            onClick={event => { setCompare([]); setSelection(row.id); goToReport(event.currentTarget) }}>
+            <img className="sd-avatar" src={row.portrait?.url} alt="" width={50} height={50} />
+            <span><b>{row.name}</b><small>{row.category} · {feeLabel(lang, row.demo?.member.feeCents)}</small><PartnerRoute route="sandbox" lang={lang} /></span><ArrowRight size={16} aria-hidden />
+          </button>)}
           {filtered.map(entry => <div className="sd-result-item" key={entry.id}>
             <button type="button" className="sd-row" aria-pressed={!showDemo && selectedCatalog?.id === entry.id} onClick={event => { setSelection(entry.id); goToReport(event.currentTarget) }}>
               <Avatar name={entry.name} image={entry.image} /><span><b>{entry.name}</b><small>{[t(lang, entry.category), entry.city].filter(Boolean).join(" · ")}</small><PartnerRoute route="external" lang={lang} /></span><ArrowRight size={16} aria-hidden /></button>
@@ -225,11 +233,11 @@ function Discover({ auth, lang, briefOutlet, onConversation, onProfile, preferen
           ? <MemberReport key={selectedMember.partnerId + selectedMember.revision} member={selectedMember} viewer={viewer} lang={lang} onConversation={onConversation} preferences={preferences} />
           : <Empty icon={<MessageCircle />} title={t(lang, ['Detaliile apar aici', 'Partner details appear here'])} body={t(lang, ['Alege un membru din rezultate pentru a vedea serviciul, tariful și mesajele.', 'Select a member to see their service, rate and messaging options.'])} />
           : comparisons.length >= 2 ? <Compare entries={comparisons} lang={lang} clear={clearComparison} preferences={preferences} />
-          : showDemo && demoFestival?.demo ? <article className="sd-stack">
-            <div className="sd-cover" style={{ position: 'relative' }}><img src={demoFestival.portrait?.url} alt="" /><PartnerRoute route="sandbox" lang={lang} photo /></div>
-            <h2>{demoFestival.name}</h2><strong>{feeLabel(lang, demoFestival.demo.member.feeCents)}</strong>
-            <p>{demoFestival.pros[0]} {demoFestival.cons[0]}</p>
-            <DemoConnect key={demoFestival.id} partner={demoFestival} lang={lang} onConversation={onConversation} />
+          : showDemo && selectedSample?.demo ? <article className="sd-stack">
+            <div className="sd-cover" style={{ position: 'relative' }}><img src={selectedSample.portrait?.url} alt="" /><PartnerRoute route="sandbox" lang={lang} photo /></div>
+            <h2>{selectedSample.name}</h2><strong>{feeLabel(lang, selectedSample.demo.member.feeCents)}</strong>
+            <p>{selectedSample.pros[0]} {selectedSample.cons[0]}</p>
+            <DemoConnect onPractice={setPractice} key={selectedSample.id} partner={selectedSample} lang={lang} onConversation={onConversation} />
           </article>
           : selectedCatalog ? <CatalogReport entry={selectedCatalog} lang={lang} preferences={preferences} /> : <Empty icon={<Layers />} title={t(lang, ['Niciun raport selectat', 'No report selected'])} />}
       </aside>

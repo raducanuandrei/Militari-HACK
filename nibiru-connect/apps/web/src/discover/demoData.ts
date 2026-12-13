@@ -1,9 +1,10 @@
 import type { Target } from '../personalization/model'
 import type { Partner } from './matchData'
+import { practicePartner, type PracticeIdentity } from './practicePartners'
 import { memberDirectory, testOrigin } from './memberListings'
 import { pick, type Member, type Language, type Pair } from './model'
 
-export type DemoIdentity = { viewer: string; member: Member; target: Target }
+export type DemoIdentity = PracticeIdentity | { local?: false; viewer: string; member: Member; target: Target }
 
 const sampleCopy: Record<Target, { image: string; category: Pair; pro: Pair; con: Pair }> = {
   artist: {
@@ -33,6 +34,7 @@ const sampleCopy: Record<Target, { image: string; category: Pair; pro: Pair; con
 }
 
 export function demoPartner(demo: DemoIdentity, lang: Language): Partner {
+  if (demo.local) return practicePartner(demo.profile, lang, demo.requester)
   const { member, target } = demo
   const copy = sampleCopy[target]
   const pro = pick(lang, copy.pro)

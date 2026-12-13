@@ -18,6 +18,8 @@ import { CollaborationEmail } from './CollaborationEmail'
 import { matchDraft, type MatchFilters } from './collaborationDraft'
 import { DemoConnect } from './DemoMember'
 import { withDemo } from './demoData'
+import { testOrigin } from './memberListings'
+import { includePractice, type PracticeIdentity } from './practicePartners'
 import { PartnerRoute } from './PartnerRoute'
 import { MatchCarousel } from './MatchCarousel'
 import { MatchExplanation } from './MatchExplanation'
@@ -49,7 +51,8 @@ const baseGoals: Record<Target, [goal: string, label: Pair][]> = {
 }
 const t = pick
 
-export function Matches({ auth, lang, preferences, savePreferences, onFestivalCatalog, onConversation, briefOutlet }: {
+export function Matches({ auth, lang, preferences, savePreferences, onFestivalCatalog, onConversation, onPractice, briefOutlet }: {
+  onPractice: (demo: PracticeIdentity) => void
   briefOutlet?: HTMLElement | null
   onConversation?: (threadId: string) => void
   auth: boolean; lang: Language; preferences?: Preferences | null; savePreferences?: (value: Preferences) => Promise<void>
@@ -100,7 +103,7 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
   // partner's report as the beginning of another, or move the outer page on swipe.
   const readerKey = comparing ? compare.join('|') : selected?.id
   useLayoutEffect(() => { report.current?.scrollTo({ top: 0 }) }, [readerKey])
-  const filters = { role, goal, category, genre }
+  const filters: MatchFilters = { role, goal, category, genre, requesterRole: requesterRole || undefined, intent: intent || undefined }
   const fallbackResearchIntent = target === 'artist' && !requesterRole
     ? goal === goals[0][0] ? 'event_artists'
       : goal === goals[1][0] ? 'reach_new_audience'
@@ -219,7 +222,9 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
       }, controller.signal), existing)
       if (sourceData.mode !== mode) throw new Error('Unexpected search mode')
       const batch = [...sourceData.partners, ...sourceData.reserve]
-      const merged = auth && !existing && mode === 'catalog' ? await withDemo(batch, target, lang, controller.signal) : [...(existing ?? []), ...batch]
+      const merged = existing || mode !== 'catalog' ? [...(existing ?? []), ...batch]
+        : testOrigin() ? (auth ? await withDemo(batch, target, lang, controller.signal) : batch)
+        : includePractice(batch, target, lang, requesterRole || undefined, artistType, genre)
       if (active.current === controller) {
         setRows(merged)
         setHasMore(batch.length > 0 && (previousCatalog?.length ?? 0) + batch.length <= 100 && sourceData.hasMore)
@@ -324,9 +329,9 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
           </button>}
         </div>}
         {cards && rows && selected && <MatchCarousel rows={rows} selected={selected} lang={lang} brief={researchBrief} filters={filters}
-          onSelect={setSelectedId} onReport={element => openReport(selected, element)} compare={rows.length >= 2 && compareControl(selected)} />}
+          onSelect={setSelectedId} onPractice={onPractice} onReport={element => openReport(selected, element)} compare={rows.length >= 2 && compareControl(selected)} />}
         {!cards && rows?.map(raw => {
-          const row = catalogDisplay(raw, lang)
+          const row = catalogDisplay(raw, lang, filters)
           return <div key={row.id} className="sd-result-item sd-match-row">
             <button type="button" className="sd-row" aria-pressed={selected?.id === row.id} onClick={event => openReport(row, event.currentTarget)}>
               <MatchAvatar partner={row}/><span><b>{row.name}</b><small>{row.category}</small><PartnerRoute route={row.demo ? 'sandbox' : 'external'} lang={lang} /></span><ArrowRight size={16} aria-hidden />
@@ -351,7 +356,7 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
           {comparison && <ResearchComparison comparison={comparison} lang={lang} />}
           {compareRows.map(row => <MatchReport key={row.id} raw={row} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} compact />)}
         </div> : selected ? <>
-          <MatchReport raw={selected} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} onConversation={onConversation} />
+          <MatchReport onPractice={onPractice} raw={selected} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} onConversation={onConversation} />
           {mode === 'catalog' && !selected.demo && category &&
             <GroundedResearch key={queryKey + selected.id} lang={lang} enabled={grounded} payload={{ ...webQuery, partnerName: selected.name }} />}
         </> : <p className="sd-note">{t(lang, ['Alege un rezultat pentru raport și surse.', 'Select a result to see its report and sources.'])}</p>}
@@ -363,8 +368,8 @@ function MatchAvatar({ partner }: { partner: Partner }) {
   return partner.portrait ? <img className="sd-avatar" src={partner.portrait.url} alt="" referrerPolicy="no-referrer" loading="lazy" width={46} height={46}/>
     : <span className="sd-avatar" aria-hidden>{partner.name[0]}</span>
 }
-function MatchReport({ raw, lang, brief, filters, publicSender, compact, onConversation }: { onConversation?: (threadId: string) => void; raw: Partner; lang: Language; brief: ArtistResearchBrief; filters: MatchFilters; publicSender?: string; compact?: boolean }) {
-  const row = catalogDisplay(raw, lang)
+function MatchReport({ raw, lang, brief, filters, publicSender, compact, onConversation, onPractice }: { onPractice?: (demo: PracticeIdentity) => void; onConversation?: (threadId: string) => void; raw: Partner; lang: Language; brief: ArtistResearchBrief; filters: MatchFilters; publicSender?: string; compact?: boolean }) {
+  const row = catalogDisplay(raw, lang, filters)
   if (row.grounded) return <PartnerResearch row={row} lang={lang} compact={compact} />
   if (row.demo) return <article className={compact ? 'sd-panel sd-stack' : 'sd-stack'}>
     <PartnerRoute route="sandbox" lang={lang} />
@@ -372,7 +377,7 @@ function MatchReport({ raw, lang, brief, filters, publicSender, compact, onConve
     <p>{row.rationale}</p>
     <div className="sd-observation"><b>{t(lang, ['Avantaje', 'Strengths'])}</b>{row.pros.map(line => <p key={line}>{line}</p>)}</div>
     <div className="sd-observation sd-check"><b>{t(lang, ['De verificat', 'Trade-offs'])}</b>{row.cons.map(line => <p key={line}>{line}</p>)}</div>
-    {!compact && onConversation && <DemoConnect key={row.id} partner={row} lang={lang} onConversation={onConversation} />}
+    {!compact && onConversation && <DemoConnect onPractice={onPractice} key={row.id} partner={row} lang={lang} onConversation={onConversation} />}
   </article>
   const draft = !compact && !row.live ? matchDraft(raw, filters, lang, publicSender) : undefined
   const research = brief.targetRole === 'artist' ? buildArtistResearch(raw, brief, lang) : null
@@ -398,7 +403,7 @@ function MatchReport({ raw, lang, brief, filters, publicSender, compact, onConve
     </> : <>
       {row.live && lang === 'en' && <p className="sd-note">Notes provided in the original language.</p>}
       <MatchExplanation lang={lang} name={row.name} explanation={explainPartner(row, filters, lang)} mode={compact ? 'comparison' : 'report'} />
-      <div className="sd-observation sd-check"><b><CircleAlert size={16} aria-hidden />{t(lang, ['Ce trebuie verificat', 'What to confirm'])}</b><p>{row.activation}</p>{row.cons.length > 0 && <ul>{row.cons.map((line,i) => <li key={i}>{line}</li>)}</ul>}</div>
+      <div className="sd-observation sd-check"><b><CircleAlert size={16} aria-hidden />{t(lang, ['Ce trebuie verificat', 'What to confirm'])}</b>{row.live && <p>{row.activation}</p>}{row.cons.length > 0 && <ul>{row.cons.map((line,i) => <li key={i}>{line}</li>)}</ul>}</div>
       <p className="sd-note">{t(lang, ['Tariful, disponibilitatea și aderarea la SYNQ nu sunt confirmate.', 'Rates, availability, and SYNQ membership are unconfirmed.'])}</p>
       <div className="sd-stack">{row.evidence.map(item => <a className="sd-link" href={item.url} key={item.url} target="_blank" rel="noreferrer">{item.title}<ArrowUpRight size={16} aria-hidden /></a>)}</div>
     </>}

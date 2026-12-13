@@ -1,9 +1,19 @@
 import { useRef, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
+import type { PracticeIdentity } from './practicePartners'
 import type { Partner } from './matchData'
 import { pick, request, type Language } from './model'
 
-export function DemoConnect({ partner, lang, onConversation }: {
+export function PracticeAction({ demo, lang, start }: {
+  demo: PracticeIdentity; lang: Language; start: (demo: PracticeIdentity) => void
+}) {
+  return <button type="button" className="sd-action sd-primary" onClick={() => start(demo)}>
+    <MessageCircle size={16} aria-hidden />{pick(lang, ['Negociază · Demo', 'Negotiate · Demo'])}
+  </button>
+}
+
+export function DemoConnect({ partner, lang, onConversation, onPractice }: {
+  onPractice?: (demo: PracticeIdentity) => void
   partner: Partner; lang: Language; onConversation: (threadId: string) => void
 }) {
   const [status, setStatus] = useState<'idle' | 'pending' | 'error'>('idle')
@@ -11,6 +21,11 @@ export function DemoConnect({ partner, lang, onConversation }: {
   const sending = useRef(false)
   const demo = partner.demo
   if (!demo) return null
+  if (demo.local) return onPractice ? <div className="sd-stack">
+    <p className="sd-note">{pick(lang, ['Profil fictiv. Discuți în Connect cu răspunsuri simulate, fără e-mail sau plăți.',
+      'Fictional profile. Try Connect with simulated replies, no email or payments.'])}</p>
+    <PracticeAction demo={demo} lang={lang} start={onPractice} />
+  </div> : null
   const { viewer, member } = demo
   const message = pick(lang, ['[DEMO] Bună! Aș vrea să discutăm oferta.', '[DEMO] Hi! I’d like to discuss the offer.'])
   async function connect() {
