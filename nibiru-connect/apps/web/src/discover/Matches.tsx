@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, CircleAlert, Columns2, GalleryHorizontal, Globe, List, Search, X } from 'lucide-react'
+import { requestSignal } from '../requestSignal'
 import { catalogDisplay, displayCredit } from './catalogDisplay'
 import { buildArtistResearch, compareArtistResearch, type ArtistResearchBrief } from './artistResearch'
 import { ContextualResearch, DiscoverActionSlot, LiveArtistIdea, ResearchComparison, ShortlistStatus } from './ContextualResearch'
@@ -34,13 +35,14 @@ const markets = {
 } satisfies Record<string, Pair>
 type Market = keyof typeof markets
 type Mode = 'catalog' | 'live'
-type Failure = 'quota' | 'denied' | 'invalid' | 'missing' | 'unavailable' | 'samples'
+type Failure = 'quota' | 'denied' | 'invalid' | 'missing' | 'unavailable' | 'samples' | 'qys'
 const copy: Record<Failure, Pair> = {
   quota: ['Limita de căutări online a fost atinsă. Încearcă mai târziu sau folosește catalogul.', 'Online search limit reached. Try later or use the catalog.'],
   denied: ['Contul nu poate face această căutare.', 'This account cannot run this search.'],
   invalid: ['Verifică opțiunile din formular.', 'Check the options in the form.'],
   missing: ['Căutarea nu a fost confirmată. Încearcă din nou.', 'We couldn’t complete the search. Try again.'],
   unavailable: ['Căutarea online nu e activă pentru acest cont. Catalogul rămâne disponibil.', 'Online search isn’t enabled for this account. The catalog is still available.'],
+  qys: ['QYS nu a putut finaliza analiza. Încearcă din nou sau caută în catalog.', 'QYS could not finish the analysis. Retry or search the catalog.'],
   samples: ['Nu am putut încărca lista din catalog. Vezi doar profilurile Demo.', 'The catalog could not be loaded. Only demo profiles are shown.'],
 }
 // An account that skipped onboarding can still search. These are non-personalized, role-specific starting points.
@@ -61,10 +63,17 @@ type MatchesProps = {
   onFestivalCatalog: (category: string, city: string, intent: FestivalIntent) => void
 }
 
-// Guest search only uses the public, read-only catalog. Keep session cookies,
-// profile names, practice messages and any provider credentials out of it.
-async function guestCatalog(filters: object, signal: AbortSignal): Promise<unknown> {
-  const response = await fetch('/api/v1/partners/public-catalog', {
+// Public searches never include cookies. Check availability just once per
+// page, even when changing tabs; QYS itself runs only on explicit request.
+let qysStatus: Promise<boolean> | undefined
+function checkQys() {
+  return qysStatus ??= fetch('/api/v1/partners/qys/status', {
+    credentials: 'omit', cache: 'no-store', redirect: 'error', signal: requestSignal(6000),
+  }).then(async response => response.ok && (await response.json())?.available === true).catch(() => false)
+}
+
+async function guestSearch(path: 'public-catalog' | 'qys', filters: object, signal: AbortSignal): Promise<unknown> {
+  const response = await fetch('/api/v1/partners/' + path, {
     method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(filters),
@@ -111,6 +120,14 @@ function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePrefere
   const [market, setMarket] = useState<Market>('RO')
   const [online, setOnline] = useState<boolean>()
   const [grounded, setGrounded] = useState(false)
+  const [qysAvailable, setQysAvailable] = useState<boolean>()
+  const [qysActive, setQysActive] = useState(false)
+  useEffect(() => {
+    if (!guest) return
+    let mounted = true
+    void checkQys().then(available => { if (mounted) setQysAvailable(available) })
+    return () => { mounted = false }
+  }, [guest])
   const [cards, setCards] = useState(true)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<Failure>()
@@ -174,7 +191,7 @@ function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePrefere
   const clear = () => {
     active.current?.abort()
     active.current = null
-    setWebResult(undefined); setRows(undefined); setHasMore(false); setSelectedId(undefined); setCompare([]); setCompareOpen(false); setDrawer(false); setPending(false); setError(undefined)
+    setQysActive(false); setWebResult(undefined); setRows(undefined); setHasMore(false); setSelectedId(undefined); setCompare([]); setCompareOpen(false); setDrawer(false); setPending(false); setError(undefined)
   }
   function showReport(element: HTMLElement) {
     source.current = element
@@ -223,8 +240,11 @@ function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePrefere
     event.preventDefault()
     void search()
   }
-  async function search(append = false, google = false) {
+  async function search(append = false, engine: 'default' | 'google' | 'qys' = 'default') {
+    const google = engine === 'google'
+    const qys = engine === 'qys'
     if (!canBrowse || (!auth && (mode !== 'catalog' || google)) || !goal || active.current) return
+    if (qys && (!guest || !qysAvailable || festivalTarget || append)) return
     if (festivalTarget) {
       onFestivalCatalog(category, city.trim(), asFestivalIntent(intent) ?? (goal === goals[3][0] ? 'catalog_production' : 'catalog_visibility'))
       return
@@ -235,16 +255,28 @@ function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePrefere
     if (append && !existing) return
     if (!existing) clear()
     else setError(undefined)
+    if (qys) {
+      setQysActive(true)
+      results.current?.focus({ preventScroll: true })
+      results.current?.scrollIntoView({ block: 'nearest' })
+    }
     const previousCatalog = existing?.filter(row => !row.demo)
     const controller = new AbortController()
-    const deadline = window.setTimeout(() => controller.abort(), mode === 'live' ? 55000 : 10000)
+    const deadline = window.setTimeout(() => controller.abort(), qys || mode === 'live' ? 55000 : 10000)
     active.current = controller
     setPending(true)
     try {
-      if (google) {
-        const response = await request<ResearchPayload>('research', { ...webQuery, webResearch: true, structured: true }, controller.signal)
+      if (google || qys) {
+        // Never spread a private brief, sender, name, city or free-form notes into QYS.
+        const response = qys
+          ? await guestSearch('qys', {
+            category: category || 'Oricare', goal, targetKind: role, market: 'RO', language: lang,
+            requesterRole: requesterRole || undefined, genres: genre ? [genre] : undefined,
+            artistType: role === 'artist' && artistType ? artistType : undefined,
+          }, controller.signal) as ResearchPayload
+          : await request<ResearchPayload>('research', { ...webQuery, webResearch: true, structured: true }, controller.signal)
         if (active.current !== controller) return
-        const result = asResearch(response)
+        const result = asResearch(response, qys ? 'qys' : 'google')
         const partners = response.cards == null ? undefined : groundedCards(response.cards, result.sources, role, lang)
         if (response.cards != null && (!Array.isArray(response.cards) || response.cards.length > 0 && !partners?.length)) throw new Error('Invalid public report')
         setWebResult({ lang, result, cards: partners })
@@ -256,7 +288,7 @@ function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePrefere
         ...(previousCatalog ? { excludeIds: previousCatalog.map(row => row.id) } : {}),
       }
       const sourceData = asDiscovery(guest
-        ? await guestCatalog(searchFilters, controller.signal)
+        ? await guestSearch('public-catalog', searchFilters, controller.signal)
         : await request(mode === 'live' ? 'live' : 'discover', {
           ...searchFilters, title: 'SYNQ', market: mode === 'live' ? market : 'RO', webResearch: mode === 'live',
         }, controller.signal), existing)
@@ -270,6 +302,10 @@ function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePrefere
         setHasMore(batch.length > 0 && (previousCatalog?.length ?? 0) + batch.length <= 100 && sourceData.hasMore)
       }
     } catch (failure) {
+      if (qys) {
+        if (active.current === controller) setError(failure instanceof Error && failure.message === '429' ? 'quota' : 'qys')
+        return
+      }
       if (guest && !append && active.current === controller) {
         setRows(includePractice([], target, lang, requesterRole || undefined, artistType, genre))
         setError('samples')
@@ -305,7 +341,7 @@ function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePrefere
     {briefOutlet && canBrowse && mode === 'catalog' && !festivalTarget && preferences && preferences.intent === intent
       && target === objective?.target && category === preferences.category && city.trim() === preferences.city && !artistType && !genre
       && <CatalogShortcut outlet={briefOutlet} language={lang} target={target} results={results}
-        submitted={!!rows} pending={pending} start={() => void search()} />}
+        submitted={!!rows && !qysActive} pending={pending} start={() => void search()} />}
     {!guest && <div className="sd-modes" aria-label={t(lang, ['Mod de căutare', 'Search mode'])}>
       {(['catalog', 'live'] as Mode[]).map(value => <button key={value} type="button" aria-pressed={mode === value} onClick={() => { if (mode !== value) { clear(); setMode(value) } }}>
         {value === 'catalog' ? t(lang, ['Catalog local', 'Local catalog']) : t(lang, ['Căutare online', 'Online search'])}</button>)}
@@ -353,9 +389,18 @@ function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePrefere
           </label>}
             </div>
           </details>
+          {guest && !festivalTarget && <>
+            <button type="button" className="sd-action" onClick={() => void search(false, 'qys')}
+              disabled={pending || !goal || !qysAvailable} aria-describedby="synq-qys-note">
+              <Globe size={16} aria-hidden />{t(lang, ['Caută cu QYS', 'Search with QYS'])}
+            </button>
+            <p className="sd-note" id="synq-qys-note">{t(lang, qysAvailable === false
+              ? ['QYS nu este disponibil momentan. Poți căuta în catalog.', 'QYS is temporarily unavailable. You can search the catalog.']
+              : ['Analiză AI pe surse documentate · România', 'AI analysis of documented sources · Romania'])}</p>
+          </>}
           {mode === 'live' && !festivalTarget && auth && grounded && <>
             <p className="sd-note">{t(lang, ['Gemini · Google Search pentru profesioniști 18+. Căutarea poate genera costuri API.', 'Gemini · Google Search for professionals aged 18+. API charges may apply.'])}</p>
-            <button type="button" className="sd-action sd-primary" onClick={() => void search(false, true)} disabled={pending || !goal || !category}>
+            <button type="button" className="sd-action sd-primary" onClick={() => void search(false, 'google')} disabled={pending || !goal || !category}>
               <Globe size={16} aria-hidden />{t(lang, ['Caută parteneri prin Google Search', 'Find partners with Google Search'])}
             </button>
           </>}
@@ -378,11 +423,19 @@ function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePrefere
         {mode === 'live' && !festivalTarget && auth && online === undefined && <p role="status">{t(lang, ['Verificăm accesul la căutarea online…', 'Checking online search access…'])}</p>}
         {!canBrowse && <p>{t(lang, ['Intră în cont pentru a căuta.', 'Sign in to search.'])}</p>}
         {pending && !rows && <div className="sd-slide-loading" aria-hidden />}
-        {pending && <p role="status">{t(lang, ['Se caută potriviri…', 'Finding matches…'])}</p>}
+        {pending && <p role="status">{t(lang, qysActive
+          ? ['QYS analizează potrivirile…', 'QYS is analysing matches…']
+          : ['Se caută potriviri…', 'Finding matches…'])}</p>}
         {error && <p role="alert">{t(lang, copy[error])}</p>}
-        {!rows && !pending && !error && mode === 'catalog' && canBrowse && <p className="sd-note">{t(lang, goal ? ['Pornește căutarea cu opțiunile de mai sus.', 'Start the search with the options above.'] : ['Alege un obiectiv ca să cauți în catalog.', 'Choose a goal to search the catalog.'])}</p>}
+        {qysActive && error && <button type="button" className="sd-action" onClick={() => void search()}>
+          {t(lang, ['Caută în catalog', 'Search the catalog'])}
+        </button>}
+        {!rows && !webResult && !pending && !error && mode === 'catalog' && canBrowse && <p className="sd-note">{t(lang, goal ? ['Pornește căutarea cu opțiunile de mai sus.', 'Start the search with the options above.'] : ['Alege un obiectiv ca să cauți în catalog.', 'Choose a goal to search the catalog.'])}</p>}
         {webResult && !web && <p role="status">{t(lang, ['Caută din nou pentru un raport în română.', 'Search again for an English report.'])}</p>}
-        {web && <ResearchSources result={web.result} cards={!!web.cards?.length} />}
+        {web && (qysActive ? <>
+          <p className="sd-overline">QYS · {t(lang, ['Analiză AI pe surse documentate', 'AI analysis of documented sources'])}</p>
+          {!web.cards?.length && <p role="status">{t(lang, ['QYS nu a găsit potriviri documentate pentru aceste filtre.', 'QYS found no documented matches for these filters.'])}</p>}
+        </> : <ResearchSources result={web.result} cards={!!web.cards?.length} />)}
         {!web && rows?.length === 0 && <p role="status">{t(lang, ['Nu am găsit potriviri cu aceste filtre.', 'No matches for these filters.'])}</p>}
         {!!rows && rows.length >= 2 && <div className="sd-shortlist-bar">
           <ShortlistStatus lang={lang} names={compareRows.map(row => row.name)} />
@@ -416,9 +469,9 @@ function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePrefere
         {comparing ? <div className="sd-stack">
           <div className="sd-title-line"><h2>{t(lang, ['Comparație', 'Comparison'])}</h2><button className="sd-action" onClick={clearComparison}>{t(lang, ['Golește', 'Clear'])}</button></div>
           {comparison && <ResearchComparison comparison={comparison} lang={lang} />}
-          {compareRows.map(row => <MatchReport key={row.id} raw={row} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} compact />)}
+          {compareRows.map(row => <MatchReport qys={qysActive} key={row.id} raw={row} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} compact />)}
         </div> : selected ? <>
-          <MatchReport auth={auth} onPractice={onPractice} raw={selected} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} onConversation={onConversation} />
+          <MatchReport qys={qysActive} auth={auth} onPractice={onPractice} raw={selected} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} onConversation={onConversation} />
           {!guest && mode === 'catalog' && !selected.demo && category &&
             <GroundedResearch key={queryKey + selected.id} lang={lang} enabled={grounded} payload={{ ...webQuery, partnerName: selected.name }} />}
         </> : <p className="sd-note">{t(lang, ['Alege un rezultat pentru raport și surse.', 'Select a result to see its report and sources.'])}</p>}
@@ -430,9 +483,9 @@ function MatchAvatar({ partner }: { partner: Partner }) {
   return partner.portrait ? <img className="sd-avatar" src={partner.portrait.url} alt="" referrerPolicy="no-referrer" loading="lazy" width={46} height={46}/>
     : <span className="sd-avatar" aria-hidden>{partner.name[0]}</span>
 }
-function MatchReport({ auth, raw, lang, brief, filters, publicSender, compact, onConversation, onPractice }: { auth?: boolean; onPractice?: (demo: PracticeIdentity) => void; onConversation?: (threadId: string) => void; raw: Partner; lang: Language; brief: ArtistResearchBrief; filters: MatchFilters; publicSender?: string; compact?: boolean }) {
+function MatchReport({ qys, auth, raw, lang, brief, filters, publicSender, compact, onConversation, onPractice }: { qys?: boolean; auth?: boolean; onPractice?: (demo: PracticeIdentity) => void; onConversation?: (threadId: string) => void; raw: Partner; lang: Language; brief: ArtistResearchBrief; filters: MatchFilters; publicSender?: string; compact?: boolean }) {
   const row = catalogDisplay(raw, lang, filters)
-  if (row.grounded) return <PartnerResearch row={row} lang={lang} compact={compact} />
+  if (row.grounded) return <PartnerResearch qys={qys} row={row} lang={lang} compact={compact} />
   if (row.demo) return <article className={compact ? 'sd-panel sd-stack' : 'sd-stack'}>
     <PartnerRoute route="sandbox" lang={lang} />
     <div><h2>{row.name}</h2><small>{row.category} · {feeLabel(lang, row.demo.member.feeCents)}</small></div>

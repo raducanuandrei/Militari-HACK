@@ -22,7 +22,7 @@ export function ResearchInvitation({ lang, hasContact = false }: { lang: Languag
   </section>
 }
 
-export function PartnerResearch({ row, lang, compact }: { row: Partner; lang: Language; compact?: boolean }) {
+export function PartnerResearch({ qys, row, lang, compact }: { qys?: boolean; row: Partner; lang: Language; compact?: boolean }) {
   const report = row.grounded
   if (!report) return null
   const unknown = t(lang, ['Neconfirmat din sursele disponibile.', 'Not established by the available sources.'])
@@ -31,7 +31,7 @@ export function PartnerResearch({ row, lang, compact }: { row: Partner; lang: La
   return <article className={'sd-stack sd-partner-research' + (compact ? ' sd-panel' : '')}>
     <PartnerRoute route="external" lang={lang} />
     <header>
-      <p className="sd-overline">GEMINI · GOOGLE SEARCH</p>
+      <p className="sd-overline">{qys ? 'QYS' : 'GEMINI · GOOGLE SEARCH'}</p>
       <h2>{row.name}</h2>
       <p>{row.rationale}</p>
     </header>

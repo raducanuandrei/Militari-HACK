@@ -31,12 +31,15 @@ function checkedSuggestions(html: unknown) {
 }
 
 export type ResearchPayload = { answer?: unknown; sources?: unknown; suggestionsHtml?: unknown; cards?: unknown }
-export function asResearch(data: ResearchPayload): ResearchData {
+export function asResearch(data: ResearchPayload, engine: 'google' | 'qys' = 'google'): ResearchData {
+  // QYS analyses a fixed source set; it has neither a provider widget nor
+  // free-form output. Never accept HTML here or relax Google validation.
+  if (engine === 'qys' && (data.suggestionsHtml !== '' || !Array.isArray(data.cards))) throw new Error()
   const empty = Array.isArray(data.cards) && data.cards.length === 0
   if (typeof data.answer !== 'string' || !data.answer.trim() || !Array.isArray(data.sources) || (!empty && !data.sources.length)) throw new Error()
   const sources = data.sources.map(source => {
     if (!secureUrl(source?.url) || typeof source?.title !== 'string' || !source.title.trim()) throw new Error()
     return { title: source.title, url: source.url }
   })
-  return { answer: data.answer, sources, suggestions: checkedSuggestions(data.suggestionsHtml) }
+  return { answer: data.answer, sources, suggestions: engine === 'qys' ? document.createDocumentFragment() : checkedSuggestions(data.suggestionsHtml) }
 }

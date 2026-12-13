@@ -17,9 +17,10 @@ if (!/^https:\/\/127\.0\.0\.1:\d+$/.test(origin ?? '') || !process.env.CHROMIUM 
         await context.route('**/*', route => {
           const req = route.request(), url = new URL(req.url())
           const allowed = url.origin === origin && (!url.pathname.startsWith('/api/')
+            || (url.pathname === '/api/v1/partners/qys/status' && req.method() === 'GET')
             || (url.pathname === '/api/v1/partners/public-catalog' && req.method() === 'POST'))
           if (!allowed) { denied.push(url.pathname); return route.abort() }
-          if (url.pathname.startsWith('/api/')) searches.push(req.postDataJSON())
+          if (url.pathname === '/api/v1/partners/public-catalog') searches.push(req.postDataJSON())
           return route.continue()
         })
         const page = await context.newPage()
