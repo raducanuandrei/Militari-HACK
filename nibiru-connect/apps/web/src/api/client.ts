@@ -1,3 +1,4 @@
+import { requestSignal } from '../requestSignal'
 import { portable } from '../runtime'
 import { profiles, type Role } from '../data/demo/profiles'
 import type { BriefExtraction } from '../engine/types'
@@ -12,7 +13,7 @@ export async function extractBrief(text: string, role: Role): Promise<BriefExtra
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, role }),
-      signal: AbortSignal.timeout(15_000),
+      signal: requestSignal(15_000),
     })
     if (!res.ok) throw new Error(String(res.status))
     return (await res.json()) as BriefExtraction
@@ -48,7 +49,7 @@ export async function requestTeaser(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(req),
-      signal: AbortSignal.timeout(120_000),
+      signal: requestSignal(120_000),
     })
     if (!res.ok) throw new Error(String(res.status))
     const data = (await res.json()) as { mp4Url?: string }

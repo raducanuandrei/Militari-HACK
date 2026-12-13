@@ -45,6 +45,17 @@ export class ConnectedRequestError extends Error {
   }
 }
 
+// Only transport failures and retryable HTTP statuses may retain an already
+// authenticated draft. Schema errors, identity changes and denials fail closed.
+export function isTransientRefresh(error: unknown) {
+  return error instanceof ConnectedRequestError &&
+    (error.status === 0 || error.status === 408 || error.status === 429 || (error.status >= 500 && error.status < 600))
+}
+
+export function lostConnectAccess(error: unknown) {
+  return error instanceof ConnectedRequestError && [401, 403, 404].includes(error.status)
+}
+
 export async function connectRequest<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch('/api/v1/partners/connect/' + path, {
     credentials: 'same-origin',
@@ -56,6 +67,9 @@ export async function connectRequest<T>(path: string, body?: object, signal?: Ab
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }),
+  }).catch(error => {
+    if (error instanceof TypeError || error?.name === 'TimeoutError') throw new ConnectedRequestError(0)
+    throw error
   })
   if (!response.ok) throw new ConnectedRequestError(response.status)
   return response.json()
@@ -94,7 +108,7 @@ export function validTerms(draft: Draft): DealTerms | null {
 
 export function assertDeal(state: DealState, viewer: string, threadId: string): DealState {
   if (state.viewer !== viewer || state.threadId !== threadId || !Array.isArray(state.versions)) {
-    throw new Error('Unconfirmed deal response')
+    throw new ConnectedRequestError(403)
   }
   return state
 }
@@ -110,13 +124,14 @@ export function acceptedSnapshot(deal: DealState) {
     : undefined
 }
 
-export function getInbox(signal?: AbortSignal): Promise<ConnectedInbox> {
-  return connectRequest<ConnectedDirectory>('directory', undefined, signal)
-    .then(({ viewer }) => connectRequest<ConnectedInbox>('inbox', undefined, signal)
-      .then(result => {
-        if (result.viewer !== viewer || !Array.isArray(result.threads)) throw new Error('Viewer changed')
-        return result
-      }))
+export async function getInbox(signal?: AbortSignal, onViewer?: (viewer: string) => void): Promise<ConnectedInbox> {
+  const { viewer } = await connectRequest<ConnectedDirectory>('directory', undefined, signal)
+  if (typeof viewer !== 'string' || !viewer.trim()) throw new ConnectedRequestError(403)
+  // Clear a previous viewer before a second request that might time out.
+  if (!signal?.aborted) onViewer?.(viewer)
+  const result = await connectRequest<ConnectedInbox>('inbox', undefined, signal)
+  if (result.viewer !== viewer || !Array.isArray(result.threads)) throw new ConnectedRequestError(403)
+  return result
 }
 
 export function normalizeSearch(value: string) {
@@ -127,6 +142,26 @@ export function eur(cents: number, language: ConnectedLanguage) {
   return new Intl.NumberFormat(language === 'ro' ? 'ro-RO' : 'en-GB', {
     style: 'currency', currency: 'EUR', minimumFractionDigits: 2,
   }).format(cents / 100)
+}
+
+// A new version from the same participant is a revision, not a reply.
+export function offerSummary(version: DealVersion, prior: DealVersion | undefined, language: ConnectedLanguage) {
+  const ro = language === 'ro'
+  const delta = prior ? version.terms.feeCents - prior.terms.feeCents : 0
+  const label = !prior ? (ro ? 'Ofertă' : 'Offer')
+    : prior.mine === version.mine ? (ro ? 'Ofertă revizuită' : 'Revised offer')
+      : (ro ? 'Contraofertă' : 'Counteroffer')
+  const change = !prior ? '' : (delta === 0
+    ? (ro ? 'Aceeași sumă' : 'Same amount')
+    : (delta > 0 ? '+' : '−') + eur(Math.abs(delta), language))
+    + (ro ? ' față de v' : ' vs v') + prior.version
+  return { label, change }
+}
+
+export function offerTurn(version: DealVersion, language: ConnectedLanguage) {
+  return version.mine
+    ? (language === 'ro' ? 'Aștepți răspunsul partenerului' : 'Waiting for your partner')
+    : (language === 'ro' ? 'E rândul tău să răspunzi' : 'Your turn to respond')
 }
 
 export function deadlineCalendar(dossierId: string, version: DealVersion, now = new Date()): string {

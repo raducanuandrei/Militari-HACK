@@ -1,7 +1,6 @@
 /* Radu's three-pane layout, on the shared SYNQ editorial tokens. */
 .connect.synq-connected {
-  --surface: #231237;
-  --sky: #d3baff;
+  --surface: var(--selection);
   color: var(--text);
   min-height: 565px;
   height: clamp(565px, calc(100dvh - 139px), 940px);
@@ -15,8 +14,8 @@
 .synq-connected .synq-c-editor input,
 .synq-connected .synq-c-editor textarea { color-scheme: dark; }
 .synq-connected .connectFilters select { min-height: 40px; }
-.synq-connected button.primary { color: var(--text); background: var(--violet); }
-.synq-connected button.primary:not(:disabled):hover { background: var(--violet-bright); }
+.synq-connected button.primary { color: var(--on-action); background: var(--action); }
+.synq-connected button.primary:not(:disabled):hover { background: var(--action-hover); }
 .synq-connected :is(button,input,textarea,select,summary,[tabindex]):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
@@ -25,6 +24,19 @@
 .synq-c-kicker { color: var(--lavender); letter-spacing: .14em; font-weight: 720; font-size: .68rem; margin: 0 0 7px; }
 .synq-connected .connectFilters h2 { margin: 0 0 14px; }
 .synq-connected .synq-c-refresh { margin-top: 7px; font-size: 13px; }
+.synq-connected .synq-c-offline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--panel-hi);
+  color: var(--text);
+  font-size: .85rem;
+}
+.synq-connected .synq-c-offline button { flex-shrink: 0; color: var(--lavender); }
 .synq-connected .thread:focus-visible { outline-offset: -3px; }
 .synq-connected .thread b { overflow-wrap: anywhere; }
 .synq-connected .chat { min-height: 0; }
@@ -57,7 +69,7 @@
 .synq-connected .synq-c-event { display: grid; gap: 5px; background: var(--panel-hi); }
 .synq-connected .synq-c-event svg { flex: none; }
 .synq-c-deal-heading { color: var(--lavender); }
-.synq-c-accepted > strong svg { color: var(--acid); }
+.synq-c-accepted > strong svg { color: var(--positive); }
 .synq-connected .synq-c-terms {
   display: grid;
   grid-template-columns: minmax(0,1fr);
@@ -130,6 +142,15 @@
 .synq-connected .connectFilters .synq-c-refresh { color: var(--text-muted); }
 .synq-connected .connectFilters .synq-c-refresh:hover { color: var(--text); }
 .synq-connected .thread[aria-current] { border-radius: 0; }
-.synq-connected .synq-c-accepted { background: #101612; border-color: #2d3e31; }
+.synq-connected .synq-c-accepted { background: var(--panel-hi); border-color: var(--positive); }
 .synq-connected .chat header strong { color: var(--text); }
-.synq-connected .out .bubble { border-color: #4a2f6d; }
+.synq-connected .out .bubble { border-color: var(--line-strong); }
+.synq-connected .thread[aria-current] { box-shadow: inset 3px 0 var(--action); }
+.synq-connected :is(.connectFilters, .deal) > h2 {
+  font: 400 clamp(1.43rem, 1.82vw, 1.8rem)/1.08 var(--display);
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.synq-connected .synq-c-kicker { font: 500 .69rem/1.35 var(--caption); }
+.synq-connected .connectFilters input::placeholder,
+.synq-connected .write textarea::placeholder { color: var(--text-muted); }

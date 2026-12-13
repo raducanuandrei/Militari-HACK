@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from base64 import b64decode
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch, AsyncMock
@@ -93,6 +94,92 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
             session = await self.client.get("/api/v1/session")
             self.assertEqual(session.json()["mode"], "user")
             self.assertEqual(session.json()["name"], "Test SYNQ")
+
+    async def test_session_shows_grounded_research_without_wikidata_for_allowed_users_only(self):
+        env = {
+            "AUTH_DISABLED": "false", "NIBIRU_ENABLE_GEMINI": "1", "GEMINI_API_KEY": "fake-secret",
+            "NIBIRU_GEMINI_SUBJECTS": "allowed", "NIBIRU_GEMINI_MODEL": "gemini-test",
+            "NIBIRU_WIKIDATA_CONTACT": "",
+        }
+
+        async def check(grounded, live):
+            response = await self.client.get("/api/v1/session")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("no-store", response.headers["cache-control"])
+            self.assertIs(response.json()["groundedResearchAvailable"], grounded)
+            self.assertIs(response.json()["liveResearchAvailable"], live)
+            self.assertNotIn("fake-secret", response.text)
+
+        with patch.object(main, "demo", False), patch.dict(os.environ, env), \
+                patch.object(main, "invitation_pending", return_value=False), \
+                patch("backend.main.oauth", create=True) as provider:
+            await check(False, False)
+            provider.auth0.authorize_access_token = AsyncMock(return_value={"userinfo": {"sub": "allowed"}})
+            await self.client.get("/api/v1/callback")
+            await check(True, False)
+            with patch.dict(os.environ, {"NIBIRU_WIKIDATA_CONTACT": "https://example.org/contact"}):
+                await check(True, True)
+                with patch.object(main, "demo", True):
+                    await check(False, False)
+                with patch.dict(os.environ, {"NIBIRU_GEMINI_SUBJECTS": "allowed-other"}):
+                    await check(False, False)
+
+    async def test_verified_invitation_recipient_is_opt_in_and_never_exposes_the_address(self):
+        private_email = "partner+private@example.test"
+        env = {
+            "AUTH_DISABLED": "false", "AUTH0_CALLBACK": "https://synq.example/api/v1/callback",
+            "SYNQ_INVITE_VERIFIED_IDENTITY": "0",
+            "SYNQ_INVITE_IDENTITY_SECRET": "offline-only-invite-secret-separate-from-session",
+        }
+
+        def cookie_payload(response):
+            self.assertIn("httponly", response.headers["set-cookie"].lower())
+            cookie = response.cookies.get("session").split(".", 1)[0]
+            contents = json.loads(b64decode(cookie))
+            self.assertNotIn(private_email, repr(contents))
+            self.assertNotIn("email", contents)
+            self.assertNotIn("email_verified", contents)
+            return contents
+
+        with patch.object(main, "demo", False), patch.dict(os.environ, env), \
+                patch.object(main, "invitation_pending", return_value=False), \
+                patch.object(main, "oauth", create=True) as provider:
+            fixture = {"sub": "partner", "nickname": private_email, "email": private_email, "email_verified": True}
+            provider.auth0.authorize_redirect = AsyncMock(return_value=RedirectResponse("https://auth.example/authorize"))
+            provider.auth0.authorize_access_token = AsyncMock(return_value={"userinfo": fixture})
+            await self.client.get("/api/v1/login")
+            self.assertNotIn("scope", provider.auth0.authorize_redirect.await_args.kwargs)
+            not_enabled = await self.client.get("/api/v1/callback")
+            self.assertNotIn(main.invite_identity.SESSION_KEY, cookie_payload(not_enabled))
+
+            os.environ["SYNQ_INVITE_VERIFIED_IDENTITY"] = "1"
+            with patch.dict(os.environ, {"SYNQ_INVITE_IDENTITY_SECRET": "short"}):
+                await self.client.get("/api/v1/login")
+                self.assertNotIn("scope", provider.auth0.authorize_redirect.await_args.kwargs)
+
+            await self.client.get("/api/v1/login")
+            self.assertEqual(provider.auth0.authorize_redirect.await_args.kwargs["scope"], "openid profile email")
+            verified = await self.client.get("/api/v1/callback")
+            self.assertEqual(verified.headers["location"], "/?auth=complete#discover")
+            contents = cookie_payload(verified)
+            value = main.invite_identity.address_digest(private_email)
+            self.assertEqual(contents[main.invite_identity.SESSION_KEY], value)
+            session = await self.client.get("/api/v1/session")
+            self.assertEqual(session.json()["name"], "SYNQ")
+            self.assertNotIn(value, session.text)
+            self.assertNotIn(private_email, session.text)
+            self.assertNotIn(main.invite_identity.SESSION_KEY, session.json())
+
+            for claims in ({"email_verified": False}, {"email_verified": "true"}, {"email": "not-an-email"}):
+                provider.auth0.authorize_access_token.return_value = {"userinfo": {**fixture, **claims}}
+                next_login = await self.client.get("/api/v1/callback")
+                self.assertNotIn(main.invite_identity.SESSION_KEY, cookie_payload(next_login))
+
+            provider.auth0.authorize_access_token.return_value = {"userinfo": fixture}
+            self.assertIn(main.invite_identity.SESSION_KEY, cookie_payload(await self.client.get("/api/v1/callback")))
+            provider.auth0.authorize_access_token.side_effect = OAuthError(error="access_denied")
+            failed = await self.client.get("/api/v1/callback")
+            self.assertNotIn(main.invite_identity.SESSION_KEY, cookie_payload(failed))
 
     async def test_only_the_stripe_post_webhook_is_public(self):
         env = {

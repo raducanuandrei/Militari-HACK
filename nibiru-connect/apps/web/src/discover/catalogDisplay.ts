@@ -1,4 +1,5 @@
 import type { Language as Locale } from './model'
+import { demoPartner } from './demoData'
 import { optionLabel } from './options'
 import { catalogEnglish } from './catalogEnglish'
 import type { Partner } from './matchData'
@@ -71,6 +72,7 @@ export function displayCredit(credit: string, locale: Locale) {
 
 /** Display only. Never change identity, URLs, scores, quoted prices or LIVE prose. */
 export function catalogDisplay(partner: Partner, locale: Locale): Partner {
+  if (partner.demo) return demoPartner(partner.demo, locale)
   if (locale !== 'en' || partner.live) return partner
   const translate = (line: string) => catalogEnglish.get(line) ?? line
   const pros = partner.pros.map(englishReason)

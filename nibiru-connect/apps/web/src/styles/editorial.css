@@ -1,33 +1,94 @@
-/* SYNQ brand palette. Use purple for action/selection; live lime signals a real state. */
+/* SYNQ · Grape & Bone. Scope the workspace and account entrance together;
+   the independent offline proposal builder has its own legacy theme. */
 .synq-workspace,
 .landing.synq-editorial-login {
   color-scheme: dark;
-  --bg: #040308;
-  --rail: #09070e;
-  --surface: #100d18;
-  --panel: #100d18;
-  --panel-hi: #171321;
-  --inset: #09070e;
-  --text: #f6f2fb;
-  --text-muted: #b6acc4;
-  --violet-surface: #25034e;
-  --violet: #7303ef;
-  --violet-bright: #8c0dfc;
-  --focus: #c3a1ff;
-  --lavender: #d3baff;
-  --acid: #2ffe00;
-  --sky: #a590c1;
-  --line: #2a2435;
-  --line-strong: #554763;
-  --hover: #1c142b;
-  --selection: #231237;
-  --raise: 0 1px 2px #0101028c, 0 16px 38px #0000003d;
-  --raise-sm: 0 3px 8px #0000004a;
+  --bg: #100c14;
+  --rail: #18111d;
+  --surface: #201827;
+  --panel: var(--surface);
+  --panel-hi: #2b2034;
+  --inset: #16101c;
+  --text: #f4f1e8;
+  --text-muted: #c5baca;
+  --line: #423649;
+  --line-strong: #82718d;
+  --hover: #32253c;
+  --selection: #45304e;
+  --action: #f4f1e8;
+  --on-action: #27172e;
+  --action-hover: #fffdf6;
+  --focus: #8fc7ff;
+  --positive: #a7e1ca;
+  --caution: #f5bbcf;
+  --display: Georgia, 'Times New Roman', serif;
+  --caption: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --raise: inset 0 1px 0 #fffff50a, 0 3px 6px #06020829, 0 16px 30px -14px #06020866;
+  --raise-sm: 0 1px 2px #06020830, 0 3px 8px #06020822;
   --press: none;
   --glow: none;
+
+  /* Bridge components shared with the offline builder. */
+  --violet-surface: var(--selection);
+  --violet: #60476c;
+  --violet-bright: #765780;
+  --lavender: #e0cbe8;
+  --acid: var(--positive);
+  --sky: var(--focus);
+  --focus-ring: 0 0 0 3px var(--focus);
+
+  accent-color: var(--action);
+  scrollbar-color: var(--line-strong) var(--inset);
+  font-variant-numeric: tabular-nums;
 }
 .synq-workspace :focus-visible,
 .synq-editorial-login :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
+}
+:is(.synq-workspace, .synq-editorial-login) ::selection {
+  color: var(--on-action);
+  background: var(--focus);
+}
+:is(.synq-workspace, .synq-editorial-login) :is(.synq-choice, .synq-auth-actions button, .synq-optional input, .synq-refinements summary):focus-visible {
+  outline-color: var(--focus);
+}
+
+/* One switch silhouette and one tap area per language, before and after login. */
+:is(.synq-workspace, .synq-editorial-login) .synq-lang {
+  display: flex;
+  padding: 3px;
+  flex: none;
+  gap: 0;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+}
+:is(.synq-workspace, .synq-editorial-login) .synq-lang button {
+  position: relative;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 99px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: 650 .82rem/1 var(--caption);
+  letter-spacing: .03em;
+  cursor: pointer;
+}
+:is(.synq-workspace, .synq-editorial-login) .synq-lang button[aria-pressed='true'] {
+  background: var(--action);
+  color: var(--on-action);
+  box-shadow: var(--raise-sm);
+}
+:is(.synq-workspace, .synq-editorial-login) .synq-lang button:focus-visible {
+  z-index: 1;
+  outline-offset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.synq-workspace, .synq-editorial-login) :is(.synq-lang button, .synq-choice, .sd-action, .synq-rail nav a) {
+    transition: color .16s ease, background-color .16s ease, border-color .16s ease;
+  }
 }

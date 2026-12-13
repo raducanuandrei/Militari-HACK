@@ -1,3 +1,4 @@
+import { requestSignal } from '../requestSignal'
 export type Language = 'ro' | 'en'
 export type MemberRole = 'artist' | 'brand' | 'creator'
 export type Pair = [ro: string, en: string]
@@ -11,7 +12,7 @@ export const categories: Pair[] = [
   ['Cultură și comunitate', 'Culture and community'],
 ]
 export const goals: Pair[] = [['Expunere', 'Awareness'], ['Clienți noi', 'New customers'], ['Finanțare', 'Funding'], ['Produse și servicii', 'Products and services']]
-export type ListingDraft = { name: string; role: MemberRole; service?: string; feeCents?: number | null }
+export type ListingDraft = { name: string; role: MemberRole; service?: string; feeCents?: number | null; portfolio?: string }
 export type Member = ListingDraft & { partnerId: string; revision: string }
 export type Directory = { viewer: string; member: Member | null }
 export type PrivateProfile = { name: string; role: MemberRole | 'festival'; category: string; goal: string }
@@ -30,7 +31,7 @@ export const feeLabel = (language: Language, fee?: number | null) => fee == null
 export const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim()
 export async function request<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch('/api/v1/partners/' + path, {
-    credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'same-origin', signal: signal ?? AbortSignal.timeout(10000),
+    credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'same-origin', signal: signal ?? requestSignal(10000),
     ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })
   if (!response.ok) throw new Error(String(response.status))

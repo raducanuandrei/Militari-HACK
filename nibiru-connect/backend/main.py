@@ -26,9 +26,11 @@ from .account_profile import (
 from .billing import WEBHOOK_PATH, router as billing_router, webhook_router as stripe_webhook_router
 from .contracts import router as contracts_router
 from .discovery import router as discovery_router
+from .discovery_gemini import grounded_available
 from .discovery_live import live_available, router as live_router
 from .finance import router as finance_router
 from .gmail import forget_session as forget_gmail, router as gmail_router
+from . import invite_identity
 from .member_connect import router as member_connect_router
 from .offers import can_open_public_reply, router as offers_router
 from .watch import router as watch_router
@@ -71,11 +73,19 @@ def session(request: Request):
     subject = request.session.get("sub")
     return {
         "mode": "demo" if demo else "user" if subject else "login",
-        "name": request.session.get("user", "") if subject else "",
+        "name": _display_name(request.session.get("user")) if subject else "",
         "accountProfiles": not demo,
         "listingInvitationPending": bool(not demo and subject and invitation_pending(subject)),
-        "liveResearchAvailable": live_available(subject),
+        "groundedResearchAvailable": not demo and grounded_available(subject),
+        "liveResearchAvailable": not demo and live_available(subject),
     }
+
+
+def _display_name(nickname: object) -> str:
+    # Some identity connections use a mailbox as the profile nickname.
+    if isinstance(nickname, str) and nickname.strip() and "@" not in nickname:
+        return nickname.strip()[:120]
+    return "SYNQ"
 
 
 @app.get(api + "/login")
@@ -85,6 +95,8 @@ async def login(request: Request, mode: Literal["login", "signup"] = "login",
         return RedirectResponse("/")
     request.session["login_started_at"] = time.time()
     options = {"ui_locales": lang}
+    if invite_identity.enabled():
+        options["scope"] = "openid profile email"
     if mode == "signup":
         options["screen_hint"] = "signup"
     return await oauth.auth0.authorize_redirect(request, os.environ["AUTH0_CALLBACK"], **options)
@@ -93,6 +105,7 @@ async def login(request: Request, mode: Literal["login", "signup"] = "login",
 @app.get(api + "/callback")
 async def callback(request: Request):
     if not demo:
+        request.session.pop(invite_identity.SESSION_KEY, None)
         try:
             token = await oauth.auth0.authorize_access_token(request)
         except OAuthError:
@@ -105,7 +118,10 @@ async def callback(request: Request):
         if signed_up_during_login(identity, request.session.pop("login_started_at", None), time.time()):
             await run_in_threadpool(register_listing_invitation, subject)
         request.session["sub"] = subject
-        request.session["user"] = identity.get("nickname") or "SYNQ"
+        request.session["user"] = _display_name(identity.get("nickname"))
+        # Authlib validates the OIDC ID-token signature, audience and nonce.
+        # The cookie is signed but readable by the browser; never store the address.
+        invite_identity.remember_verified_recipient(request.session, identity)
         return RedirectResponse("/?auth=complete#discover", headers={"Cache-Control": "no-store"})
     return RedirectResponse("/")
 

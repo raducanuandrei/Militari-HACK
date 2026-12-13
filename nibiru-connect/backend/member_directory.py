@@ -1,5 +1,6 @@
 """Member aliases are opt-in, not ownership of a catalog or web identity."""
 import json
+import re
 import secrets
 import unicodedata
 from typing import Annotated, Literal
@@ -9,6 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 Token = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{20,64}$")]
 Role = Literal["artist", "brand", "creator"]
 PREFIX = "member-"
+PORTFOLIO_LIMIT = 300
+COMMERCIAL_FIELDS = {"service", "feeCents", "portfolio"}
+_PORTFOLIO_UNSAFE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]")
+_PORTFOLIO_CONTACT = re.compile(r"https?://|\bwww\.|\bmailto:|[^\s@]+@[^\s@]+\.[^\s@]+", re.I)
 
 
 def folded(value):
@@ -22,6 +27,13 @@ def alias(value):
         raise ValueError("Invalid member name.")
     return " ".join(value.split())
 
+def portfolio_text(value):
+    # Plain, opt-in case studies, not off-platform contact details.
+    if (_PORTFOLIO_UNSAFE.search(value) or len(value.encode("utf-16-le")) > 2 * PORTFOLIO_LIMIT
+            or _PORTFOLIO_CONTACT.search(unicodedata.normalize("NFKC", value))):
+        raise ValueError("Invalid portfolio text.")
+    return value.strip()
+
 
 class Member(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -29,6 +41,9 @@ class Member(BaseModel):
     role: Role
     service: str = Field(default="", max_length=600)
     feeCents: Annotated[StrictInt, Field(ge=0, le=1_000_000_000)] | None = None
+    portfolio: str = Field(default="", max_length=PORTFOLIO_LIMIT)
+
+    _valid_portfolio = field_validator("portfolio")(portfolio_text)
 
     @field_validator("name")
     @classmethod
@@ -84,7 +99,7 @@ def visible(row):
     commercial = json.loads(row["commercial"]) if "commercial" in row.keys() else {}
     return {"partnerId": row["partner"], "name": row["name"], "role": row["role"],
             "revision": row["revision"],
-            **{field: commercial[field] for field in ("service", "feeCents") if field in commercial}}
+            **{field: commercial[field] for field in COMMERCIAL_FIELDS if field in commercial}}
 
 
 def own(db, viewer):
@@ -107,8 +122,8 @@ def publish(db, viewer, principal, publication, existing):
         while db.execute("SELECT 1 FROM synq_members WHERE substr(partner,-8)=?", (partner[-8:],)).fetchone():
             partner = PREFIX + secrets.token_hex(16)
     db.execute("DELETE FROM synq_members WHERE principal=?", (principal,))
-    details = {key: existing[key] for key in ("service", "feeCents") if existing and key in existing}
-    details.update(publication.model_dump(include={"service", "feeCents"}, exclude_unset=True))
+    details = {key: existing[key] for key in COMMERCIAL_FIELDS if existing and key in existing}
+    details.update(publication.model_dump(include=COMMERCIAL_FIELDS, exclude_unset=True))
     db.execute("""INSERT INTO synq_members
                (partner, holder, principal, revision, name, normalized, role, commercial) VALUES(?,?,?,?,?,?,?,?)""",
                (partner, viewer, principal, secrets.token_urlsafe(24), publication.name,

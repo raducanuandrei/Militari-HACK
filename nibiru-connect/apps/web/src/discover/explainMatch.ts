@@ -12,6 +12,13 @@ export type Explanation = { summary: string; reasons: Reason[] }
 // preference, not a hard constraint. A past example is not a new offer.
 export function explainPartner(row: Partner, filters: { category: string; goal: string }, lang: Language): Explanation {
   const idea = pick(lang, ['Idee de activare', 'Activation idea'])
+  if (row.grounded) return {
+    summary: row.rationale,
+    reasons: row.grounded.criteria.map(item => ({
+      label: pick(lang, item.status === 'supports' ? ['Avantaj', 'Strength'] : ['De verificat', 'Trade-off']),
+      detail: item.detail,
+    })),
+  }
   if (row.live) {
     // Public origin or citizenship does not place the partner at an event.
     // Keep source notes in their original language, like the rest of the report.

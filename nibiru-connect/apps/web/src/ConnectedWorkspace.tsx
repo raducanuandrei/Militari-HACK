@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { BriefcaseBusiness, Compass, CreditCard, MessagesSquare, UserRound } from 'lucide-react'
 import { SynqMark } from './components/SynqMark'
 import { SavedSearches } from './billing/SavedSearches'
@@ -21,7 +21,15 @@ const BillingPage = lazy(async () => ({ default: (await import('./billing/Billin
 
 type View = 'discover' | 'connect' | 'campaigns' | 'profile' | 'billing'
 type Route = View | 'profile/listing'
-const views = ['discover', 'connect', 'campaigns', 'profile', 'billing'] as const
+const groups = [
+  { title: { ro: 'Parteneriate', en: 'Partnerships' }, views: ['discover', 'connect', 'campaigns'] },
+  { title: { ro: 'Contul tău', en: 'Your account' }, views: ['profile', 'billing'] },
+] as const
+const views: readonly View[] = groups.flatMap(group => [...group.views])
+const hints = {
+  ro: { discover: 'Potriviri și rapoarte', connect: 'Mesaje și oferte', campaigns: 'Dosare și rezultate', profile: 'Listare și preferințe', billing: 'Plan și facturare' },
+  en: { discover: 'Matches and reports', connect: 'Chats and offers', campaigns: 'Deals and results', profile: 'Listing and preferences', billing: 'Plan and billing' },
+}
 const labels = {
   ro: { discover: 'Descoperă', connect: 'Connect', campaigns: 'Campanii', profile: 'Profil', billing: 'Abonament' },
   en: { discover: 'Discover', connect: 'Connect', campaigns: 'Campaigns', profile: 'Profile', billing: 'Subscription' },
@@ -37,9 +45,12 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
   const [language, setLanguage] = useLanguage()
   const [route, setRoute] = useState<Route>(viewFromURL)
   const view = route === 'profile/listing' ? 'profile' : route
+  const heading = useRef<HTMLHeadingElement>(null)
+  const previous = useRef(route)
   const [activeThreadId, setActiveThreadId] = useState<string>()
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState(false)
+  const [briefOutlet, setBriefOutlet] = useState<HTMLSpanElement | null>(null)
   const [filterVersion, setFilterVersion] = useState(0)
   const [activePreset, setActivePreset] = useState<Preset>()
   const { data, failed, save, retry } = usePreferences()
@@ -51,6 +62,20 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
+
+  useEffect(() => {
+    document.title = labels[language][view] + ' · SYNQ'
+  }, [language, view])
+
+  useEffect(() => {
+    if (previous.current === route) return
+    previous.current = route
+    // The listing editor manages its own deep-link focus and scroll.
+    if (route !== 'profile/listing') {
+      heading.current?.focus({ preventScroll: true })
+      window.scrollTo({ top: 0 })
+    }
+  }, [route])
 
   function navigate(next: Route) {
     if (next !== route) { setEditing(false); setNotice(false) }
@@ -70,7 +95,8 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
     setFilterVersion(version => version + 1)
   }
 
-  const preferencePanel = (view === 'discover' || view === 'profile') && <section className="sd sd-panel synq-pref-panel" aria-labelledby="synq-pref-heading">
+  const showBrief = view === 'discover' && !!preferences && !editing
+  const preferencePanel = (view === 'discover' || view === 'profile') && <section className="sd sd-panel synq-pref-panel" data-discovery-brief={showBrief || undefined} aria-labelledby="synq-pref-heading">
     <h2 id="synq-pref-heading">{view === 'profile' ? t('Preferințe Discover', 'Discover preferences') : t('Obiectivul tău', 'Your goal')}</h2>
     {!data && !failed && <p role="status">{t('Se încarcă preferințele…', 'Loading preferences…')}</p>}
     {failed && <>
@@ -80,6 +106,7 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
     {data && (editing ? <PreferenceEditor language={language} initial={preferences} save={savePreferences} cancel={() => setEditing(false)} /> : <>
       {preferences && <PreferenceSummary language={language} preferences={preferences} />}
       <div className="synq-pref-actions">
+        {showBrief && <span className="synq-brief-slot" ref={setBriefOutlet} />}
         <button type="button" className="sd-action" onClick={() => { setNotice(false); setEditing(true) }}>
           {preferences ? t('Editează preferințele', 'Edit preferences') : t('Alege un obiectiv', 'Choose a goal')}
         </button>
@@ -94,21 +121,27 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
 
   return <div className="synq-workspace">
     <aside className="synq-rail">
-      <a className="synq-wordmark" href="#discover" onClick={() => navigate('discover')} aria-label="SYNQ">
+      <a className="synq-wordmark" href="#discover" aria-label="SYNQ">
         <SynqMark decorative />
       </a>
       <nav aria-label={t('Navigare principală','Main navigation')}>
-        {views.map(key => {
-          const Icon = icons[key]
-          return <a key={key} href={'#'+key} aria-current={view === key ? 'page' : undefined}
-            onClick={() => navigate(key)}><Icon size={18} aria-hidden />{labels[language][key]}</a>
-        })}
+        {groups.map(group => <div key={group.title.en} className="synq-nav-group">
+          <p className="synq-nav-title">{group.title[language]}</p>
+          {group.views.map(key => {
+            const Icon = icons[key]
+            return <a key={key} href={'#'+key} aria-current={view === key ? 'page' : undefined}
+              aria-label={labels[language][key]} aria-describedby={'nav-hint-'+key}>
+              <Icon size={19} aria-hidden strokeWidth={view === key ? 2.4 : 1.8} />
+              <span>{labels[language][key]}<small id={'nav-hint-'+key}>{hints[language][key]}</small></span>
+            </a>
+          })}
+        </div>)}
       </nav>
       <div className="synq-rail-account"><span>{profile.name}</span><a href="/api/v1/logout">{t('Deconectare','Sign out')}</a></div>
     </aside>
     <div className="synq-content">
       <header className="synq-masthead">
-        <div><p className="synq-masthead-context"><span>SYNQ</span> / {t('Spațiu de lucru', 'Workspace')}</p><h1>{labels[language][view]}</h1></div>
+        <div><p className="synq-masthead-context"><span>SYNQ</span> / {t('Spațiu de lucru', 'Workspace')}</p><h1 ref={heading} tabIndex={-1}>{labels[language][view]}</h1></div>
         <LanguageSwitch language={language} change={setLanguage} />
       </header>
       <main className="synq-workspace-main" aria-label={labels[language][view]}>
@@ -122,7 +155,7 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
             setFilterVersion(version => version + 1)
           }} />}
         {view === 'discover' && (data || failed) && <MemberDiscover key={filterVersion + ':' + (preferences?.intent ?? '')}
-          auth lang={language} preferences={preferences} savePreferences={saveAsDefault} onConversation={threadId => {
+          auth lang={language} briefOutlet={briefOutlet} preferences={preferences} savePreferences={saveAsDefault} onConversation={threadId => {
             setActiveThreadId(threadId)
             navigate('connect')
           }} />}

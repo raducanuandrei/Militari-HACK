@@ -29,7 +29,10 @@ for key in list(os.environ):
         del os.environ[key]
 with tempfile.TemporaryDirectory() as state:
     secret = secrets.token_hex(32)
-    os.environ.update(AUTH_DISABLED='true' if os.getenv('SYNQ_TEST_DEMO') == '1' else 'false',
+    # dotenv must never load production keys or hosted storage into a disposable fixture.
+    os.environ.update(PYTHON_DOTENV_DISABLED='1', TURSO_DATABASE_URL='', TURSO_AUTH_TOKEN='', VERCEL='',
+        CONNECT_DB=str(Path(state) / 'test.db'), NIBIRU_CONTRACT_ORGANIZATIONS='{}', SYNQ_VERIFIED_PARTNERS='{}',
+        AUTH_DISABLED='true' if os.getenv('SYNQ_TEST_DEMO') == '1' else 'false',
         AUTH0_DOMAIN='example.invalid', AUTH0_CLIENT_ID='local-fixture',
         AUTH0_CLIENT_SECRET='local-fixture', SESSION_SECRET=secret, NIBIRU_OFFERS_DB=str(Path(state) / 'test.db'),
         NIBIRU_ENABLE_GEMINI='0', NIBIRU_ENABLE_GMAIL='0', SYNQ_STRIPE_MODE='off', LLM_URL='', MEDIA_URL='', SMTP_HOST='')
@@ -40,10 +43,14 @@ with tempfile.TemporaryDirectory() as state:
     @app.middleware('http')
     async def disable_external(request: Request, call_next):
         if request.url.path.startswith('/api/') and any(part in request.url.path for part in (
-            '/research', '/live', '/login', '/callback', '/gmail', '/teaser', '/email',
+            '/research', '/live', '/login', '/callback', '/gmail', '/teaser', '/email', '/stripe', '/billing/checkout', '/billing/portal', '/billing/sync',
         )):
             return JSONResponse({'fixture': 'external provider intentionally disabled'}, status_code=503)
         return await call_next(request)
+
+    if os.getenv('SYNQ_TEST_PARTNERS') == '1':
+        from partner_sandbox import install
+        install(app, Path(state) / 'test.db')
 
     for role in ('brand', 'artist', 'wrong-account', 'new-ro', 'new-en', 'onboarding-artist', 'onboarding-festival'):
         session = {'sub': 'auth0|synthetic-synq-' + role, 'user': 'SYNQ QA ' + role}

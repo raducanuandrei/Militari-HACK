@@ -32,3 +32,16 @@ describe('accepted Connect drafts', () => {
     expect(body).not.toContain('Old draft')
   })
 })
+
+it('includes role-specific checklist points only in the pending clarification section', () => {
+  const input = acceptedContract(state, 'a', 'connect-A')!
+  const brands = makeDraft(input, 'brand-brand')
+  const creator = makeDraft(input, 'brand-creator')
+  expect(brands.sections[1]).toEqual(creator.sections[1])
+  expect(brands.sections[2]).toEqual(creator.sections[2])
+  expect(brands.sections[3]).toEqual(creator.sections[3])
+  expect(brands.sections[5].join(' ')).toContain('Contribuția fiecărui brand')
+  expect(creator.sections[5].join(' ')).toContain('dovezile de publicare')
+  expect(brands.sections[0][1]).toContain('Brand A:')
+  expect(brands.sections[0][2]).toContain('Brand B:')
+})

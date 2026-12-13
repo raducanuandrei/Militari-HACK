@@ -1,5 +1,23 @@
 const text=v=>typeof v==='string'?v.trim():'';
 export const types={
+ 'brand-brand':{
+  title:'Proiect de contract · Brand ↔ Brand',roles:['Brand A','Brand B'],
+  check:[
+   'Contribuția fiecărui brand: produse, buget, distribuție și costuri asumate.',
+   'Materiale comune, utilizarea mărcilor și aprobarea fiecărei versiuni.',
+   'Canale, calendar și responsabilul pentru fiecare livrabil.',
+   'Indicatori de rezultat, dovezi și modul de raportare între parteneri.'
+  ]
+ },
+ 'brand-creator':{
+  title:'Proiect de contract · Brand ↔ Creator de conținut',roles:['Brand','Creator de conținut / reprezentant'],
+  check:[
+   'Platforme, formate, număr de materiale și date de publicare.',
+   'Brief, număr de revizii, aprobare și marcarea colaborării.',
+   'Reutilizarea materialelor și promovarea plătită: titulari, perioadă și canale.',
+   'Durata menținerii postărilor și dovezile de publicare și performanță.'
+  ]
+ },
  'brand-festival':{title:'Proiect de contract · Brand ↔ Festival',roles:['Brand','Organizator / Festival'],check:['Natura acordului: sponsorizare sau activare comercială, de stabilit înainte de semnare.','Amplasament, suprafață, program și obligații de montaj/demontaj.','Avize, acces, siguranță, marcă și procedura de aprobare.','Contribuții în bani/barter și criterii de dovadă a expunerii.']},
  'brand-artist':{title:'Proiect de contract · Brand ↔ Artist',roles:['Brand','Artist / reprezentant'],check:['Titular, nume, imagine, voce, materiale, canale, teritoriu și durată.','Cine aprobă materialele și până când.','Exclusivitate față de competitori: categorie, durată și excepții.','Încetare reputațională, procedură și efecte financiare, numai dacă sunt agreate.']},
  'artist-festival':{title:'Proiect de contract · Artist ↔ Festival',roles:['Artist / reprezentant','Organizator / Festival'],check:['Data, locația, durata prestației și programul de soundcheck.','Rider tehnic și de ospitalitate: versiune, costuri și responsabilități.','Filmarea și utilizarea înregistrărilor; responsabilitățile privind drepturile.','Anulare, vreme nefavorabilă, reprogramare și efectele financiare.','Clauză de rază, dacă se negociază: teritoriu, perioadă și excepții.']}

@@ -9,12 +9,10 @@
 .synq-listing-invite p { margin: 0; color: var(--text-muted); line-height: 1.55; }
 .synq-listing-invite-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
 .synq-listing-invite-actions .btn { font-size: .9rem; padding: 9px 14px; border-radius: 11px; }
-.synq-listing-invite-actions .btn--secondary { flex: 1 auto; }
-.synq-listing-invite-actions .btn--secondary:hover { background: var(--violet-bright); }
+.synq-listing-invite-actions .btn--secondary { flex: 1 auto; background: var(--action); color: var(--on-action); }
+.synq-listing-invite-actions .btn--secondary:hover { background: var(--action-hover); }
 .synq-listing-invite-actions .btn--plain:hover { background: var(--hover); }
 .sd-listing { scroll-margin-block-start: 18px; }
-.sd-listing .sd-actions .sd-primary { background: var(--violet); border-color: var(--violet); }
-.sd-listing .sd-actions .sd-primary:disabled { background: var(--inset); border-color: var(--line); }
 .sd-listing .sd-preview { background: var(--inset); display: grid; gap: 6px; min-width: 0; padding: 14px; }
 .sd-listing .sd-preview > strong { font-size: 1rem; overflow-wrap: anywhere; }
 .sd-listing .sd-preview p { margin: 0; }

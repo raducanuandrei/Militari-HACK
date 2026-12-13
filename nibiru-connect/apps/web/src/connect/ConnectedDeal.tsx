@@ -4,7 +4,7 @@ import { ContractPreview } from './ContractPreview'
 import { acceptedContract } from './connectedContract'
 import { download } from '../hub/model'
 import {
-  acceptedSnapshot, assertDeal, connectRequest, ConnectedRequestError, deadlineCalendar, eur, termsToDraft, termLimits, validTerms,
+  acceptedSnapshot, assertDeal, connectRequest, ConnectedRequestError, deadlineCalendar, lostConnectAccess, eur, offerTurn, termsToDraft, termLimits, validTerms,
   type ConnectedLanguage, type ConnectedThread, type DealState, type DealVersion, type Draft,
 } from './memberDeals'
 
@@ -24,12 +24,14 @@ export function DealTermsSheet({ version, language }: { version: DealVersion; la
 }
 
 export function ConnectedDeal({
-  thread, viewer, language, deal, updateDeal, refresh, goToDossiers,
+  thread, viewer, language, deal, updateDeal, refresh, goToDossiers, stale, invalidate,
 }: {
   thread: ConnectedThread
   viewer: string
   language: ConnectedLanguage
   deal: DealState
+  stale: boolean
+  invalidate: () => void
   updateDeal: (value: DealState) => void
   refresh: () => void
   goToDossiers?: () => void
@@ -43,7 +45,7 @@ export function ConnectedDeal({
   const [confirmVersion, setConfirmVersion] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState<'offer' | 'accept'>()
+  const [success, setSuccess] = useState<{ action: 'propose' | 'accept'; version: number }>()
   const active = useRef(false)
   const retry = useRef<{ key: string; id: string } | null>(null)
   const latestVersion = latest?.version ?? 0
@@ -52,7 +54,7 @@ export function ConnectedDeal({
 
   async function mutate(action: 'propose' | 'accept', expectedVersion: number, draft?: Draft) {
     const terms = draft && validTerms(draft)
-    if (!thread.revision || active.current || expectedVersion !== latestVersion || (action === 'propose' && !terms)) return
+    if (stale || !thread.revision || active.current || expectedVersion !== latestVersion || (action === 'propose' && !terms)) return
     active.current = true
     setBusy(true)
     setSuccess(undefined)
@@ -65,13 +67,13 @@ export function ConnectedDeal({
         ...data, requestId: retry.current.id,
       }), viewer, thread.threadId)
       updateDeal(updated)
-      setSuccess(action === 'propose' ? 'offer' : 'accept')
+      setSuccess({ action, version: action === 'propose' ? expectedVersion + 1 : expectedVersion })
       setEditor(undefined)
       setConfirmVersion(undefined)
       retry.current = null
     } catch (reason) {
-      const status = reason instanceof ConnectedRequestError ? reason.status : null
-      if (status === 409 || status === 403 || status === 404) {
+      if (lostConnectAccess(reason)) return invalidate()
+      if (reason instanceof ConnectedRequestError && reason.status === 409) {
         setError(t('Oferta sau accesul s-a schimbat. Verifică ultima versiune înainte să continui.',
           'The offer or its access changed. Review the latest version before continuing.'))
         setConfirmVersion(undefined)
@@ -105,20 +107,22 @@ export function ConnectedDeal({
     <div className="synq-c-deal-heading"><FileText size={17} aria-hidden /><strong>{t('Termeni comerciali', 'Commercial terms')}</strong></div>
     {accepted ? <div className="synq-c-accepted">
       <strong><BadgeCheck size={17} aria-hidden />{t('Termeni agreați', 'Terms agreed')} · v{accepted.version}</strong>
+      <small>{t('Contract nesemnat. Nu s-a făcut nicio plată prin SYNQ.', 'Contract unsigned. No payment made through SYNQ.')}</small>
+      {contract && <button type="button" className="synq-c-outline" aria-describedby="synq-c-draft-note" onClick={() => setOpenDossier(contract.dossierId)}>
+        <FileText size={16} aria-hidden />{t('Generează contract','Generate contract')}
+      </button>}
+      {contract && <small id="synq-c-draft-note">{t('În doi pași obții o ciornă pentru verificare.', 'Create a draft for review in two steps.')}</small>}
       <DealTermsSheet version={accepted} language={language} />
       <small>{t('Dosar', 'Dossier')} · <code>{deal.dossierId}</code></small>
-      <small>{t('Acord asupra termenilor, fără semnătură electronică sau plată.', 'Terms agreed; no electronic signature or payment.')}</small>
       <button type="button" className="synq-c-outline" onClick={() => {
         if (deal.dossierId) download('synq-deadline.ics', deadlineCalendar(deal.dossierId, accepted), 'text/calendar;charset=utf-8')
       }}><CalendarDays size={16} aria-hidden />{t('Descarcă termenul (.ics)', 'Download deadline (.ics)')}</button>
-      {contract && <button type="button" className="synq-c-outline" onClick={() => setOpenDossier(contract.dossierId)}>
-        <FileText size={16} aria-hidden />{t('Generează contract','Generate contract')}
-      </button>}
       {contract && openDossier === contract.dossierId && <ContractPreview key={contract.dossierId + ':' + contract.acceptedVersion}
         input={contract} language={language} close={() => setOpenDossier(undefined)} />}
       {goToDossiers && <button type="button" className="synq-c-outline" onClick={goToDossiers}>{t('Deschide dosarele', 'Open dossiers')}</button>}
     </div> : latest ? <>
       <small>{t('Ultima versiune', 'Latest version')} · v{latest.version} · {latest.mine ? t('Trimisă', 'Sent') : t('Primită', 'Received')}</small>
+      {editable && !stale && <strong role="status">{offerTurn(latest, language)}</strong>}
       <DealTermsSheet version={latest} language={language} />
     </> : thread.feeCents != null ? <p>{t('Tarif publicat (orientativ)', 'Published rate (indicative)')}: <strong>{eur(thread.feeCents, language)}</strong></p>
       : <p>{t('Nicio ofertă încă.', 'No offers yet.')}</p>}
@@ -127,15 +131,16 @@ export function ConnectedDeal({
       <button type="button" className="primary" onClick={() => {
         setError('')
         setEditor({ draft: termsToDraft(latest?.terms, thread), expectedVersion: latestVersion })
-      }}>{latest ? t('Contraofertă', 'Counteroffer') : t('Propune o ofertă', 'Propose offer')}</button>
-      {latest && !latest.mine && <button className="synq-c-outline" type="button" onClick={() => { setError(''); setConfirmVersion(latest.version) }}>
+      }}>{latest?.mine ? t('Revizuiește oferta', 'Revise offer')
+        : latest ? t('Contraofertă', 'Counteroffer') : t('Propune o ofertă', 'Propose offer')}</button>
+      {latest && !latest.mine && <button className="synq-c-outline" type="button" disabled={stale} onClick={() => { setError(''); setConfirmVersion(latest.version) }}>
         {t('Acceptă oferta', 'Accept offer')} v{latest.version}
       </button>}
     </div>}
     {editable && confirmVersion && latest?.version === confirmVersion && !latest.mine && <div className="synq-c-confirm">
       <strong>{t('Confirmă acceptarea versiunii', 'Confirm acceptance of version')} {confirmVersion}</strong>
       <p>{t('Se va crea dosarul cu termenii acestei versiuni. Nu semnezi și nu plătești acum.', 'This version’s terms go into the dossier. You are not signing or paying now.')}</p>
-      <div className="synq-c-actions"><button type="button" disabled={busy} className="primary" onClick={() => void mutate('accept', confirmVersion)}>
+      <div className="synq-c-actions"><button type="button" disabled={busy || stale} className="primary" onClick={() => void mutate('accept', confirmVersion)}>
         {t('Confirmă acceptarea', 'Confirm acceptance')}
       </button><button type="button" disabled={busy} onClick={() => setConfirmVersion(undefined)}>{t('Renunță', 'Cancel')}</button></div>
     </div>}
@@ -144,7 +149,8 @@ export function ConnectedDeal({
       <button type="button" onClick={() => setConfirmVersion(undefined)}>{t('Revino', 'Go back')}</button>
     </div>}
     {editable && editor && <form className="synq-c-editor" onSubmit={submit}>
-      <strong>{latest ? t('Editează contraoferta', 'Edit counteroffer') : t('Ofertă nouă', 'New offer')}</strong>
+      <strong>{latest?.mine ? t('Revizuiește oferta', 'Revise offer')
+        : latest ? t('Editează contraoferta', 'Edit counteroffer') : t('Ofertă nouă', 'New offer')}</strong>
       {outdated && <p role="status">{t('A apărut o versiune nouă. Verifică termenii înainte de a continua.', 'A new version arrived. Review the terms before proceeding.')}</p>}
       <label>{fieldLabel.service}<input value={editor.draft.service} maxLength={termLimits.service} required onChange={e => handleUpdate('service', e.target.value)} /></label>
       <label>{t('Ofertă (EUR)', 'Offer amount (EUR)')}<input value={editor.draft.fee} inputMode="decimal" required onChange={e => handleUpdate('fee', e.target.value)} /></label>
@@ -154,13 +160,14 @@ export function ConnectedDeal({
           onChange={e => handleUpdate(field, e.target.value)} />
       </label>)}
       <small>{t('Suma și termenii de aici vor fi vizibili partenerului. Nu include bugetul intern.', 'The amount and terms here are shared with the partner. Do not include an internal budget.')}</small>
-      <div className="synq-c-actions"><button className="primary" type="submit" disabled={Boolean(outdated || busy || invalid)}>
-        {latest ? t('Trimite contraoferta', 'Send counteroffer') : t('Trimite oferta', 'Send offer')}
+      <div className="synq-c-actions"><button className="primary" type="submit" disabled={Boolean(stale || outdated || busy || invalid)}>
+        {latest?.mine ? t('Trimite versiunea nouă', 'Send revision')
+          : latest ? t('Trimite contraoferta', 'Send counteroffer') : t('Trimite oferta', 'Send offer')}
       </button><button type="button" disabled={busy} onClick={() => setEditor(undefined)}>{t('Renunță', 'Cancel')}</button></div>
     </form>}
     {!thread.revision && !accepted && <p>{t('Listarea nu mai este activă. Ofertele rămân disponibile pentru citire.', 'The listing is no longer active. Offer history remains readable.')}</p>}
     {error && <p className="synq-c-error" role="alert">{error}</p>}
-    {success && <p role="status">{success === 'offer' ? t('Oferta a fost trimisă în Connect.', 'The offer was sent in Connect.')
+    {success && success.version === latestVersion && (success.action === 'accept') === Boolean(accepted) && <p role="status">{success.action === 'propose' ? t('Oferta a fost trimisă în Connect.', 'The offer was sent in Connect.')
       : t('Termenii au fost salvați în dosar.', 'The terms were saved to the dossier.')}</p>}
     {!!deal.versions.length && <details>
       <summary>{t('Istoricul negocierii', 'Negotiation history')} · {deal.versions.length}</summary>

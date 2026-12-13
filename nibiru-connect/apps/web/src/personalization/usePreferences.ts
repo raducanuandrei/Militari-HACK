@@ -1,3 +1,4 @@
+import { requestSignal } from '../requestSignal'
 import { useEffect, useRef, useState } from 'react'
 import { request } from '../discover/model'
 import { readPending, storePending, type PreferenceData, type Preferences } from './model'
@@ -22,7 +23,7 @@ export function usePreferences() {
 
   useEffect(() => {
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+    const signal = requestSignal(10000, controller.signal)
     async function load() {
       let result = await request<PreferenceData>(endpoint, undefined, signal)
       if (controller.signal.aborted) return

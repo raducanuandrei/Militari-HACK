@@ -1,20 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, ArrowUpRight, CircleAlert, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, CircleAlert, Columns2, GalleryHorizontal, Globe, List, Search, X } from 'lucide-react'
 import { catalogDisplay, displayCredit } from './catalogDisplay'
 import { buildArtistResearch, compareArtistResearch, type ArtistResearchBrief } from './artistResearch'
 import { ContextualResearch, DiscoverActionSlot, LiveArtistIdea, ResearchComparison, ShortlistStatus } from './ContextualResearch'
 import { artistTypes, asDiscovery, interestsByKind } from './matchData'
 import type { Partner } from './matchData'
-import { categories, goals, pick, request } from './model'
+import { categories, feeLabel, goals, pick, request } from './model'
 import type { Directory, Language, Pair } from './model'
 import { asFestivalIntent, type FestivalIntent } from './festivalIntent'
 import { optionLabel } from './options'
-import { GroundedResearch } from './GroundedResearch'
+import { GroundedResearch, ResearchSources } from './GroundedResearch'
+import { asResearch, type ResearchData, type ResearchPayload } from './researchData'
+import { groundedCards } from './groundedCards'
+import { PartnerResearch, ResearchInvitation } from './PartnerResearch'
 import { accountRoles, cityLimit, objectives, objectivesFor, targetKeys, targetLabels, type AccountRole, type Objective, type Preferences, type Target } from '../personalization/model'
 import { CollaborationEmail } from './CollaborationEmail'
 import { matchDraft, type MatchFilters } from './collaborationDraft'
+import { DemoConnect } from './DemoMember'
+import { withDemo } from './demoData'
+import { PartnerRoute } from './PartnerRoute'
+import { MatchCarousel } from './MatchCarousel'
 import { MatchExplanation } from './MatchExplanation'
 import { explainPartner } from './explainMatch'
+import { CatalogShortcut } from '../personalization/CatalogShortcut'
 import { SaveFilterDefaults } from '../personalization/PreferenceEditor'
 
 const markets = {
@@ -41,7 +49,9 @@ const baseGoals: Record<Target, [goal: string, label: Pair][]> = {
 }
 const t = pick
 
-export function Matches({ auth, lang, preferences, savePreferences, onFestivalCatalog }: {
+export function Matches({ auth, lang, preferences, savePreferences, onFestivalCatalog, onConversation, briefOutlet }: {
+  briefOutlet?: HTMLElement | null
+  onConversation?: (threadId: string) => void
   auth: boolean; lang: Language; preferences?: Preferences | null; savePreferences?: (value: Preferences) => Promise<void>
   onFestivalCatalog: (category: string, city: string, intent: FestivalIntent) => void
 }) {
@@ -61,14 +71,21 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
   const [artistType, setArtistType] = useState('')
   const [market, setMarket] = useState<Market>('RO')
   const [online, setOnline] = useState<boolean>()
+  const [grounded, setGrounded] = useState(false)
+  const [cards, setCards] = useState(true)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<Failure>()
-  const [rows, setRows] = useState<Partner[]>()
+  const [matches, setRows] = useState<Partner[]>()
+  const [webResult, setWebResult] = useState<{ lang: Language; result: ResearchData; cards?: Partner[] }>()
+  const web = webResult?.lang === lang ? webResult : undefined
+  const rows = webResult ? web?.cards : matches
   const [hasMore, setHasMore] = useState(false)
   const [selectedId, setSelectedId] = useState<string>()
   const [compare, setCompare] = useState<string[]>([])
+  const [compareOpen, setCompareOpen] = useState(false)
   const [drawer, setDrawer] = useState(false)
   const [publicSender, setPublicSender] = useState<string>()
+  const results = useRef<HTMLElement>(null)
   const source = useRef<HTMLElement>(null)
   const report = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -76,7 +93,13 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
   }, [drawer])
   const active = useRef<AbortController>(null)
   const selected = rows?.find(row => row.id === selectedId) ?? rows?.[0]
+  const reportBelow = !!selected?.grounded && cards
   const compareRows = rows?.filter(row => compare.includes(row.id)) ?? []
+  const comparing = compareOpen && compareRows.length >= 2
+  // The reader scrolls independently on laptops. Never show the end of one
+  // partner's report as the beginning of another, or move the outer page on swipe.
+  const readerKey = comparing ? compare.join('|') : selected?.id
+  useLayoutEffect(() => { report.current?.scrollTo({ top: 0 }) }, [readerKey])
   const filters = { role, goal, category, genre }
   const fallbackResearchIntent = target === 'artist' && !requesterRole
     ? goal === goals[0][0] ? 'event_artists'
@@ -87,7 +110,13 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
     requesterRole: requesterRole || undefined, intent: intent || fallbackResearchIntent, goal, genre,
     artistType, city: mode === 'catalog' ? city : '', targetRole: target,
   }
-  const comparison = role === 'artist' && compareRows.length >= 2 ? compareArtistResearch(compareRows, researchBrief, lang) : null
+  // Do not forward free-form profile fields, location notes, budget or messages.
+  const webQuery = {
+    title: 'SYNQ', category, goal, targetKind: role, genres: genre ? [genre] : [], artistType: role === 'artist' ? artistType : '',
+    market: mode === 'live' ? market : 'RO', requesterRole: requesterRole || undefined, language: lang,
+  }
+  const queryKey = JSON.stringify([webQuery, intent, mode, city])
+  const comparison = role === 'artist' && comparing && !compareRows.some(row => row.demo || row.grounded) ? compareArtistResearch(compareRows, researchBrief, lang) : null
   useEffect(() => {
     if (!auth) return
     const controller = new AbortController()
@@ -96,62 +125,104 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
     }).catch(() => { /* An unpublished name is left for the user to fill in. */ })
     void fetch('/api/v1/session', { cache: 'no-store', credentials: 'same-origin', signal: controller.signal }).then(async response => {
       const session = response.ok ? await response.json() : null
-      if (!controller.signal.aborted) setOnline(session?.mode === 'user' && session?.liveResearchAvailable === true)
-    }).catch(() => { if (!controller.signal.aborted) setOnline(false) })
+      if (!controller.signal.aborted) {
+        setOnline(session?.mode === 'user' && session?.liveResearchAvailable === true)
+        setGrounded(session?.mode === 'user' && session?.groundedResearchAvailable === true)
+      }
+    }).catch(() => { if (!controller.signal.aborted) { setOnline(false); setGrounded(false) } })
     return () => { controller.abort(); active.current?.abort() }
   }, [auth])
   const clear = () => {
     active.current?.abort()
     active.current = null
-    setRows(undefined); setHasMore(false); setSelectedId(undefined); setCompare([]); setDrawer(false); setPending(false); setError(undefined)
+    setWebResult(undefined); setRows(undefined); setHasMore(false); setSelectedId(undefined); setCompare([]); setCompareOpen(false); setDrawer(false); setPending(false); setError(undefined)
   }
   function showReport(element: HTMLElement) {
     source.current = element
     report.current?.scrollTo({ top: 0 })
-    if (window.matchMedia('(min-width:731px) and (max-width:1180px)').matches) {
+    if (!reportBelow && window.matchMedia('(min-width:731px) and (max-width:1180px)').matches) {
       setDrawer(true)
-    } else if (window.matchMedia('(max-width:730px)').matches) {
+    } else {
       requestAnimationFrame(() => {
         if (source.current !== element || !element.isConnected) return
         report.current?.focus({ preventScroll: true })
-        report.current?.scrollIntoView({ block: 'start' })
+        if (reportBelow || window.matchMedia('(max-width:730px)').matches) {
+          report.current?.scrollIntoView({ block: 'start' })
+        }
       })
     }
   }
-  function close() { setDrawer(false); source.current?.focus() }
-  function clearComparison() { setCompare([]); close() }
+  function close() {
+    setDrawer(false)
+    // Switching to list view or clearing the comparison can remove the opener.
+    requestAnimationFrame(() => {
+      const opener = source.current
+      const target = opener?.isConnected && !opener.matches(':disabled') ? opener
+        : report.current?.closest('.sd-grid')?.querySelector<HTMLElement>('.sd-slide-photo, .sd-match-row .sd-row[aria-pressed=true]')
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: 'nearest' })
+    })
+  }
+  function clearComparison() { setCompare([]); setCompareOpen(false); close() }
+  function openReport(row: Partner, element: HTMLElement) {
+    setSelectedId(row.id)
+    setCompareOpen(false)
+    showReport(element)
+  }
+  function openComparison(element: HTMLElement) {
+    setCompareOpen(true)
+    showReport(element)
+  }
+  function compareControl(row: Partner) {
+    return <label className="sd-compare-check"><input type="checkbox" aria-label={t(lang, [`Compară ${row.name}`, `Compare ${row.name}`])} checked={compare.includes(row.id)} disabled={compare.length >= 3 && !compare.includes(row.id)} onChange={event => {
+      const enabled = event.target.checked
+      setCompare(previous => enabled ? [...previous, row.id].slice(0, 3) : previous.filter(id => id !== row.id))
+      if (enabled && compare.length >= 1) openComparison(event.currentTarget)
+    }}/><span>{t(lang, ['Compară', 'Compare'])}</span></label>
+  }
   function submitSearch(event: FormEvent) {
     event.preventDefault()
     void search()
   }
-  async function search(append = false) {
+  async function search(append = false, google = false) {
     if (!auth || !goal || active.current) return
     if (festivalTarget) {
       onFestivalCatalog(category, city.trim(), asFestivalIntent(intent) ?? (goal === goals[3][0] ? 'catalog_production' : 'catalog_visibility'))
       return
     }
-    if (mode === 'live' && (online !== true || !category)) return
+    if (google && (mode !== 'live' || !grounded || !category)) return
+    if (mode === 'live' && (!google && online !== true || !category)) return
     const existing = append && mode === 'catalog' && hasMore ? rows : undefined
     if (append && !existing) return
     if (!existing) clear()
     else setError(undefined)
+    const previousCatalog = existing?.filter(row => !row.demo)
     const controller = new AbortController()
     const deadline = window.setTimeout(() => controller.abort(), mode === 'live' ? 55000 : 10000)
     active.current = controller
     setPending(true)
     try {
+      if (google) {
+        const response = await request<ResearchPayload>('research', { ...webQuery, webResearch: true, structured: true }, controller.signal)
+        if (active.current !== controller) return
+        const result = asResearch(response)
+        const partners = response.cards == null ? undefined : groundedCards(response.cards, result.sources, role, lang)
+        if (response.cards != null && (!Array.isArray(response.cards) || response.cards.length > 0 && !partners?.length)) throw new Error('Invalid public report')
+        setWebResult({ lang, result, cards: partners })
+        return
+      }
       const sourceData = asDiscovery(await request(mode === 'live' ? 'live' : 'discover', {
         title: 'SYNQ', category: category || 'Oricare', goal, targetKind: role, genres: genre ? [genre] : [],
         artistType: role === 'artist' ? artistType : '', city: mode === 'catalog' ? city.trim() : '',
         market: mode === 'live' ? market : 'RO', webResearch: mode === 'live',
-        ...(existing ? { excludeIds: existing.map(row => row.id) } : {}),
+        ...(previousCatalog ? { excludeIds: previousCatalog.map(row => row.id) } : {}),
       }, controller.signal), existing)
       if (sourceData.mode !== mode) throw new Error('Unexpected search mode')
+      const batch = [...sourceData.partners, ...sourceData.reserve]
+      const merged = auth && !existing && mode === 'catalog' ? await withDemo(batch, target, lang, controller.signal) : [...(existing ?? []), ...batch]
       if (active.current === controller) {
-        const batch = [...sourceData.partners, ...sourceData.reserve]
-        const merged = [...(existing ?? []), ...batch]
         setRows(merged)
-        setHasMore(batch.length > 0 && merged.length <= 100 && sourceData.hasMore)
+        setHasMore(batch.length > 0 && (previousCatalog?.length ?? 0) + batch.length <= 100 && sourceData.hasMore)
       }
     } catch (failure) {
       const status = failure instanceof Error ? failure.message : ''
@@ -163,11 +234,15 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
     }
   }
   return <section aria-label={t(lang, ['Potriviri', 'Matches'])}>
+    {briefOutlet && auth && mode === 'catalog' && !festivalTarget && preferences && preferences.intent === intent
+      && target === objective?.target && category === preferences.category && city.trim() === preferences.city && !artistType && !genre
+      && <CatalogShortcut outlet={briefOutlet} language={lang} target={target} results={results}
+        submitted={!!rows} pending={pending} start={() => void search()} />}
     <div className="sd-modes" aria-label={t(lang, ['Mod de căutare', 'Search mode'])}>
       {(['catalog', 'live'] as Mode[]).map(value => <button key={value} type="button" aria-pressed={mode === value} onClick={() => { if (mode !== value) { clear(); setMode(value) } }}>
         {value === 'catalog' ? t(lang, ['Catalog local', 'Local catalog']) : t(lang, ['Căutare online', 'Online search'])}</button>)}
     </div>
-    <div className="sd-grid">
+    <div className={'sd-grid' + (reportBelow ? ' sd-grid-research' : '')}>
       <aside className="sd-panel sd-filters">
         <h2>{t(lang, ['Filtre pentru potriviri', 'Match filters'])}</h2>
         <form className="sd-stack" onSubmit={submitSearch}>
@@ -211,34 +286,52 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
           {(mode === 'catalog' || festivalTarget) && <label>{t(lang, ['Oraș preferat', 'Preferred city'])}
             <input maxLength={cityLimit} value={city} onChange={event => { clear(); setCity(event.target.value) }} />
           </label>}
-          <button type="submit" className="sd-action sd-primary" disabled={pending || !auth || !goal || (!festivalTarget && mode === 'live' && (online !== true || !category))}><Search size={16} aria-hidden />{t(lang, festivalTarget ? ['Caută în catalogul de festivaluri', 'Search the festival catalog'] : ['Caută potriviri', 'Find matches'])}</button>
+          {mode === 'live' && !festivalTarget && auth && grounded && <>
+            <p className="sd-note">{t(lang, ['Gemini · Google Search pentru profesioniști 18+. Căutarea poate genera costuri API.', 'Gemini · Google Search for professionals aged 18+. API charges may apply.'])}</p>
+            <button type="button" className="sd-action sd-primary" onClick={() => void search(false, true)} disabled={pending || !goal || !category}>
+              <Globe size={16} aria-hidden />{t(lang, ['Caută parteneri prin Google Search', 'Find partners with Google Search'])}
+            </button>
+          </>}
+          {(!grounded || mode !== 'live' || online || festivalTarget) && <button type="submit" className={'sd-action' + (mode === 'live' && grounded && !festivalTarget ? '' : ' sd-primary')} disabled={pending || !auth || !goal || (!festivalTarget && mode === 'live' && (online !== true || !category))}><Search size={16} aria-hidden />{t(lang, festivalTarget ? ['Caută în catalogul de festivaluri', 'Search the festival catalog'] : mode === 'live' && grounded ? ['Caută pe Wikidata', 'Find on Wikidata'] : ['Caută potriviri', 'Find matches'])}</button>}
         </form>
         {mode === 'catalog' && preferences && savePreferences && objective?.target === target && preferences.intent === intent
           && <SaveFilterDefaults language={lang} initial={preferences} category={category} city={city} save={savePreferences} />}
         {!festivalTarget && <p className="sd-note">{mode === 'catalog' ? t(lang, ['Catalogul românesc arată precedente, nu disponibilitate ori tarife confirmate.', 'The Romanian catalog shows precedents, not confirmed availability or rates.'])
-          : t(lang, ['Caută identități publice prin Wikidata și idei prin Gemini. Nu trimitem datele din profil, bugetul sau mesajele.', 'Find public identities through Wikidata and ideas through Gemini. We don’t send your profile, budget or messages.'])}</p>}
+          : t(lang, ['Filtrele pot fi folosite pentru cercetare online. Bugetul privat și mesajele rămân în SYNQ.', 'Online research can use your filters. Your private budget and messages stay in SYNQ.'])}</p>}
       </aside>
-      <section className="sd-panel sd-results" aria-label={t(lang, ['Rezultate', 'Results'])}>
-        <div className="sd-title-line"><h2>{t(lang, ['Rezultate', 'Results'])}</h2><span className="sd-tag">{rows?.length ?? '–'}</span></div>
-        {mode === 'live' && !festivalTarget && online === false && <p role="status">{t(lang, copy.unavailable)}</p>}
+      <section ref={results} tabIndex={-1} className="sd-panel sd-results" aria-label={t(lang, ['Rezultate', 'Results'])}>
+        <div className="sd-title-line">
+          <h2>{t(lang, ['Rezultate', 'Results'])} <span className="sd-tag">{rows?.length ?? '–'}</span></h2>
+          {!!rows?.length && <div className="sd-view-switch" role="group" aria-label={t(lang, ['Afișare', 'View'])}>
+            <button type="button" aria-label={t(lang, ['Carduri', 'Cards'])} aria-pressed={cards} onClick={() => setCards(true)}><GalleryHorizontal size={18} aria-hidden /></button>
+            <button type="button" aria-label={t(lang, ['Listă', 'List'])} aria-pressed={!cards} onClick={() => setCards(false)}><List size={18} aria-hidden /></button>
+          </div>}
+        </div>
+        {mode === 'live' && !festivalTarget && online === false && !grounded && <p role="status">{t(lang, copy.unavailable)}</p>}
         {mode === 'live' && !festivalTarget && auth && online === undefined && <p role="status">{t(lang, ['Verificăm accesul la căutarea online…', 'Checking online search access…'])}</p>}
         {!auth && <p>{t(lang, ['Intră în cont pentru a căuta.', 'Sign in to search.'])}</p>}
+        {pending && !rows && <div className="sd-slide-loading" aria-hidden />}
         {pending && <p role="status">{t(lang, ['Se caută potriviri…', 'Finding matches…'])}</p>}
         {error && <p role="alert">{t(lang, copy[error])}</p>}
         {!rows && !pending && !error && mode === 'catalog' && auth && <p className="sd-note">{t(lang, ['Alege filtrele și caută în catalog.', 'Choose filters and search the catalog.'])}</p>}
-        {rows?.length === 0 && <p role="status">{t(lang, ['Nu am găsit potriviri cu aceste filtre.', 'No matches for these filters.'])}</p>}
-        {!!rows && rows.length >= 2 && <ShortlistStatus lang={lang} names={compareRows.map(row => row.name)} />}
-        {rows?.map(raw => {
+        {webResult && !web && <p role="status">{t(lang, ['Caută din nou pentru un raport în română.', 'Search again for an English report.'])}</p>}
+        {web && <ResearchSources result={web.result} cards={!!web.cards?.length} />}
+        {!web && rows?.length === 0 && <p role="status">{t(lang, ['Nu am găsit potriviri cu aceste filtre.', 'No matches for these filters.'])}</p>}
+        {!!rows && rows.length >= 2 && <div className="sd-shortlist-bar">
+          <ShortlistStatus lang={lang} names={compareRows.map(row => row.name)} />
+          {compareRows.length >= 2 && <button type="button" className="sd-action" onClick={event => openComparison(event.currentTarget)}>
+            <Columns2 size={16} aria-hidden />{t(lang, ['Vezi comparația', 'View comparison'])}
+          </button>}
+        </div>}
+        {cards && rows && selected && <MatchCarousel rows={rows} selected={selected} lang={lang} brief={researchBrief} filters={filters}
+          onSelect={setSelectedId} onReport={element => openReport(selected, element)} compare={rows.length >= 2 && compareControl(selected)} />}
+        {!cards && rows?.map(raw => {
           const row = catalogDisplay(raw, lang)
           return <div key={row.id} className="sd-result-item sd-match-row">
-            <button type="button" className="sd-row" aria-pressed={selected?.id === row.id} onClick={event => { setSelectedId(row.id); setCompare([]); showReport(event.currentTarget) }}>
-              <MatchAvatar partner={row}/><span><b>{row.name}</b><small>{row.category}</small></span><ArrowRight size={16} aria-hidden />
+            <button type="button" className="sd-row" aria-pressed={selected?.id === row.id} onClick={event => openReport(row, event.currentTarget)}>
+              <MatchAvatar partner={row}/><span><b>{row.name}</b><small>{row.category}</small><PartnerRoute route={row.demo ? 'sandbox' : 'external'} lang={lang} /></span><ArrowRight size={16} aria-hidden />
             </button>
-            <label className="sd-compare-check"><input type="checkbox" aria-label={t(lang, [`Compară ${row.name}`, `Compare ${row.name}`])} checked={compare.includes(row.id)} disabled={compare.length >= 3 && !compare.includes(row.id)} onChange={event => {
-              const enabled = event.target.checked
-              setCompare(previous => enabled ? [...previous, row.id].slice(0, 3) : previous.filter(id => id !== row.id))
-              if (enabled && compare.length >= 1) showReport(event.currentTarget)
-            }}/><span>{t(lang, ['Compară', 'Compare'])}</span></label>
+            {compareControl(row)}
             <MatchExplanation lang={lang} name={row.name} explanation={explainPartner(row, filters, lang)} mode="result" />
           </div>
         })}
@@ -247,21 +340,20 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
         </button>}
       </section>
       <aside ref={report} className={'sd-panel sd-report sd-match-report' + (drawer ? ' sd-report-open' : '')} aria-label={t(lang, ['Raportul partenerului', 'Partner report'])} tabIndex={-1} onKeyDown={event => {
-        if (event.key !== 'Escape') return
-        if (compareRows.length >= 2) clearComparison()
-        else if (drawer) close()
+        if (event.key === 'Escape') close()
       }}>
-        <button type="button" className="sd-action sd-drawer-close" onClick={close}><X size={17} aria-hidden />{t(lang, ['Închide detaliile', 'Close details'])}</button>
-        {compareRows.length >= 2 ? <div className="sd-stack">
+        {selected && <div className="sd-report-nav">
+          <button type="button" className="sd-action sd-drawer-close" onClick={close}><X size={17} aria-hidden />{t(lang, ['Închide detaliile', 'Close details'])}</button>
+          <button type="button" className="sd-action sd-back" onClick={close}><ArrowLeft size={17} aria-hidden />{t(lang, ['Înapoi la rezultate', 'Back to results'])}</button>
+        </div>}
+        {comparing ? <div className="sd-stack">
           <div className="sd-title-line"><h2>{t(lang, ['Comparație', 'Comparison'])}</h2><button className="sd-action" onClick={clearComparison}>{t(lang, ['Golește', 'Clear'])}</button></div>
           {comparison && <ResearchComparison comparison={comparison} lang={lang} />}
           {compareRows.map(row => <MatchReport key={row.id} raw={row} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} compact />)}
         </div> : selected ? <>
-          <MatchReport raw={selected} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} />
-          {mode === 'catalog' && category && <GroundedResearch key={selected.id} lang={lang} enabled={online === true} payload={{
-            title: 'SYNQ', category, goal, targetKind: role, genres: genre ? [genre] : [], artistType: role === 'artist' ? artistType : '',
-            market: 'RO', partnerName: selected.name,
-          }} />}
+          <MatchReport raw={selected} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} onConversation={onConversation} />
+          {mode === 'catalog' && !selected.demo && category &&
+            <GroundedResearch key={queryKey + selected.id} lang={lang} enabled={grounded} payload={{ ...webQuery, partnerName: selected.name }} />}
         </> : <p className="sd-note">{t(lang, ['Alege un rezultat pentru raport și surse.', 'Select a result to see its report and sources.'])}</p>}
       </aside>
     </div>
@@ -271,13 +363,34 @@ function MatchAvatar({ partner }: { partner: Partner }) {
   return partner.portrait ? <img className="sd-avatar" src={partner.portrait.url} alt="" referrerPolicy="no-referrer" loading="lazy" width={46} height={46}/>
     : <span className="sd-avatar" aria-hidden>{partner.name[0]}</span>
 }
-function MatchReport({ raw, lang, brief, filters, publicSender, compact }: { raw: Partner; lang: Language; brief: ArtistResearchBrief; filters: MatchFilters; publicSender?: string; compact?: boolean }) {
+function MatchReport({ raw, lang, brief, filters, publicSender, compact, onConversation }: { onConversation?: (threadId: string) => void; raw: Partner; lang: Language; brief: ArtistResearchBrief; filters: MatchFilters; publicSender?: string; compact?: boolean }) {
   const row = catalogDisplay(raw, lang)
+  if (row.grounded) return <PartnerResearch row={row} lang={lang} compact={compact} />
+  if (row.demo) return <article className={compact ? 'sd-panel sd-stack' : 'sd-stack'}>
+    <PartnerRoute route="sandbox" lang={lang} />
+    <div><h2>{row.name}</h2><small>{row.category} · {feeLabel(lang, row.demo.member.feeCents)}</small></div>
+    <p>{row.rationale}</p>
+    <div className="sd-observation"><b>{t(lang, ['Avantaje', 'Strengths'])}</b>{row.pros.map(line => <p key={line}>{line}</p>)}</div>
+    <div className="sd-observation sd-check"><b>{t(lang, ['De verificat', 'Trade-offs'])}</b>{row.cons.map(line => <p key={line}>{line}</p>)}</div>
+    {!compact && onConversation && <DemoConnect key={row.id} partner={row} lang={lang} onConversation={onConversation} />}
+  </article>
+  const draft = !compact && !row.live ? matchDraft(raw, filters, lang, publicSender) : undefined
   const research = brief.targetRole === 'artist' ? buildArtistResearch(raw, brief, lang) : null
   return <article className={compact ? 'sd-panel sd-stack' : 'sd-stack'}>
-    {row.portrait && !compact && <div className="sd-cover"><img src={row.portrait.url} alt="" referrerPolicy="no-referrer" /></div>}
-    {row.portrait && <a className="sd-credit" href={row.portrait.creditUrl} target="_blank" rel="noreferrer">{displayCredit(row.portrait.credit, lang)}</a>}
-    <div><p className="sd-overline">{row.live ? t(lang, ['WIKIDATA · PROFIL PUBLIC', 'WIKIDATA · PUBLIC PROFILE']) : t(lang, ['CATALOG · PRECEDENT', 'CATALOG · PRECEDENT'])}</p><h2>{row.name}</h2><small>{row.category}</small></div>
+    <header className="sd-partner-header">
+      {row.portrait && !compact && <img className={'sd-avatar' + (row.portrait.logo ? ' sd-partner-logo' : '')} src={row.portrait.url} alt="" referrerPolicy="no-referrer" />}
+      <div>
+        <p className="sd-overline">{row.live ? t(lang, ['WIKIDATA · PROFIL PUBLIC', 'WIKIDATA · PUBLIC PROFILE']) : 'CATALOG · PRECEDENT'}</p>
+        <h2>{row.name}</h2><small>{row.category}</small>
+      </div>
+      <PartnerRoute route="external" lang={lang} />
+    </header>
+    {row.portrait && !compact && <a className="sd-credit" href={row.portrait.creditUrl} target="_blank" rel="noreferrer">{displayCredit(row.portrait.credit, lang)}</a>}
+    {row.catalogKey && row.fit != null && <details key={row.id} className="sd-catalog-score">
+      <summary>{t(lang, ['Potrivire cu filtrele', 'Fit to filters'])} · {row.fit}/100</summary>
+      <p className="sd-note">{t(lang, ['Scor orientativ pe baza precedentelor, nu o probabilitate de acceptare. Tariful și disponibilitatea se confirmă separat.', 'This score reflects past work, not the chance of a deal. Confirm rates and availability separately.'])}</p>
+      {row.pros.length > 1 && <ul className="sd-research-list">{row.pros.slice(1).map(text => <li key={text}>{text}</li>)}</ul>}
+    </details>}
     {research ? <>
       <ContextualResearch research={research} lang={lang} compact={compact} />
       {row.live && research.coverage === 'identity-only' && !compact
@@ -290,7 +403,8 @@ function MatchReport({ raw, lang, brief, filters, publicSender, compact }: { raw
       <div className="sd-stack">{row.evidence.map(item => <a className="sd-link" href={item.url} key={item.url} target="_blank" rel="noreferrer">{item.title}<ArrowUpRight size={16} aria-hidden /></a>)}</div>
     </>}
     {!compact && <>
-      <CollaborationEmail key={row.id + lang} lang={lang} draft={matchDraft(raw, filters, lang, publicSender)} />
+      <ResearchInvitation lang={lang} hasContact={!!draft?.to} />
+      {draft && <div className="sd-manual-draft"><CollaborationEmail key={row.id + lang} lang={lang} draft={draft} /></div>}
       <DiscoverActionSlot />
     </>}
   </article>

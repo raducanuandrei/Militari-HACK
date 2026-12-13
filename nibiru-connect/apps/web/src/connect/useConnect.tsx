@@ -1,3 +1,4 @@
+import { requestSignal } from '../requestSignal'
 import { newId } from '../runtime'
 import { assess } from './model'
 import { createContext, useCallback, useEffect, useRef, useState } from 'react'
@@ -12,7 +13,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
     cache: 'no-store',
-    signal: AbortSignal.timeout(22000),
+    signal: requestSignal(22000),
   })
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}))

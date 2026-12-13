@@ -1,4 +1,4 @@
-export type ContractKind = 'brand-festival' | 'brand-artist' | 'artist-festival'
+export type ContractKind = 'brand-brand' | 'brand-creator' | 'brand-festival' | 'brand-artist' | 'artist-festival'
 export type AdminParty = { name?: string; address?: string; registration?: string; representative?: string; payment?: string }
 export type Admin = { a?: AdminParty; b?: AdminParty; number?: string; issued?: string }
 export type DraftInput = {

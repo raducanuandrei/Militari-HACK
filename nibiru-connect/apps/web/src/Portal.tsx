@@ -1,3 +1,4 @@
+import { requestSignal } from './requestSignal'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ArrowRight, BarChart3, Building2, HelpCircle, Music2, Radio, ShieldCheck, Sparkles, Tent } from 'lucide-react'
 import { SynqMark } from './components/SynqMark'
@@ -8,7 +9,7 @@ import { events, ranking } from './hub/model'
 import { LanguageSwitch } from './personalization/language'
 import { useLanguage } from './personalization/useLanguage'
 import { accountRoles, objectives, readPending, storePending, type AccountRole, type Objective, type Preferences, type Target } from './personalization/model'
-import { LandingSummary, ObjectiveChoices, OptionalFilters, PartnerRoleSelect, RoleChoices } from './personalization/PreferenceFields'
+import { LandingSummary, ObjectiveChoices, OptionalFilters, PartnerChoices, RoleChoices } from './personalization/PreferenceFields'
 import { portable } from './runtime'
 import './styles/editorial.css'
 import './portal.css'
@@ -18,8 +19,8 @@ type Session = { mode: 'demo' | 'login' | 'user' | 'loading' | 'error'; name: st
 const demoIcons = [Building2, Music2, Tent]
 const hero: Record<AccountRole, { title: Pair; description: Pair }> = {
   brand: {
-    title: ['Din brief în propunere.', 'From brief to proposal.'],
-    description: ['Găsește artiști, creatori și evenimente pentru următoarea ta campanie.', 'Find artists, creators and events for your next campaign.'],
+    title: ['Cu cine crești?', 'Who will you grow with?'],
+    description: ['Găsește un brand cu un public nou, un creator, un artist sau un festival. Compară opțiunile și negociază oferta în SYNQ.', 'Find a brand with a new audience, a creator, an artist or a festival. Compare partners and negotiate your offer in SYNQ.'],
   },
   artist: {
     title: ['Scena ta, oferta ta.', 'Your stage, your offer.'],
@@ -69,7 +70,7 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
   useEffect(() => {
     if (portable) return
     const controller = new AbortController()
-    void fetch('/api/v1/session', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
+    void fetch('/api/v1/session', { credentials: 'same-origin', cache: 'no-store', signal: requestSignal(15000, controller.signal) })
       .then(async response => {
         if (!response.ok) throw new Error('Session unavailable')
         const result = await response.json() as Session
@@ -168,6 +169,7 @@ function Onboarding({ language, role, setRole, restore, authFailed }: {
   const [intent, setIntent] = useState<Objective | ''>(restore?.intent ?? '')
   const [category, setCategory] = useState(restore?.category ?? '')
   const [city, setCity] = useState(restore?.city ?? '')
+  const [refinementsOpen, setRefinementsOpen] = useState(Boolean(restore?.category || restore?.city))
   const heading = useRef<HTMLHeadingElement>(null)
   const focusHeading = useRef(false)
   const t = (ro: string, en: string) => pick(language, [ro, en])
@@ -188,30 +190,35 @@ function Onboarding({ language, role, setRole, restore, authFailed }: {
 
   const titles = {
     role: t('Cine ești?', 'Who are you?'),
-    objective: t('Ce cauți?', 'What are you looking for?'),
-    preview: t('Preferințele tale', 'Your Discover'),
+    objective: t('Cu cine vrei să lucrezi?', 'Who do you want to work with?'),
+    preview: t('Rezumatul căutării', 'Your search brief'),
     access: t('Acces în cont', 'Account access'),
   }
   return <>
-    {step !== 'access' && <p className="kicker"><span aria-hidden />{step === 'role' ? t('Pasul 1 din 2', 'Step 1 of 2') : t('Pasul 2 din 2', 'Step 2 of 2')}</p>}
+    {step !== 'access' && <p className="kicker"><span aria-hidden />
+      {step === 'role' ? t('Pasul 1 din 2', 'Step 1 of 2') : step === 'objective' ? t('Pasul 2 din 2', 'Step 2 of 2') : t('Rezumat', 'Review')}
+      {role && step !== 'role' && ' · ' + pick(language, accountRoles[role])}
+    </p>}
     <h2 id="synq-entry-title" tabIndex={-1} ref={heading}>{titles[step]}</h2>
     {authFailed && <p role="alert">{t('Autentificarea nu s-a încheiat. Poți încerca din nou.', 'Sign-in didn’t finish. You can try again.')}</p>}
     {step === 'role' && <>
-      <RoleChoices language={language} value={role} change={next => {
-        if (next !== role) { setRole(next); setTarget(''); setIntent(''); setCategory(''); setCity('') }
+      <RoleChoices language={language} value={role} advance change={next => {
+        if (next !== role) { setRole(next); setTarget(''); setIntent(''); setCategory(''); setCity(''); setRefinementsOpen(false) }
+        go('objective')
       }} />
-      <button type="button" className="btn btn--primary" disabled={!role} onClick={() => go('objective')}>
-        {t('Continuă', 'Continue')}<ArrowRight size={20} aria-hidden />
-      </button>
     </>}
     {step === 'objective' && role && <>
-      <PartnerRoleSelect language={language} value={target} change={next => {
+      <PartnerChoices language={language} value={target} change={next => {
         if (next !== target) { setTarget(next); setIntent('') }
       }} />
       <ObjectiveChoices language={language} role={role} target={target} value={intent} change={setIntent} />
-      <OptionalFilters language={language} category={category} city={city} changeCategory={setCategory} changeCity={setCity} />
+      {target && <details className="synq-refinements" open={refinementsOpen}
+        onToggle={event => setRefinementsOpen(event.currentTarget.open)}>
+        <summary>{t('Nișă și oraș (opțional)', 'Industry and city (optional)')}</summary>
+        <OptionalFilters language={language} category={category} city={city} changeCategory={setCategory} changeCity={setCity} />
+      </details>}
       <button type="button" className="btn btn--primary" disabled={!intent} onClick={() => go('preview')}>
-        {t('Vezi rezumatul', 'Preview your filters')}<ArrowRight size={20} aria-hidden />
+        {t('Vezi rezumatul', 'Review your brief')}<ArrowRight size={20} aria-hidden />
       </button>
     </>}
     {step === 'preview' && preferences && <LandingSummary language={language} preferences={preferences} />}

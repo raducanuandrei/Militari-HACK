@@ -1,3 +1,5 @@
+import type { GroundedReport } from './groundedCards'
+import type { DemoIdentity } from './demoData'
 import { portraits } from './portraits'
 
 export type TargetKind = 'brand' | 'artist' | 'creator'
@@ -10,6 +12,8 @@ export type Portrait = {
   commons?: { title: string; artist: string; license: string; licenseUrl: string }
 }
 export type Partner = {
+  demo?: DemoIdentity
+  grounded?: GroundedReport
   catalogKey?: string
   live?: true
   id: string

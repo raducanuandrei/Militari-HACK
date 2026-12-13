@@ -71,6 +71,7 @@ if (!origin || !/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !sessionDir || !p
         await matchReport.getByRole('heading', { name: 'Why they could fit' }).waitFor();
         assert.equal(await matchReport.locator('[data-discover-action-slot][aria-hidden=true]').count(), 1);
         assert.equal(await matchReport.getByRole('link', { name: 'View public contact page' }).count(), 0);
+        await matchResults.getByRole('button', { name: 'List', exact: true }).click();
         const shortlist = matchResults.getByRole('checkbox', { name: /^Compare / });
         await shortlist.nth(0).setChecked(true);
         await shortlist.nth(1).setChecked(true);

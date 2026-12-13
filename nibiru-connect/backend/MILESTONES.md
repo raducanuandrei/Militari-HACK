@@ -1,0 +1,12 @@
+# Milestone review · offline policy proposal
+
+This is **not** a payment endpoint. It never takes possession of funds. The existing destination-charge sandbox must **not** be used to fund this policy: it transfers on capture. Run `python -m unittest backend.test_milestone_review` in nibiru-connect.
+
+1. Begin with a server-owned agreed EUR dossier, its accepted version, and a separately agreed schedule of criteria, cent-denominated caps, two distinct verified parties and an explicit rate. The present dossier schema alone does not establish that schedule or contractual enforceability.
+2. Either party proposes a whole or partial value per criterion, attaching an immutable evidence version. Neither submission nor elapsed time counts as assent. A changed proposal invalidates previous votes. Both parties explicitly approve the same revision. Approved stages are locked.
+3. The projection is a cumulative estimate before processor costs. Commission is calculated only on approved value with a single half-up rounding. A partial approval closes that stage in this model; any remainder stays unallocated pending separate agreement, never an implied refund or fee. For planned installments, specify distinct stages upfront.
+4. Either party can freeze all pending decisions with a dispute reference. No unfreeze, fault inference or clawback is performed. Already settled amounts, if any, need independent reconciliation.
+
+A production adapter would need server-side identity, evidence permissions, an immutable plan/version and vote trail, atomic revision checks, processor-confirmed funding, an idempotent transfer ledger with a dispute gate, reconciliation, and reviewed rules for shortfalls, disputes, fees, refunds and timing. Never send the cumulative projection as a transfer amount. Real provider eligibility, commercial terms and legal review are outstanding.
+
+Stripe's [separate charges and transfers](https://docs.stripe.com/connect/separate-charges-and-transfers) decouple charges and transfers; multiple transfers linked to a source charge must stay within its amount. Platform fees can be reflected in reduced transfers. A charge refund does not reverse prior transfers. [Manual payouts](https://docs.stripe.com/connect/manual-payouts) control connected-account-to-bank timing, not a bilateral approval system. [Card authorizations](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method) expire, and partial capture typically releases the remaining amount. None of these is escrow.

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { pick, type Language } from '../discover/model'
-import { ObjectiveChoices, OptionalFilters, PartnerRoleSelect, RoleChoices } from './PreferenceFields'
+import { ObjectiveChoices, OptionalFilters, PartnerChoices, RoleChoices } from './PreferenceFields'
 import { objectives, type AccountRole, type Objective, type Preferences, type Target } from './model'
 
 export function PreferenceEditor({ language, initial, save, cancel, allowClear = true, submitDisabled = false, submitLabel }: {
@@ -34,7 +34,7 @@ export function PreferenceEditor({ language, initial, save, cancel, allowClear =
     <RoleChoices language={language} value={role} change={next => {
       if (next !== role) { setRole(next); setTarget(''); setIntent('') }
     }} />
-    {role && <PartnerRoleSelect language={language} value={target} change={next => {
+    {role && <PartnerChoices language={language} value={target} showLabel change={next => {
       if (next !== target) { setTarget(next); setIntent('') }
     }} />}
     {role && <ObjectiveChoices language={language} role={role} target={target} value={intent} change={setIntent} />}

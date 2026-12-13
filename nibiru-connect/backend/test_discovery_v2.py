@@ -189,7 +189,8 @@ class DiscoveryV2Test(unittest.TestCase):
             }, headers=self.auth)
             self.assertEqual(response.status_code, 200)
             call.assert_awaited_once_with(subject="u1", kind="artist", niche="Muzică și festivaluri", city="Costinești",
-                                          country="România", goal="expunere", genre="Drum and bass, House, Electronică", partner="", artist_type="DJ")
+                                          country="România", goal="expunere", genre="Drum and bass, House, Electronică",
+                                          partner="", artist_type="DJ", language="ro", requester_role=None)
             text = gemini._prompt("artist", "Muzică", "Costinești", "expunere", "Drum and bass, House", "", "DJ")
             self.assertIn("tipul: DJ", text)
             self.assertIn("Drum and bass, House", text)
@@ -202,7 +203,8 @@ class DiscoveryV2Test(unittest.TestCase):
             }, headers=self.auth)
             self.assertEqual(response.status_code, 200)
             call.assert_awaited_once_with(subject="u1", kind="artist", niche="Muzică și festivaluri", city="Costinești",
-                                          country="Italia", goal="expunere", genre="Rock", partner="", artist_type="")
+                                          country="Italia", goal="expunere", genre="Rock", partner="", artist_type="",
+                                          language="ro", requester_role=None)
             body = response.json()
             self.assertEqual(body["suggestionsHtml"], WIDGET)
             self.assertNotIn("partners", body)
@@ -239,11 +241,62 @@ class DiscoveryV2Test(unittest.TestCase):
             self.assertEqual(result.status_code, 200)
             self.assertIn("no-store", result.headers["cache-control"])
             call.assert_awaited_once_with(subject="u1", kind="artist", niche="Muzică și festivaluri", city="nespecificată",
-                                          country="România", goal="expunere", genre="", partner="MGK666", artist_type="")
+                                          country="România", goal="expunere", genre="", partner="MGK666", artist_type="",
+                                          language="ro", requester_role=None)
             self.assertEqual(result.json(), {
                 "answer": "  Precedent\nDe confirmat.", "suggestionsHtml": WIDGET,
                 "sources": [{"title": "Public source", "url": "https://source.ro/event"}],
             })
+
+    def test_grounded_filters_in_actual_provider_body_ignore_private_data(self):
+        requests = []
+
+        def capture(req):
+            requests.append(json.loads(req.content))
+            return httpx.Response(200, json=REPLY)
+
+        def client(**kw):
+            return httpx.AsyncClient(transport=httpx.MockTransport(capture), **kw)
+
+        async def route_to_mock(**kw):
+            return await gemini.research_web(client_factory=client, **kw)
+
+        with patch("backend.discovery.research_web", new=route_to_mock), patch.dict(os.environ, {
+            "NIBIRU_WIKIDATA_CONTACT": "", "NIBIRU_GEMINI_MODEL": "gemini-test",
+        }):
+            for kind, genre, marker in (("brand", "Telecom", "complementaritatea produselor"),
+                                        ("creator", "Video", "parteneriatele editoriale"),
+                                        ("artist", "Rock", "aparițiile")):
+                body = {**BRIEF, "webResearch": True, "title": "private_title", "city": "private_city",
+                        "genres": [genre, "private_label"], "excludeIds": ["private_id"],
+                        "excludeNames": ["private_name"], "language": "en", "requesterRole": "brand",
+                        "targetKind": kind, "goal": "private_goal", "profile": "private_notes"}
+                result = self.client.post(RESEARCH, json=body, headers=self.auth)
+                self.assertEqual(result.status_code, 200)
+                sent = requests[-1]
+                self.assertEqual(sent["tools"], [{"type": "google_search"}])
+                self.assertFalse(sent["store"])
+                for expected in ("Scrie în engleză", "Solicitantul este un brand", marker, genre):
+                    self.assertIn(expected, sent["input"])
+                for private in ("private_", "43210", "2027-07-14", "u1", "synthetic"):
+                    self.assertNotIn(private, json.dumps(sent, ensure_ascii=False))
+
+            for invalid in ({"language": "private_language"}, {"requesterRole": "private_role"}):
+                result = self.client.post(RESEARCH, json={**body, **invalid}, headers=self.auth)
+                self.assertEqual(result.status_code, 422)
+            self.assertEqual(len(requests), 3)
+
+    def test_exact_subject_and_valid_model_required_before_provider_request(self):
+        self.assertFalse(gemini.grounded_available(None))
+        self.assertFalse(gemini.grounded_available(""))
+        for invalid in ({"NIBIRU_GEMINI_SUBJECTS": "u10,u2"}, {"NIBIRU_GEMINI_MODEL": "invalid/model"},
+                        {"GEMINI_API_KEY": "   "}, {"NIBIRU_ENABLE_GEMINI": "yes"}):
+            with patch.dict(os.environ, invalid):
+                self.assertFalse(gemini.grounded_available("u1"))
+                with self.assertRaises(HTTPException) as exc:
+                    self.simulate(httpx.Response(200, json=REPLY))
+                self.assertEqual(exc.exception.status_code, 503)
+        self.assertFalse(gemini._started)
 
     def test_rejects_incomplete_unsafe_or_unattributed_responses(self):
         for widget in ("", "<script>bad()</script>"+WIDGET, WIDGET.replace("google.com", "google.com.evil.ro"),

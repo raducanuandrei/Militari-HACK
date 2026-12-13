@@ -45,6 +45,7 @@ async function run() {
       const en = lang === 'en'
       await page.getByRole('button', { name: en ? 'Matches' : 'Potriviri', exact: true }).click()
       await page.getByRole('button', { name: en ? 'Find matches' : 'Caută potriviri', exact: true }).click()
+      await page.getByRole('button', { name: en ? 'List' : 'Listă', exact: true }).click()
       const rows = page.locator('.sd-results .sd-row')
       await rows.nth(1).waitFor()
       const compact = page.locator('.sd-match-row .synq-why--result').first()

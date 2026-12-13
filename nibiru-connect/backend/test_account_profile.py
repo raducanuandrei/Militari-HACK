@@ -150,6 +150,35 @@ class AccountProfileTest(unittest.TestCase):
         self.assertEqual(self.a.post(PREFIX, json={**saved, "profile": None}).json(), self.empty)
         self.assertEqual(self.a.get(PREFIX).json(), self.empty)
 
+    def test_commercial_listing_uses_only_explicit_public_work_and_rate(self):
+        private = {**PROFILE, "role": "creator", "details": {
+            "rateEur": "990.00", "offerings": "Private pitch", "portfolio": "Confidential project",
+        }}
+        self.assertEqual(self.a.post(PREFIX, json={**self.save, "profile": private}).status_code, 200)
+        name = "UGC Studio Nord"
+        card = {"name": name, "role": "creator", "service": "Two UGC clips",
+                "feeCents": 34990, "portfolio": "Three product videos for a skincare launch"}
+        empty = self.a.get(DRAFT_URL).json()
+        draft = self.a.post(DRAFT_URL, json={**empty, "draft": card}).json()
+        self.assertEqual(draft["draft"], card)
+        self.assertIsNone(self.b.get(DRAFT_URL).json()["draft"])
+        self.assertEqual(self.search(name), [])
+        publish = {"viewer": empty["viewer"], "revision": None, "draftRevision": draft["revision"], "member": card}
+        for invalid in ("x" * 301, "mail x@example.invalid", "www.example.invalid", "line\nbreak"):
+            self.assertEqual(self.a.post(MEMBERS, json={**publish, "member": {**card, "portfolio": invalid}}).status_code, 422)
+        listed = self.a.post(MEMBERS, json=publish).json()["member"]
+        self.assertEqual({key: listed[key] for key in card}, card)
+        self.assertEqual(self.search(name), [listed])
+        self.assertNotIn("Confidential project", str(self.search(name)))
+        self.assertNotEqual(self.search(name)[0]["feeCents"], 99000)
+        self.assertEqual(self.a.get(PREFIX).json()["profile"]["details"], private["details"])
+
+        updated = self.a.post(MEMBERS, json={**publish, "revision": listed["revision"], "draftRevision": None,
+                                             "member": {**card, "portfolio": "", "feeCents": None}}).json()["member"]
+        self.assertEqual(updated["portfolio"], "")
+        self.assertIsNone(updated["feeCents"])
+        self.assertEqual(self.search(name), [updated])
+
     def test_rejects_anonymous_demo_wrong_origin_and_non_json(self):
         guest = self.login()
         self.assertEqual(guest.get(PREFIX).status_code, 401)

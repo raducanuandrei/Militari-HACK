@@ -1,34 +1,34 @@
-import { Building2, Check, Music2, Tent, Video } from 'lucide-react'
+import { ArrowRight, Building2, Check, Music2, ShieldCheck, Tent, Video } from 'lucide-react'
 import { categories, pick, type Language } from '../discover/model'
 import { accountRoles, categoryLabel, cityLimit, destination, objectives, objectivesFor, targetKeys, targetLabels } from './model'
 import type { AccountRole, Objective, Preferences, Target } from './model'
 import './personalization.css'
 
 const roleIcons = { brand: Building2, artist: Music2, creator: Video, festival: Tent }
-const roleKeys = Object.keys(accountRoles) as AccountRole[]
-
-export function RoleChoices({ language, value, change }: {
-  language: Language; value: AccountRole | ''; change: (role: AccountRole) => void
+export function RoleChoices({ language, value, change, advance = false, partner = false }: {
+  language: Language; value: AccountRole | ''; change: (role: AccountRole) => void; advance?: boolean; partner?: boolean
 }) {
-  return <div className="synq-choice-grid" role="group" aria-label={pick(language, ['Rolul tău', 'Your role'])}>
-    {roleKeys.map(role => {
+  const label = partner ? pick(language, ['Rolul partenerului', 'Partner role']) : pick(language, ['Rolul tău', 'Your role'])
+  const names = partner ? targetLabels : accountRoles
+  return <div className="synq-choice-grid" role="group" aria-label={label}>
+    {targetKeys.map(role => {
       const Icon = roleIcons[role]
       return <button key={role} type="button" className="synq-choice" aria-pressed={value === role} onClick={() => change(role)}>
-        <Icon size={20} aria-hidden />{pick(language, accountRoles[role])}{value === role && <Check className="synq-choice-check" size={16} aria-hidden />}
+        <Icon size={20} aria-hidden />{pick(language, names[role])}
+        {value === role ? <Check className="synq-choice-check" size={16} aria-hidden />
+          : advance && <ArrowRight className="synq-choice-check" size={16} aria-hidden />}
       </button>
     })}
   </div>
 }
 
-export function PartnerRoleSelect({ language, value, change }: {
-  language: Language; value: Target | ''; change: (role: Target | '') => void
+export function PartnerChoices({ language, value, change, showLabel = false }: {
+  language: Language; value: Target | ''; change: (role: Target) => void; showLabel?: boolean
 }) {
-  return <label className="synq-pref-target">{pick(language, ['Rolul partenerului', 'Partner role'])}
-    <select aria-label={pick(language, ['Rolul partenerului', 'Partner role'])} value={value} onChange={event => change(event.target.value as Target | '')}>
-      <option value="">{pick(language, ['Alege ce partener cauți', 'Choose the partner you’re looking for'])}</option>
-      {targetKeys.map(target => <option key={target} value={target}>{pick(language, targetLabels[target])}</option>)}
-    </select>
-  </label>
+  return <>
+    {showLabel && <span className="synq-pref-label">{pick(language, ['Rolul partenerului', 'Partner role'])}</span>}
+    <RoleChoices partner language={language} value={value} change={change} />
+  </>
 }
 
 export function ObjectiveChoices({ language, role, target, value, change }: {
@@ -36,7 +36,7 @@ export function ObjectiveChoices({ language, role, target, value, change }: {
 }) {
   if (!target) return null
   return <div className="synq-objectives" role="group" aria-label={pick(language, ['Obiectivul tău', 'Your goal'])}>
-    <span className="synq-pref-label">{pick(language, ['Obiectiv', 'Goal'])}</span>
+    <span className="synq-pref-label">{pick(language, ['Ce vrei să obții?', 'What do you want to achieve?'])}</span>
     {objectivesFor(role, target).map(intent =>
       <button key={intent} type="button" className="synq-choice" aria-pressed={value === intent}
         onClick={() => change(intent)}>{pick(language, objectives[intent].label)}
@@ -79,5 +79,8 @@ export function LandingSummary({ language, preferences }: { language: Language; 
   return <div className="synq-landing-summary">
     <p>{pick(language, ['Vei intra în', 'You’ll open'])} <strong>{pick(language, destination(preferences))}</strong></p>
     <PreferenceSummary language={language} preferences={preferences} />
+    <p className="synq-brief-private"><ShieldCheck size={17} aria-hidden />
+      {pick(language, ['Aceste preferințe sunt private. Tu alegi separat ce publici în profil.', 'These preferences are private. You choose separately what to publish on your profile.'])}
+    </p>
   </div>
 }

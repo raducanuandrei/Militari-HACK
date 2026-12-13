@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .member_connect import Token, _account, _context, _store
-from .member_directory import Role, draft_row
+from .member_directory import PORTFOLIO_LIMIT, Role, draft_row, portfolio_text
 from .offers import PrivateOfferRoute
 
 PREFIX = "/api/v1/partners/account-profile"
@@ -131,6 +131,9 @@ class Draft(BaseModel):
     role: Role | None
     service: str = Field(max_length=600)
     feeCents: int | None = Field(ge=0, le=1_000_000_000)
+    portfolio: str = Field(default="", max_length=PORTFOLIO_LIMIT)
+
+    _valid_portfolio = field_validator("portfolio")(portfolio_text)
 
     @field_validator("name", "service")
     @classmethod
@@ -156,7 +159,7 @@ def read_draft(request: Request, response: Response):
             draft = Draft.model_validate_json(row["info"])
         except ValidationError:
             raise HTTPException(503, "Draft unavailable.") from None
-        return {"viewer": viewer, "revision": row["revision"], "draft": draft}
+        return {"viewer": viewer, "revision": row["revision"], "draft": draft.model_dump(exclude_unset=True)}
 
 
 @router.post("/listing-draft")
@@ -172,8 +175,8 @@ def save_draft(body: DraftUpdate, request: Request, response: Response):
             raise HTTPException(409, "Draft changed.")
         revision = secrets.token_urlsafe(24)
         db.execute("INSERT OR REPLACE INTO synq_listing_drafts VALUES(?,?,?)",
-                   (viewer, revision, body.draft.model_dump_json()))
-        return {"viewer": viewer, "revision": revision, "draft": body.draft}
+                   (viewer, revision, body.draft.model_dump_json(exclude_unset=True)))
+        return {"viewer": viewer, "revision": revision, "draft": body.draft.model_dump(exclude_unset=True)}
 
 
 @router.get("")

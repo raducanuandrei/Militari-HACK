@@ -10,7 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .discovery_catalog import CATALOG, PORTRAITS, PROFESSIONAL_PAGES, Precedent
 from .discovery_gemini import ResearchResult, research_web
-from .discovery_web import discover_web
+from .discovery_grounded_cards import CardBusinessContact, CardPortrait
+from .discovery_web import _host, discover_web
 
 router = APIRouter(prefix="/api/v1/partners", tags=["parteneri"])
 TargetKind = Literal["brand", "artist", "creator"]
@@ -64,6 +65,9 @@ class EventBrief(BaseModel):
 
 class ResearchBrief(EventBrief):
     partnerName: str = Field(default="", max_length=120)
+    language: Literal["ro", "en"] = "ro"
+    requesterRole: Literal["brand", "artist", "creator", "festival"] | None = None
+    structured: bool = Field(default=False, strict=True)
 
 
 class Evidence(BaseModel):
@@ -411,7 +415,30 @@ GENRE_ALIASES = {
 }
 
 
-@router.post("/research", response_model=ResearchResult)
+def _grounded_enrichment(kind: TargetKind, name: str, identity_source: str):
+    """Re-use reviewed metadata only when a citation also confirms the domain."""
+    host = _host(identity_source)
+    if not host:
+        return None, None
+    row = next((p for p in CATALOG if p.target_kind == kind and normalize(p.name) == normalize(name)
+                and host == _host(p.website)), None)
+    if row is None:
+        return None, None
+    asset = PORTRAITS.get(row.name)
+    portrait = CardPortrait(url=asset, credit="SYNQ · catalog credit",
+                            creditUrl=f"/partner-portraits/credits.html#{_id(kind, row.name)}") if asset else None
+    page = PROFESSIONAL_PAGES.get(row.name)
+    approved = _approved_inbox(row)
+    contact = None
+    if approved and page and (page_host := _host(page)):
+        mailbox, domain = approved.rsplit("@", 1)
+        if (domain.lower().removeprefix("www.") == page_host
+                and mailbox.lower() in {"booking", "partnerships", "collaborations", "brand", "sponsorships"}):
+            contact = CardBusinessContact(sourceUrl=page, available=True)
+    return portrait, contact
+
+
+@router.post("/research", response_model=ResearchResult, response_model_exclude_unset=True)
 async def research(brief: ResearchBrief, request: Request, response: Response) -> ResearchResult:
     response.headers["Cache-Control"] = "private, no-store"
     subject = (request.scope.get("session") or {}).get("sub")
@@ -440,11 +467,14 @@ async def research(brief: ResearchBrief, request: Request, response: Response) -
     # Only server-owned strings cross the provider boundary. Never send raw free-text tags.
     public_labels = PUBLIC_BRAND_INTERESTS if brief.targetKind == "brand" else PUBLIC_GENRES
     genres = [public_labels[key] for key in _genres(brief) if key in public_labels]
+    structured = {"structured": True, "enrich": _grounded_enrichment if brief.market == "RO" else None} if brief.structured else {}
     return await research_web(
         subject=subject, kind=brief.targetKind, niche=niche,
         country=MARKETS[brief.market][1],
         city=PUBLIC_CITIES.get(normalize(brief.city), "nespecificată"),
-        goal=PUBLIC_GOALS.get(GOALS.get(normalize(brief.goal), ""), "parteneriat de eveniment"),
+        goal=PUBLIC_GOALS.get(GOALS.get(normalize(brief.goal), ""), "parteneriat"),
         genre=", ".join(genres), partner=partner,
         artist_type=PUBLIC_TYPES.get(brief.artistType, "") if brief.targetKind == "artist" else "",
+        language=brief.language, requester_role=brief.requesterRole,
+        **structured,
     )

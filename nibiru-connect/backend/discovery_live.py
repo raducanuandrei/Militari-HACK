@@ -145,13 +145,8 @@ class LiveResult(BaseModel):
 
 def live_available(subject: str | None) -> bool:
     contact = os.getenv("NIBIRU_WIKIDATA_CONTACT", "").strip()
-    model = os.getenv("NIBIRU_GEMINI_MODEL", "gemini-4-hydrogen").strip()
     return bool(
-        subject and os.getenv("AUTH_DISABLED", "false").lower() != "true"
-        and os.getenv("NIBIRU_ENABLE_GEMINI") == "1"
-        and os.getenv("GEMINI_API_KEY", "").strip()
-        and subject in [s.strip() for s in os.getenv("NIBIRU_GEMINI_SUBJECTS", "").split(",")]
-        and re.fullmatch(r"gemini-[a-zA-Z0-9.\-]{1,60}", model)
+        provider.grounded_available(subject)
         and _host(contact) and re.fullmatch(r"https://[a-zA-Z0-9.\-]+(?:/[a-zA-Z0-9.\-_/]*)?", contact)
     )
 

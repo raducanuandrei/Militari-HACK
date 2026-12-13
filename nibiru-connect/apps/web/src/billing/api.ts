@@ -1,3 +1,4 @@
+import { requestSignal } from '../requestSignal'
 import type { Preferences } from '../personalization/model'
 
 export type Interval = 'month' | 'year'
@@ -30,10 +31,9 @@ export class BillingError extends Error {
 }
 
 export async function billingRequest<T>(path = '', body?: object, signal?: AbortSignal): Promise<T> {
-  const deadline = AbortSignal.timeout(24000)
   const response = await fetch('/api/v1/partners/billing' + path, {
     credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+    signal: requestSignal(24000, signal),
     ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })
   const data = await response.json().catch(() => null)

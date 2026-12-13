@@ -1,40 +1,98 @@
 .synq-workspace {
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: minmax(174px, 208px) minmax(0, 1fr);
+  grid-template-columns: clamp(200px, 16vw, 244px) minmax(0, 1fr);
   background: var(--bg);
   color: var(--text);
 }
-.synq-rail { position: sticky; top: 0; align-self: start; min-height: 100dvh; padding: 28px 17px 18px; background: var(--rail); color: var(--text); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; gap: 30px; }
+.synq-rail { position: sticky; top: 0; align-self: start; height: 100dvh; overflow-y: auto; padding: 22px 14px 14px; background: var(--rail); color: var(--text); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; gap: 36px; }
 .synq-wordmark { display: flex; align-items: center; gap: 12px; padding: 0 10px; text-decoration: none; color: inherit; font-size: 30px; font-weight: 720; letter-spacing: -.08em; }
-.synq-rail nav { display: grid; gap: 5px; }
-.synq-rail nav a { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 8px 12px; color: var(--text-muted); text-decoration: none; border-radius: 12px; font-weight: 580; }
+.synq-rail nav { display: grid; gap: 26px; }
+.synq-nav-group { display: grid; gap: 4px; }
+.synq-nav-title { margin: 0 0 5px 12px; color: var(--text-muted); font: 500 .69rem/1.45 var(--caption); letter-spacing: .12em; text-transform: uppercase; }
+.synq-rail nav a svg { flex: none; }
+.synq-rail nav a span { min-width: 0; overflow-wrap: anywhere; }
+.synq-rail nav a small { display: block; color: var(--text-muted); font-size: .75rem; font-weight: 440; }
+.synq-rail nav a[aria-current] svg { color: var(--action); }
+.synq-rail nav a { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 10px 12px; color: var(--text); text-decoration: none; border-radius: 12px; font-weight: 580; }
 .synq-rail nav a:hover { background: var(--hover); }
-.synq-rail nav a[aria-current] { background: var(--selection); color: var(--text); box-shadow: inset 3px 0 var(--violet-bright); }
-.synq-rail-account { margin-top: auto; padding: 0 10px; display: grid; gap: 2px; min-width: 0; }
+.synq-rail nav a[aria-current] { background: var(--selection); color: var(--text); box-shadow: inset 3px 0 var(--action); }
+.synq-rail-account { margin-top: auto; padding: 16px 10px 0; border-top: 1px solid var(--line); display: grid; gap: 2px; min-width: 0; }
 .synq-rail-account span { overflow-wrap: anywhere; font-weight: 650; }
-.synq-rail-account a { color: var(--text-muted); font-size: .85rem; }
+.synq-rail-account a { display: inline-flex; align-items: center; min-height: 44px; justify-self: start; color: var(--text-muted); font-size: .85rem; }
 .synq-content { min-width: 0; }
-.synq-masthead { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 26px 15px; border-bottom: 1px solid var(--line); background: var(--surface); }
-.synq-masthead p { margin-bottom: 5px; color: var(--text-muted); font-weight: 620; font-size: .73rem; letter-spacing: .035em; }
-.synq-masthead p span { color: var(--lavender); letter-spacing: .11em; font-weight: 750; }
-.synq-masthead h1 { font-size: clamp(1.5rem, 2.4vw, 1.94rem); letter-spacing: -.035em; }
-.synq-lang { display: flex; border-radius: 99px; padding: 3px; background: var(--inset); border: 1px solid var(--line); }
-.synq-lang button { width: 40px; min-height: 34px; border: 0; border-radius: 99px; background: transparent; color: var(--text-muted); cursor: pointer; font-size: .82rem; font-weight: 700; }
-.synq-lang button[aria-pressed=true] { background: var(--violet); color: white; }
+.synq-masthead { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 15px clamp(14px, 2vw, 32px); border-bottom: 1px solid var(--line); }
+.synq-masthead p { margin-bottom: 2px; color: var(--text-muted); font: 500 .6875rem/1.2 var(--caption); letter-spacing: .11em; text-transform: uppercase; }
+.synq-masthead p span { color: var(--text); }
+.synq-masthead h1 { font: 400 clamp(1.7rem, 2.5vw, 2.25rem)/1.08 var(--display); letter-spacing: -.025em; }
 .synq-workspace-main { width: 100%; max-width: none; min-width: 0; padding: 20px clamp(14px, 2vw, 32px) 48px; }
 @media (max-width: 800px) {
-  .synq-workspace { display: block; }
-  .synq-rail { position: static; min-height: auto; padding: 9px 14px; gap: 10px; }
-  .synq-rail nav { display: flex; flex-wrap: wrap; }
-  .synq-rail nav a { padding-inline: 8px; font-size: .87rem; }
-  .synq-rail nav a svg { display: none; }
-  .synq-rail-account { display: flex; gap: 8px; align-items: center; }
+  /* The bottom menu keeps its own grid row so the last action scrolls clear of it. */
+  .synq-workspace {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas: 'mark account' 'content content' 'menu menu';
+  }
+  .synq-rail, .synq-nav-group { display: contents; }
+  .synq-wordmark { grid-area: mark; padding: 8px 12px 8px 14px; }
+  .synq-rail-account {
+    grid-area: account;
+    margin: 0;
+    padding: 0 14px 0 0;
+    border-top: 0;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    align-items: center;
+    font-size: .82rem;
+  }
+  .synq-rail-account span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .synq-rail-account a { flex-shrink: 0; }
+  .synq-content { grid-area: content; }
+  .synq-masthead { padding: 10px 14px; }
+  .synq-masthead h1 { font-size: 1.65rem; overflow-wrap: anywhere; }
+  .synq-masthead-context { display: none; }
+  .synq-workspace-main { z-index: auto; padding-block: 14px 24px; }
+  /* Reserve the masthead and bottom bar before sizing the scrollable chat. */
+  .synq-workspace-main .connect.synq-connected {
+    min-height: 420px;
+    height: clamp(420px, calc(100dvh - 220px - env(safe-area-inset-bottom)), 940px);
+    margin-block-end: 0;
+  }
+  .synq-workspace-main :focus { scroll-margin-block-end: calc(84px + env(safe-area-inset-bottom)); }
+  .synq-rail nav {
+    grid-area: menu;
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    gap: 2px;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    background: var(--rail);
+    border-top: 1px solid var(--line);
+  }
+  .synq-nav-title, .synq-rail nav a small { display: none; }
+  .synq-rail nav a {
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 7px 1px;
+    min-width: 44px;
+    min-height: 54px;
+    font-size: clamp(.6875rem, 3vw, .8125rem);
+    line-height: 1.2;
+    text-align: center;
+  }
+  .synq-rail nav a[aria-current] { box-shadow: inset 0 3px var(--action); }
+  .synq-rail nav a:focus-visible { outline-offset: -2px; }
 }
 .synq-dossier-stack { display: grid; gap: 16px; }
-.synq-dossier { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: var(--raise); max-width: 860px; }
+.synq-dossier { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: var(--raise); max-width: 100%; overflow-wrap: anywhere; }
+.synq-dossier h2 { font: 400 clamp(1.5rem, 2.2vw, 2rem)/1.15 var(--display); }
+.synq-dossier > h2 + p { color: var(--text-muted); margin-top: 8px; }
 .synq-dossier header span { display: flex; align-items: center; gap: .45rem; color: var(--text-muted); margin-bottom: 5px; font-size: .86rem; }
-.synq-dossier header span svg { color: var(--acid); }
+.synq-dossier header span svg { color: var(--positive); }
 .synq-dossier-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr)); gap: 13px; }
 .synq-dossier-terms div { background: var(--inset); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .synq-dossier-terms dt { color: var(--text-muted); font-weight: 650; font-size: .87rem; }
@@ -42,7 +100,36 @@
 .synq-dossier-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .synq-dossier button { border: 1px solid var(--line-strong); min-height: 40px; padding: 6px 12px; background: var(--surface); border-radius: 9px; cursor: pointer; }
 .synq-dossier button[aria-expanded=true] { background: var(--inset); }
-.synq-dossier .synq-dossier-thread { margin-top: 12px; color: white; background: var(--violet); }
+.synq-dossier .synq-dossier-thread { margin-top: 12px; color: var(--on-action); background: var(--action); font-weight: 650; }
+.synq-dossier .synq-dossier-thread:hover { background: var(--action-hover); }
 .synq-dossier-finance, .synq-dossier-insights { display: grid; gap: 8px; padding: 12px 0 0; }
 .synq-dossier-finance label { display: grid; max-width: 330px; gap: 3px; }
 .synq-dossier-finance input { font: inherit; border: 1px solid var(--line-strong); border-radius: 8px; min-height: 38px; padding: 6px 9px; color: var(--text); background: var(--surface); }
+
+
+/* Compact the brief instead of spending a separate full-height card on it.
+   The full editor, including notice/error states, stays in document order. */
+.synq-workspace-main > .sd.synq-saved-searches { min-height: 0; }
+.synq-workspace-main > .sd.synq-pref-panel:has(> .synq-pref-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 10px 16px;
+}
+.synq-workspace-main > .synq-pref-panel > .synq-pref-actions { margin: 0 0 0 auto; }
+.synq-workspace-main > .synq-pref-panel > .synq-pref-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  font-size: .92rem;
+}
+.synq-workspace-main > .synq-pref-panel .synq-chips { margin: 0; }
+.synq-workspace-main > .synq-pref-panel > .synq-pref-editor { margin-block-start: 1rem; }
+.synq-workspace-main > .synq-pref-panel > :is([role=status], [role=alert]) { flex-basis: 100%; }
+@media (max-width: 540px) {
+  .synq-workspace-main > .sd.synq-pref-panel:has(> .synq-pref-actions) { padding: 9px 12px; gap: 8px; }
+  .synq-workspace-main > .synq-pref-panel > h2 { font-size: .94rem; }
+  .synq-workspace-main > .synq-pref-panel > .synq-pref-summary + .synq-pref-actions { margin-inline: 0; }
+}

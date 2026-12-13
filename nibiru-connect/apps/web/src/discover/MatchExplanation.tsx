@@ -12,7 +12,7 @@ type Props = {
 
 export function MatchExplanation({ lang, name, explanation, mode }: Props) {
   const facts = <dl>
-    {explanation.reasons.map(({ label, detail }) => <div key={label}>
+    {explanation.reasons.map(({ label, detail }, index) => <div key={label + index}>
       <dt>{label}</dt>
       <dd>{detail}</dd>
     </div>)}

@@ -36,6 +36,7 @@ if (!origin || !/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !sessionDir || !p
     await select('Domeniu').selectOption('');
     await finds.click();
     const results = page.getByRole('region',{name:/^(Rezultate|Results)$/});
+    await results.getByRole('button', {name:'Listă',exact:true}).click();
     const rows = results.locator('button.sd-row');
     const more = results.getByRole('button',{name:'Arată mai multe rezultate',exact:true});
     await more.waitFor();
