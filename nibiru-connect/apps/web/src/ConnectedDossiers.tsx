@@ -65,7 +65,7 @@ export function ConnectedDossiers({ language, onOpenThread }: { language: Connec
     {result.dossiers.map(item => <article className="synq-dossier" key={item.id}>
       <header><span><BadgeCheck size={17} aria-hidden />{t('Termeni agreați, nesemnați', 'Terms agreed, not signed')} · v{item.acceptedVersion}</span><h2>{item.terms.service}</h2></header>
       <DossierDetails item={item} language={language} viewer={result.viewer} />
-      <button className="synq-dossier-thread" type="button" onClick={() => onOpenThread(item.threadId)}>{t('Deschide negocierea','Open negotiation')}</button>
+      <button className="synq-dossier-thread" type="button" onClick={() => onOpenThread(item.threadId)}>{t('Vezi oferta și ciorna de contract în Connect','View offer and contract draft in Connect')}</button>
     </article>)}
   </section>
 }

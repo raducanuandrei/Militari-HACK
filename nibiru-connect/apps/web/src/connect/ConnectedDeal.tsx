@@ -1,5 +1,7 @@
 import { useState, useRef, type FormEvent } from 'react'
 import { BadgeCheck, CalendarDays, FileText } from 'lucide-react'
+import { ContractPreview } from './ContractPreview'
+import { acceptedContract } from './connectedContract'
 import { download } from '../hub/model'
 import {
   acceptedSnapshot, assertDeal, connectRequest, ConnectedRequestError, deadlineCalendar, eur, termsToDraft, termLimits, validTerms,
@@ -35,6 +37,8 @@ export function ConnectedDeal({
   const t = (ro: string, en: string) => language === 'ro' ? ro : en
   const latest = deal.versions.at(-1)
   const accepted = acceptedSnapshot(deal)
+  const contract = acceptedContract(deal,viewer,thread.threadId)
+  const [openDossier, setOpenDossier] = useState<string>()
   const [editor, setEditor] = useState<{ draft: Draft; expectedVersion: number }>()
   const [confirmVersion, setConfirmVersion] = useState<number>()
   const [busy, setBusy] = useState(false)
@@ -107,6 +111,11 @@ export function ConnectedDeal({
       <button type="button" className="synq-c-outline" onClick={() => {
         if (deal.dossierId) download('synq-deadline.ics', deadlineCalendar(deal.dossierId, accepted), 'text/calendar;charset=utf-8')
       }}><CalendarDays size={16} aria-hidden />{t('Descarcă termenul (.ics)', 'Download deadline (.ics)')}</button>
+      {contract && <button type="button" className="synq-c-outline" onClick={() => setOpenDossier(contract.dossierId)}>
+        <FileText size={16} aria-hidden />{t('Generează contract','Generate contract')}
+      </button>}
+      {contract && openDossier === contract.dossierId && <ContractPreview key={contract.dossierId + ':' + contract.acceptedVersion}
+        input={contract} language={language} close={() => setOpenDossier(undefined)} />}
       {goToDossiers && <button type="button" className="synq-c-outline" onClick={goToDossiers}>{t('Deschide dosarele', 'Open dossiers')}</button>}
     </div> : latest ? <>
       <small>{t('Ultima versiune', 'Latest version')} · v{latest.version} · {latest.mine ? t('Trimisă', 'Sent') : t('Primită', 'Received')}</small>
