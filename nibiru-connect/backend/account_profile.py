@@ -76,6 +76,9 @@ class Details(BaseModel):
     offerings: str = Field(default="", max_length=180)
     portfolio: str = Field(default="", max_length=300)
     audience: str = Field(default="", max_length=140)
+    tags: str = Field(default="", max_length=140)
+    social: str = Field(default="", max_length=180)
+    colors: str = Field(default="", max_length=100)
 
     @field_validator("rateEur")
     @classmethod
@@ -85,10 +88,11 @@ class Details(BaseModel):
             raise ValueError("Invalid price")
         return value
 
-    @field_validator("offerings", "portfolio", "audience")
+    @field_validator("offerings", "portfolio", "audience", "tags", "social", "colors")
     @classmethod
     def text(cls, value, info):
-        return _clean(value, {"offerings": 180, "portfolio": 300, "audience": 140}[info.field_name])
+        return _clean(value, {"offerings": 180, "portfolio": 300, "audience": 140, "tags": 140,
+                              "social": 180, "colors": 100}[info.field_name])
 
 
 AccountRole = Literal["brand", "artist", "creator", "festival"]

@@ -214,3 +214,15 @@ class AccountProfileTest(unittest.TestCase):
             prior = saved.json()
         wrong = {"role": "brand", "intent": "find_headliner", "category": "", "city": ""}
         self.assertEqual(self.a.post(path, json={**prior, "preferences": wrong}).status_code, 422)
+
+    def test_dashboard_identity_extras_are_private_and_validated(self):
+        details = {**PROFILE["details"], "tags": "urban, muzică", "social": "@studio-nord",
+                   "colors": "#7303ef", "audience": "Public 18–34"}
+        payload = {**self.save, "profile": {**PROFILE, "details": details}}
+        saved = self.a.post(PREFIX, json=payload)
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(self.a.get(PREFIX).json()["profile"]["details"], details)
+        self.assertIsNone(self.b.get(PREFIX).json()["profile"])
+        self.assertNotIn("studio-nord", self.b.get("/api/v1/partners/connect/directory").text.lower())
+        invalid = {**saved.json(), "profile": {**PROFILE, "details": {**details, "colors": "a\u202eb"}}}
+        self.assertEqual(self.a.post(PREFIX, json=invalid).status_code, 422)

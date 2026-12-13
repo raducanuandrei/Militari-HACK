@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowDown, ArrowRight, ArrowUpRight, CircleAlert, Layers, MessageCircle, Search, SlidersHorizontal, UserRound, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ClipboardList, Pencil, ArrowUpRight, CircleAlert, Layers, MessageCircle, Search, SlidersHorizontal, UserRound, X } from 'lucide-react'
 import { categories, feeLabel, goals, normalize, parseFee, pick, precedents, request, roles } from './model'
 import type { Directory, Language, ListingDraft, Member, MemberRole, Pair, Precedent, ProfileData } from './model'
+import { ProfileDashboard } from './ProfileDashboard'
 import { Matches } from './Matches'
 import { ContextualResearch, DiscoverActionSlot, ResearchComparison, ShortlistStatus } from './ContextualResearch'
 import { buildArtistResearch, compareArtistResearch, type ArtistResearchBrief } from './artistResearch'
@@ -290,7 +291,7 @@ function MemberReport({ member, lang, viewer, onConversation, preferences }: Omi
   </article>
 }
 
-type ProfileProps = Shared & { initialRole?: string; initialName?: string; focusListing?: boolean; onDone?: () => void }
+type ProfileProps = Shared & { initialRole?: string; initialName?: string; focusListing?: boolean; onDone?: () => void; preferencesPanel?: ReactNode }
 type DraftRecord = {
   viewer: string; revision: string | null
   draft: { name: string; role: MemberRole | null; service: string; feeCents: number | null } | null
@@ -299,7 +300,7 @@ const mappedRole = (role?: string): AccountRole | '' => Object.keys(accountRoles
 export function MemberProfile(props: ProfileProps) {
   return <ProfileWorkspace key={String(props.auth)} {...props} />
 }
-function ProfileWorkspace({ auth, lang, initialRole, initialName, onDone, focusListing }: ProfileProps) {
+function ProfileWorkspace({ auth, lang, initialRole, initialName, onDone, focusListing, preferencesPanel }: ProfileProps) {
   const [account, setAccount] = useState<ProfileData>()
   const [directory, setDirectory] = useState<Directory>()
   const [draft, setDraft] = useState<DraftRecord>()
@@ -320,18 +321,23 @@ function ProfileWorkspace({ auth, lang, initialRole, initialName, onDone, focusL
     return () => controller.abort()
   }, [auth, reload])
   const retry = () => { setFailed(false); setAccount(undefined); setDirectory(undefined); setDraft(undefined); setReload(n => n + 1) }
-  return <section className="sd" aria-label={t(lang, ['Profilul meu', 'My profile'])}>
-    <header className="sd-heading"><div><p className="sd-overline">{t(lang, ['CONT SYNQ', 'SYNQ ACCOUNT'])}</p><h1>{t(lang, ['Profilul meu', 'My profile'])}</h1><p>{t(lang, ['Alege separat ce păstrezi privat și ce pot vedea ceilalți membri.', 'Choose separately what stays private and what other members can see.'])}</p></div>
-      {onDone && <button className="sd-action" onClick={onDone}>{t(lang, ['Mergi la Descoperă', 'Go to Discover'])}<ArrowRight size={17} aria-hidden /></button>}</header>
+  const configuredRole = account?.profile?.role || mappedRole(initialRole)
+  const ready = auth && !failed && account && directory && draft
+  return <section className="sd profile-page" aria-label={t(lang, ['Profilul meu', 'My profile'])}>
+    {(!ready || onDone) && <header className="sd-heading"><div><p className="sd-overline">{t(lang, ['CONT SYNQ', 'SYNQ ACCOUNT'])}</p><h1>{t(lang, ['Profilul meu', 'My profile'])}</h1><p>{t(lang, ['Alege separat ce păstrezi privat și ce pot vedea ceilalți membri.', 'Choose separately what stays private and what other members can see.'])}</p></div>
+      {onDone && <button className="sd-action" onClick={onDone}>{t(lang, ['Mergi la Descoperă', 'Go to Discover'])}<ArrowRight size={17} aria-hidden /></button>}</header>}
     {!auth ? <p className="sd-panel">{t(lang, ['Intră în cont ca să salvezi profilul.', 'Sign in to save your profile.'])}</p>
       : failed ? <div className="sd-panel sd-stack"><p role="alert">{t(lang, ['Profilul nu a putut fi încărcat.', 'We couldn’t load your profile.'])}</p><button className="sd-action" onClick={retry}>{t(lang, ['Reîncearcă', 'Try again'])}</button></div>
       : !account || !directory || !draft ? <p className="sd-panel" role="status">{t(lang, ['Se încarcă profilul…', 'Loading profile…'])}</p>
-      : <div className="sd-profile-grid">
-        <PrivateEditor key={account.viewer + account.revision} account={account} lang={lang} initialRole={initialRole} initialName={initialName} saved={setAccount} />
-        <ListingEditor key={directory.viewer} directory={directory} lang={lang} focusListing={focusListing}
-          initialRole={initialRole} account={account} copy={draft} setCopy={setDraft}
-          saved={member => setDirectory({ ...directory, member })} />
-      </div>}
+      : <ProfileDashboard key={account.viewer} viewer={account.viewer} lang={lang}
+          name={account.profile?.name || initialName || t(lang, ['Profilul meu', 'My profile'])}
+          role={configuredRole ? t(lang,accountRoles[configuredRole]) : t(lang,['Rol neconfigurat','Role not set'])}
+          listed={!!directory.member} draft={!!draft.draft} focusListing={focusListing}
+          preferences={preferencesPanel}
+          identity={<PrivateEditor key={account.viewer + account.revision} account={account} lang={lang} initialRole={initialRole} initialName={initialName} saved={setAccount} />}
+          listing={<ListingEditor key={directory.viewer} directory={directory} lang={lang} focusListing={focusListing}
+            initialRole={initialRole} account={account} copy={draft} setCopy={setDraft}
+            saved={member => setDirectory({ ...directory, member })} />} />}
   </section>
 }
 
@@ -348,6 +354,14 @@ function PrivateEditor({ account, lang, initialRole, initialName, saved }: Omit<
   const [role, setRole] = useState<AccountRole | ''>(account.profile?.role ?? mappedRole(initialRole))
   const [category, setCategory] = useState(account.profile?.category ?? '')
   const [goal, setGoal] = useState(account.profile?.goal ?? '')
+  const [editing, edit] = useState(!account.profile)
+  const detailFields = {
+    audience: [['Public țintă', 'Target audience'], 140],
+    tags: [['Stil și cuvinte-cheie', 'Style and keywords'], 140],
+    social: [['Conturi sociale', 'Social accounts'], 180],
+    colors: [['Culori de identitate', 'Brand colors'], 100],
+  } as const
+  const [details, setDetails] = useState(account.profile?.details ?? {})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   async function save(event: FormEvent) {
@@ -355,12 +369,24 @@ function PrivateEditor({ account, lang, initialRole, initialName, saved }: Omit<
     if (!role || !clean(name) || !category || !goal || busy) return
     setBusy(true); setError(false)
     try {
-      const result = await request<ProfileData>('account-profile', { viewer: account.viewer, revision: account.revision, profile: { name: clean(name), role, category, goal, ...(account.profile?.details && { details: account.profile.details }) } })
+      const result = await request<ProfileData>('account-profile', { viewer: account.viewer, revision: account.revision, profile: { name: clean(name), role, category, goal, details } })
       if (result.viewer !== account.viewer || !result.profile) throw new Error('Session changed')
       saved(result)
     } catch { setError(true) } finally { setBusy(false) }
   }
-  return <form className="sd-panel sd-stack" aria-label={t(lang, ['Profil privat', 'Private profile'])} onSubmit={save}><h2>{t(lang, ['Profil privat', 'Private profile'])}</h2>
+  if (!editing && account.profile) return <>
+    <h2><UserRound size={19} aria-hidden />{t(lang, ['Identitate și stil', 'Identity and style'])}</h2>
+    <dl className="profile-identity">
+      <div><dt>{t(lang,['Domeniu','Industry'])}</dt><dd>{t(lang,categories.find(x=>x[0]===account.profile?.category) ?? [category,category])}</dd></div>
+      {(Object.keys(detailFields) as (keyof typeof detailFields)[]).map(key=><div key={key}>
+        <dt>{detailFields[key][0][lang==='ro'?0:1]}</dt>
+        <dd>{key==='tags' && details[key] ? <span className="profile-tags">{details[key].split(',').map(v=>v.trim()).filter(Boolean).map((tag,i)=><span key={i}>{tag}</span>)}</span> : details[key] || '—'}</dd>
+      </div>)}
+    </dl>
+    <p className="sd-note" role="status">{t(lang, ['Există un profil privat salvat.', 'A private profile is saved.'])}</p>
+    <button type="button" className="sd-action sd-primary profile-edit" onClick={()=>edit(true)}><Pencil size={16} aria-hidden />{t(lang,['Editează profilul','Edit profile'])}</button>
+  </>
+  return <form className="profile-private sd-stack" aria-label={t(lang, ['Profil privat', 'Private profile'])} onSubmit={save}><h2><UserRound size={19} aria-hidden />{t(lang, ['Identitate și stil', 'Identity and style'])}</h2>
     <p>{t(lang, ['Aceste date rămân pe contul tău. Salvarea nu te face vizibil în căutare.', 'These details stay with your account. Saving does not make you searchable.'])}</p>
     <label>{t(lang, ['Nume privat', 'Private name'])}<input required maxLength={70} value={name} onChange={event => setName(event.target.value)} autoComplete="off" /></label>
     <label>{t(lang, ['Rol privat', 'Private role'])}<select required value={role} onChange={event => setRole(event.target.value as AccountRole | '')}>
@@ -369,7 +395,16 @@ function PrivateEditor({ account, lang, initialRole, initialName, saved }: Omit<
     </select></label>
     <label>{t(lang, ['Domeniu', 'Industry'])}<PromptSelect options={categories} lang={lang} val={category} set={setCategory} /></label>
     <label>{t(lang, ['Obiectiv', 'Goal'])}<PromptSelect options={goals} lang={lang} val={goal} set={setGoal} /></label>
-    <button className="sd-action sd-primary" type="submit" disabled={busy || !clean(name) || !role || !goal || !category}>{t(lang, ['Salvează profilul privat', 'Save private profile'])}</button>
+    {(Object.keys(detailFields) as (keyof typeof detailFields)[]).map(key=><label key={key}>{detailFields[key][0][lang==='ro'?0:1]}
+      <input maxLength={detailFields[key][1]} autoComplete="off" value={details[key] ?? ''}
+        onChange={event=>setDetails({...details,[key]:event.target.value})} />
+    </label>)}
+    <div className="profile-edit-actions">
+      <button className="sd-action sd-primary" type="submit" disabled={busy || !clean(name) || !role || !goal || !category}>{t(lang, ['Salvează profilul privat', 'Save private profile'])}</button>
+      {account.profile && <button className="sd-action" type="button" disabled={busy} onClick={()=>{
+        const stored=account.profile!;setName(stored.name);setRole(stored.role);setCategory(stored.category);setGoal(stored.goal);setDetails(stored.details ?? {});setError(false);edit(false)
+      }}>{t(lang,['Renunță','Cancel'])}</button>}
+    </div>
     {account.revision && !error && <small role="status">{t(lang, ['Există un profil privat salvat.', 'A private profile is saved.'])}</small>}
     {error && <small role="alert">{t(lang, ['Nu s-a salvat. Verifică datele și reîncarcă pagina.', 'Not saved. Check your details and reload.'])}</small>}
   </form>
@@ -440,7 +475,7 @@ function ListingEditor({ directory, lang, saved, copy, setCopy, account, initial
   }
   return <form className="sd-panel sd-stack sd-listing" aria-labelledby="listing-title" ref={form} tabIndex={-1}
     noValidate onSubmit={saveDraft}>
-    <h2 id="listing-title">{t(lang, ['Listarea mea în SYNQ', 'My SYNQ listing'])}</h2>
+    <h2 id="listing-title"><ClipboardList size={19} aria-hidden />{t(lang, ['Listarea mea în SYNQ', 'My SYNQ listing'])}</h2>
     {listed && <small>{t(lang, ['Vizibil acum: ', 'Currently listed: '])}{listed.name} · {displayCode(listed.partnerId)}</small>}
     <p>{listed
       ? t(lang, ['Salvarea unei ciorne nu schimbă listarea deja publicată.', 'Saving a draft does not change your published listing.'])

@@ -112,7 +112,7 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
         <LanguageSwitch language={language} change={setLanguage} />
       </header>
       <main className="synq-workspace-main" aria-label={labels[language][view]}>
-        {preferencePanel}
+        {view === 'discover' && preferencePanel}
         {view === 'billing' && <Suspense fallback={<p role="status">{t('Se încarcă abonamentele…', 'Loading subscriptions…')}</p>}>
           <BillingPage language={language} />
         </Suspense>}
@@ -127,7 +127,7 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
             navigate('connect')
           }} />}
         {view === 'connect' && <ConnectedHub language={language} activeThreadId={activeThreadId} preferences={preferences} goToDossiers={() => navigate('campaigns')} />}
-        {view === 'profile' && (data || failed) && <MemberProfile auth lang={language} initialRole={data?.preferences?.role} focusListing={route === 'profile/listing'} />}
+        {view === 'profile' && (data || failed) && <MemberProfile auth lang={language} initialName={profile.name} initialRole={data?.preferences?.role} focusListing={route === 'profile/listing'} preferencesPanel={preferencePanel} />}
         {view === 'campaigns' && <ConnectedDossiers language={language} onOpenThread={threadId => {
           setActiveThreadId(threadId)
           navigate('connect')
