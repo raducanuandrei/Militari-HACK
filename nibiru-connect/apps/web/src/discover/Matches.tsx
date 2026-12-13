@@ -6,7 +6,7 @@ import { ContextualResearch, DiscoverActionSlot, LiveArtistIdea, ResearchCompari
 import { artistTypes, asDiscovery, interestsByKind } from './matchData'
 import type { Partner } from './matchData'
 import { categories, feeLabel, goals, pick, request } from './model'
-import type { Directory, Language, Pair } from './model'
+import type { Directory, Language, Pair, PrivateProfile, ProfileData } from './model'
 import { asFestivalIntent, type FestivalIntent } from './festivalIntent'
 import { optionLabel } from './options'
 import { GroundedResearch, ResearchSources } from './GroundedResearch'
@@ -51,25 +51,45 @@ const baseGoals: Record<Target, [goal: string, label: Pair][]> = {
 }
 const t = pick
 
-export function Matches({ auth, lang, preferences, savePreferences, onFestivalCatalog, onConversation, onPractice, briefOutlet }: {
+type MatchesProps = {
   onPractice: (demo: PracticeIdentity) => void
   briefOutlet?: HTMLElement | null
   onConversation?: (threadId: string) => void
   auth: boolean; lang: Language; preferences?: Preferences | null; savePreferences?: (value: Preferences) => Promise<void>
   onFestivalCatalog: (category: string, city: string, intent: FestivalIntent) => void
-}) {
+}
+
+export function Matches(props: MatchesProps) {
+  const [profile, setProfile] = useState<PrivateProfile | null>()
+  useEffect(() => {
+    if (!props.auth || props.preferences) return
+    const controller = new AbortController()
+    void request<ProfileData>('account-profile', undefined, controller.signal).then(result => {
+      if (!controller.signal.aborted) setProfile(result.profile)
+    }).catch(() => { if (!controller.signal.aborted) setProfile(null) })
+    return () => controller.abort()
+  }, [props.auth, props.preferences])
+  if (props.auth && !props.preferences && profile === undefined)
+    return <p role="status">{t(props.lang, ['Se încarcă preferințele de căutare…', 'Loading search preferences…'])}</p>
+  return <MatchFiltersPanel {...props} profile={profile} />
+}
+
+function MatchFiltersPanel({ auth, lang, preferences, savePreferences, onFestivalCatalog, onConversation, onPractice, briefOutlet, profile }:
+  MatchesProps & { profile?: PrivateProfile | null }) {
   const objective = preferences && objectives[preferences.intent]
   const [mode, setMode] = useState<Mode>('catalog')
-  const [target, setTarget] = useState<Target>(objective?.target ?? 'artist')
-  const [requesterRole, setRequesterRole] = useState<AccountRole | ''>(preferences?.role ?? '')
+  const defaultTarget = profile?.role === 'creator' || profile?.role === 'artist' ? 'brand' : 'artist'
+  const [target, setTarget] = useState<Target>(objective?.target ?? defaultTarget)
+  const [requesterRole, setRequesterRole] = useState<AccountRole | ''>(preferences?.role ?? profile?.role ?? '')
   const [intent, setIntent] = useState<Objective | ''>(preferences?.intent ?? '')
   const festivalTarget = target === 'festival'
   const role = festivalTarget ? 'artist' : target
   const allowedIntents = requesterRole ? objectivesFor(requesterRole, target) : []
-  const [category, setCategory] = useState(preferences?.category ?? categories[0][0])
+  const [category, setCategory] = useState(preferences?.category ?? profile?.category ?? '')
   const [city, setCity] = useState(preferences?.city ?? '')
   const [fallbackGoal, setFallbackGoal] = useState(baseGoals[target][0][0])
-  const goal = intent ? objectives[intent].goal : requesterRole ? '' : fallbackGoal
+  const profileGoal = profile?.role === requesterRole ? profile?.goal ?? '' : ''
+  const goal = intent ? objectives[intent].goal : requesterRole ? profileGoal : fallbackGoal
   const [genre, setGenre] = useState('')
   const [artistType, setArtistType] = useState('')
   const [market, setMarket] = useState<Market>('RO')
@@ -238,6 +258,24 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
       if (active.current === controller) { active.current = null; setPending(false) }
     }
   }
+  const primaryFilters = <div className="sd-stack">
+    <label>{t(lang, ['Rolul partenerului', 'Partner role'])}<select aria-label={t(lang, ['Rolul partenerului', 'Partner role'])} value={target} onChange={event => {
+            const next = event.target.value as Target
+            clear(); setTarget(next); setIntent(next === objective?.target ? preferences?.intent ?? '' : ''); setFallbackGoal(baseGoals[next][0][0]); setGenre(''); setArtistType('')
+          }}>
+            {targetKeys.map(value => <option value={value} key={value}>{t(lang, targetLabels[value])}</option>)}
+          </select></label>
+          {festivalTarget && <p className="sd-note">{t(lang, ['Festivalurile sunt în catalogul documentat, nu în căutarea de membri sau online.', 'Festivals are in the documented catalog, not in member or online search.'])}</p>}
+          <label>{t(lang, ['Obiectiv', 'Goal'])}{requesterRole
+            ? <select aria-label={t(lang, ['Obiectiv', 'Goal'])} required={!profileGoal} value={intent} onChange={event => { clear(); setIntent(event.target.value as Objective | '') }}>
+              <option value="">{profileGoal ? t(lang, goals.find(([key]) => key === profileGoal) ?? [profileGoal, profileGoal]) : t(lang, ['Alege un obiectiv', 'Choose a goal'])}</option>
+              {allowedIntents.map(value => <option value={value} key={value}>{t(lang, objectives[value].label)}</option>)}
+            </select>
+            : <select aria-label={t(lang, ['Obiectiv', 'Goal'])} value={fallbackGoal} onChange={event => { clear(); setFallbackGoal(event.target.value) }}>
+              {baseGoals[target].map(([value, label]) => <option value={value} key={value}>{t(lang, label)}</option>)}
+            </select>}
+          </label>
+  </div>
   return <section aria-label={t(lang, ['Potriviri', 'Matches'])}>
     {briefOutlet && auth && mode === 'catalog' && !festivalTarget && preferences && preferences.intent === intent
       && target === objective?.target && category === preferences.category && city.trim() === preferences.city && !artistType && !genre
@@ -251,32 +289,29 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
       <aside className="sd-panel sd-filters">
         <h2>{t(lang, ['Filtre pentru potriviri', 'Match filters'])}</h2>
         <form className="sd-stack" onSubmit={submitSearch}>
-          {!preferences && <label>{t(lang, ['Cauți ca', 'Searching as'])}<select aria-label={t(lang, ['Cauți ca', 'Searching as'])} value={requesterRole} onChange={event => {
+          {!preferences && !profile?.role && <label>{t(lang, ['Cauți ca', 'Searching as'])}<select aria-label={t(lang, ['Cauți ca', 'Searching as'])} value={requesterRole} onChange={event => {
             clear(); setRequesterRole(event.target.value as AccountRole | ''); setIntent('')
           }}>
-            <option value="">{t(lang, ['Fără personalizare', 'Without personalization'])}</option>
+            <option value="">{t(lang, ['Niciun rol selectat', 'No role selected'])}</option>
             {targetKeys.map(value => <option value={value} key={value}>{t(lang, accountRoles[value])}</option>)}
           </select></label>}
-          <label>{t(lang, ['Rolul partenerului', 'Partner role'])}<select aria-label={t(lang, ['Rolul partenerului', 'Partner role'])} value={target} onChange={event => {
-            const next = event.target.value as Target
-            clear(); setTarget(next); setIntent(''); setFallbackGoal(baseGoals[next][0][0]); setGenre(''); setArtistType('')
-          }}>
-            {targetKeys.map(value => <option value={value} key={value}>{t(lang, targetLabels[value])}</option>)}
-          </select></label>
-          {festivalTarget && <p className="sd-note">{t(lang, ['Festivalurile sunt în catalogul documentat, nu în căutarea de membri sau online.', 'Festivals are in the documented catalog, not in member or online search.'])}</p>}
+          {(preferences || profile) && <p className="sd-note sd-filter-context">
+            <b>{preferences ? t(lang, ['Din preferințele salvate', 'From your saved preferences']) : t(lang, ['Din profilul tău', 'From your profile'])}</b>
+            {requesterRole && ' · ' + t(lang, accountRoles[requesterRole])}
+            {preferences && ' · ' + t(lang, targetLabels[target])}
+            {preferences && intent && ' · ' + t(lang, objectives[intent].label)}
+          </p>}
+          {!preferences && primaryFilters}
+
+          <details className="sd-more-filters" open={mode === 'live' && !category && !!(online || grounded) || undefined}>
+            <summary>{preferences ? t(lang, ['Modifică filtrele', 'Edit search filters']) : t(lang, ['Filtre opționale', 'Optional filters'])}</summary>
+            <div className="sd-stack">
+              {preferences && primaryFilters}
+
           <label>{t(lang, ['Domeniu', 'Industry'])}<select value={category} onChange={event => { clear(); setCategory(event.target.value) }}>
             <option value="">{t(lang, mode === 'catalog' || festivalTarget ? ['Oricare', 'Any'] : ['Alege o nișă', 'Choose an industry'])}</option>
             {categories.map(pair => <option value={pair[0]} key={pair[0]}>{t(lang, pair)}</option>)}
           </select></label>
-          <label>{t(lang, ['Obiectiv', 'Goal'])}{requesterRole
-            ? <select aria-label={t(lang, ['Obiectiv', 'Goal'])} required value={intent} onChange={event => { clear(); setIntent(event.target.value as Objective | '') }}>
-              <option value="">{t(lang, ['Alege un obiectiv', 'Choose a goal'])}</option>
-              {allowedIntents.map(value => <option value={value} key={value}>{t(lang, objectives[value].label)}</option>)}
-            </select>
-            : <select aria-label={t(lang, ['Obiectiv', 'Goal'])} value={fallbackGoal} onChange={event => { clear(); setFallbackGoal(event.target.value) }}>
-              {baseGoals[target].map(([value, label]) => <option value={value} key={value}>{t(lang, label)}</option>)}
-            </select>}
-          </label>
           {!festivalTarget && <label>{t(lang, role === 'artist' ? ['Gen', 'Genre'] : role === 'creator' ? ['Format', 'Format'] : ['Interes', 'Interest'])}
             <select value={genre} onChange={event => { clear(); setGenre(event.target.value) }}>
               <option value="">{t(lang, ['Oricare', 'Any'])}</option>
@@ -291,6 +326,8 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
           {(mode === 'catalog' || festivalTarget) && <label>{t(lang, ['Oraș preferat', 'Preferred city'])}
             <input maxLength={cityLimit} value={city} onChange={event => { clear(); setCity(event.target.value) }} />
           </label>}
+            </div>
+          </details>
           {mode === 'live' && !festivalTarget && auth && grounded && <>
             <p className="sd-note">{t(lang, ['Gemini · Google Search pentru profesioniști 18+. Căutarea poate genera costuri API.', 'Gemini · Google Search for professionals aged 18+. API charges may apply.'])}</p>
             <button type="button" className="sd-action sd-primary" onClick={() => void search(false, true)} disabled={pending || !goal || !category}>
@@ -318,7 +355,7 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
         {pending && !rows && <div className="sd-slide-loading" aria-hidden />}
         {pending && <p role="status">{t(lang, ['Se caută potriviri…', 'Finding matches…'])}</p>}
         {error && <p role="alert">{t(lang, copy[error])}</p>}
-        {!rows && !pending && !error && mode === 'catalog' && auth && <p className="sd-note">{t(lang, ['Alege filtrele și caută în catalog.', 'Choose filters and search the catalog.'])}</p>}
+        {!rows && !pending && !error && mode === 'catalog' && auth && <p className="sd-note">{t(lang, goal ? ['Pornește căutarea cu opțiunile de mai sus.', 'Start the search with the options above.'] : ['Alege un obiectiv ca să cauți în catalog.', 'Choose a goal to search the catalog.'])}</p>}
         {webResult && !web && <p role="status">{t(lang, ['Caută din nou pentru un raport în română.', 'Search again for an English report.'])}</p>}
         {web && <ResearchSources result={web.result} cards={!!web.cards?.length} />}
         {!web && rows?.length === 0 && <p role="status">{t(lang, ['Nu am găsit potriviri cu aceste filtre.', 'No matches for these filters.'])}</p>}

@@ -204,3 +204,8 @@
   .sd-discover .sd-modes button { line-height: 1.25; font-size: .79rem; }
   .sd .sd-action, .sd :is(input:not([type=checkbox]), select, textarea) { min-height: 44px; }
 }
+
+.sd .sd-filter-context { margin: 0; }
+.sd .sd-more-filters { border: 1px solid var(--sd-line); border-radius: 12px; }
+.sd .sd-more-filters summary { padding: .7rem .8rem; cursor: pointer; min-height: 44px; font-size: .85rem; }
+.sd .sd-more-filters > .sd-stack { margin: 0 .8rem .8rem; }

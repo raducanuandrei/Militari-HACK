@@ -103,7 +103,8 @@ async function assertAboveFold(page, action) {
     assert.match(await results.getByRole('button').first().innerText(), /ARTmania/);
     assert.ok(await results.evaluate(element => element === document.activeElement));
     await button('View results').waitFor();
-    await page.locator('.sd-report [data-discover-action-slot]').waitFor();
+    await results.getByRole('button', { name: /ARTmania/ }).click();
+    await page.locator('.sd-report [data-discover-action-slot]').waitFor({state: 'attached'});
     assert.equal(await button('Prepare a message').count(), 0);
     assert.equal(await page.getByLabel('Draft for the organiser').count(), 0);
     await page.getByLabel('Preferred city', { exact: true }).fill('Cluj');
@@ -116,6 +117,7 @@ async function assertAboveFold(page, action) {
     assert.equal(await page.getByLabel('Preferred city', { exact: true }).inputValue(), 'Cluj');
     assert.deepEqual(artist.searches, []);
     await artist.page.getByRole('button', { name: 'Matches', exact: true }).click();
+    await artist.page.getByText('Edit search filters', { exact: true }).click();
     await artist.page.getByRole('combobox', { name: 'Goal', exact: true }).selectOption('artist_new_markets');
     await artist.button('Search the festival catalog').click();
     const carried = artist.page.locator('[data-festival-brief]');
@@ -144,6 +146,10 @@ async function assertAboveFold(page, action) {
     await festival.button('Caută potriviri').waitFor();
     assert.deepEqual(festival.signIns, [{mode: 'login', lang: 'ro'}]);
     assert.deepEqual(festival.searches, []);
+    assert.equal(await guest.getByRole('combobox', {name: 'Cauți ca'}).count(), 0);
+    assert.ok(!(await guest.locator('.sd-more-filters').evaluate(el => el.open)));
+    assert.match(await guest.locator('.sd-filter-context').innerText(), /Din preferințele salvate.*Festival.*Caut sponsori/);
+    await guest.getByText('Modifică filtrele', {exact: true}).click();
     assert.equal(await guest.getByLabel('Rolul partenerului').inputValue(), 'brand');
     assert.equal(await guest.getByRole('combobox', {name: /Domeniu/}).inputValue(), '');
     assert.equal(await guest.getByRole('combobox', {name: /Obiectiv/}).inputValue(), 'find_sponsors');

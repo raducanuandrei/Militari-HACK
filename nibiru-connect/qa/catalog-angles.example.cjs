@@ -28,6 +28,7 @@ if (!/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !sessions || !executablePath
       await page.goto(origin + '/#discover')
       await button('Potriviri', 'Matches').click()
       const filters = page.locator('.sd-filters')
+      await filters.locator('.sd-more-filters summary').click()
       const target = filters.getByRole('combobox', { name: select('Rolul partenerului', 'Partner role') })
       const requester = filters.getByRole('combobox', { name: select('Cauți ca', 'Searching as') })
       const goal = filters.getByRole('combobox', { name: select('Obiectiv', 'Goal') })

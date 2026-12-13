@@ -20,6 +20,7 @@ if (!/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !sessions || !executablePath
     await page.goto(origin + '/#discover')
     await page.getByRole('button', { name: 'Matches', exact: true }).click()
     await page.getByRole('combobox', { name: 'Partner role' }).selectOption('brand')
+    await page.locator('.sd-more-filters summary').click()
     await page.getByRole('combobox', { name: 'Industry' }).selectOption('')
     await page.getByRole('button', { name: 'Find matches', exact: true }).click()
     const photo = page.locator('.sd-slide-photo')
