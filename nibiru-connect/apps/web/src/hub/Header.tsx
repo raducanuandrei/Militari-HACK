@@ -1,6 +1,5 @@
 import { useContext, useState } from 'react'
 import {
-  AudioLines,
   Bell,
   MessagesSquare,
   ChartNoAxesColumn,
@@ -14,6 +13,7 @@ import { pages, type Account, type Panel, norm, ranking } from './model'
 import { Contacts } from '../connect/useConnect'
 import { Modal, Badge } from './Common'
 import { demoDataset } from '../data/demo/dataset'
+import { SynqMark } from '../components/SynqMark'
 const icons = {
   home: LayoutDashboard,
   connect: MessagesSquare,
@@ -56,10 +56,7 @@ export function Header({
   return (
     <header className="topbar apphead">
       <div className="headrow">
-        <span className="logo">
-          <AudioLines />
-          Nibiru Sync
-        </span>
+        <span className="logo"><SynqMark /></span>
         <span className="demo-pill">{demoDataset.label}</span>
         <button
           className="searchbox"

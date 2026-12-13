@@ -1,0 +1,12 @@
+.synq-brand-lockup {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+
+@media (max-width: 420px) {
+  .synq-brand-lockup {
+    width: 96px;
+    height: 33px;
+  }
+}

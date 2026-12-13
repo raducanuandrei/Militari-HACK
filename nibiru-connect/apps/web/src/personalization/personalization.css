@@ -29,14 +29,19 @@
 .synq-choice[aria-pressed='true'] { background: var(--violet-surface); }
 .synq-choice:focus-visible,
 .synq-optional input:focus-visible,
+.synq-pref-target select:focus-visible,
 .synq-auth-actions button:focus-visible {
   outline: 2px solid var(--violet-bright);
   outline-offset: 3px;
 }
 .synq-optional fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .synq-optional legend,
+.synq-pref-label,
+.synq-pref-target,
 .synq-optional label { color: var(--text-muted); font-weight: 600; font-size: .84rem; }
+.synq-pref-target,
 .synq-optional label { display: grid; gap: 5px; }
+.synq-pref-target select,
 .synq-optional input {
   min-width: 0;
   width: 100%;

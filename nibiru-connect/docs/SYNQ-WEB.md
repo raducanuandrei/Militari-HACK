@@ -88,3 +88,7 @@ ramuri produc preview-uri separate. Directorul de build este `nibiru-connect/`,
 cu FastAPI și buildul web Vite. Producția folosește secretele ei de Auth0 și Turso
 din Vercel, nu din Git. Schimbările din preview ajung live numai dacă sunt
 integrate în `main` și buildul de producție reușește.
+
+### Cercetare comparativă pentru artiști
+
+Vezi [planul de cercetare și verificare a surselor](MATCH-RESEARCH.md).

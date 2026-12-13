@@ -59,7 +59,7 @@ async function run() {
       for (let i = 0; i < 2; i++) {
         await rows.nth(i).click()
         const report = page.getByRole('complementary', { name: en ? 'Partner report' : 'Raportul partenerului' })
-        const rationale = report.getByText(en ? /why .*match.*brief/i : /de ce se potrivește cu brief-ul/i).first()
+        const rationale = report.getByText(en ? /why .*match.*brief|why they could fit/i : /de ce se potrivește cu brief-ul|de ce s-ar potrivi/i).first()
         await rationale.waitFor()
         const reasonBlock = rationale.locator('xpath=..')
         explanations.push(await reasonBlock.innerText())

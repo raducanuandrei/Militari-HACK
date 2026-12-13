@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { pick, type Language } from '../discover/model'
-import { ObjectiveChoices, OptionalFilters, RoleChoices } from './PreferenceFields'
-import type { AccountRole, Objective, Preferences } from './model'
+import { ObjectiveChoices, OptionalFilters, PartnerRoleSelect, RoleChoices } from './PreferenceFields'
+import { objectives, type AccountRole, type Objective, type Preferences, type Target } from './model'
 
 export function PreferenceEditor({ language, initial, save, cancel, allowClear = true, submitDisabled = false, submitLabel }: {
   language: Language
@@ -13,6 +13,7 @@ export function PreferenceEditor({ language, initial, save, cancel, allowClear =
   submitLabel?: string
 }) {
   const [role, setRole] = useState<AccountRole | ''>(initial?.role ?? '')
+  const [target, setTarget] = useState<Target | ''>(initial ? objectives[initial.intent].target : '')
   const [intent, setIntent] = useState<Objective | ''>(initial?.intent ?? '')
   const [category, setCategory] = useState(initial?.category ?? '')
   const [city, setCity] = useState(initial?.city ?? '')
@@ -31,9 +32,12 @@ export function PreferenceEditor({ language, initial, save, cancel, allowClear =
     if (!busy && !submitDisabled && role && intent) void submit({ role, intent, category, city: city.trim() })
   }}>
     <RoleChoices language={language} value={role} change={next => {
-      if (next !== role) { setRole(next); setIntent('') }
+      if (next !== role) { setRole(next); setTarget(''); setIntent('') }
     }} />
-    {role && <ObjectiveChoices language={language} role={role} value={intent} change={setIntent} />}
+    {role && <PartnerRoleSelect language={language} value={target} change={next => {
+      if (next !== target) { setTarget(next); setIntent('') }
+    }} />}
+    {role && <ObjectiveChoices language={language} role={role} target={target} value={intent} change={setIntent} />}
     {role && <OptionalFilters language={language} category={category} city={city}
       changeCategory={setCategory} changeCity={setCity} />}
     <div className="synq-pref-actions">
