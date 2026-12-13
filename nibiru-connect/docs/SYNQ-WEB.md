@@ -82,12 +82,17 @@ Pentru fluxul demonstrativ fără autentificare, pornește fixture-ul cu `SYNQ_T
 
 ### Publicare automată
 
-Proiectul Vercel `nibiru-sync-preview` urmărește `main` pentru
-[site-ul live](https://nibiru-sync-preview.vercel.app/). Push-urile către celelalte
-ramuri produc preview-uri separate. Directorul de build este `nibiru-connect/`,
-cu FastAPI și buildul web Vite. Producția folosește secretele ei de Auth0 și Turso
-din Vercel, nu din Git. Schimbările din preview ajung live numai dacă sunt
-integrate în `main` și buildul de producție reușește.
+Proiectul Vercel `nibiru-sync-preview` urmărește `feat/synq-radu-web` pentru
+[site-ul live](https://nibiru-sync-preview.vercel.app/). Lucrăm exclusiv pe
+această ramură pentru iterațiile noi. `main` rămâne punctul comun de referință
+și nu mai declanșează publicarea live pe acest proiect.
+
+Directorul de build este `nibiru-connect/`, cu FastAPI și buildul web Vite.
+Producția folosește secretele ei de Auth0 și Turso din Vercel, nu din Git.
+Verificăm local și în browser înainte de push; după build verificăm și adresa
+live. Nu experimentăm cu datele, plățile sau conturile utilizatorilor reali.
+
+Vezi [planul de îmbunătățire SYNQ](SYNQ-IMPROVEMENT.md).
 
 ### Cercetare comparativă pentru artiști
 
