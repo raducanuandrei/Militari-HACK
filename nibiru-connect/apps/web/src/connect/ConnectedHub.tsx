@@ -3,6 +3,8 @@ import { messageStarter, type Preferences } from '../personalization/model'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { ArrowLeft, FileText, Info, MessageCircle, RefreshCw, Search, Send } from 'lucide-react'
 import { ConnectedDeal } from './ConnectedDeal'
+import { practiceInbox } from '../discover/practiceDeal'
+import type { PracticeIdentity } from '../discover/practicePartners'
 import {
   acceptedSnapshot, connectRequest, eur, getDeal, getInbox, isTransientRefresh, lostConnectAccess, normalizeSearch, offerSummary, offerTurn,
   type ConnectedInbox, type ConnectedLanguage, type ConnectedThread, type DealState,
@@ -55,8 +57,9 @@ function useAuthenticatedInbox() {
   return { state, error, busy, generation, invalidate, refresh: () => refresh(n => n + 1) }
 }
 
-export function ConnectedHub({ language, activeThreadId, goToDossiers, preferences }: {
+export function ConnectedHub({ language, activeThreadId, goToDossiers, preferences, viewerId, onPractice }: {
   language: ConnectedLanguage; activeThreadId?: string; goToDossiers?: () => void; preferences?: Preferences | null
+  viewerId?: string; onPractice?: (demo: PracticeIdentity) => void
 }) {
   const t = (ro: string, en: string) => language === 'ro' ? ro : en
   const inbox = useAuthenticatedInbox()
@@ -72,6 +75,9 @@ export function ConnectedHub({ language, activeThreadId, goToDossiers, preferenc
   const filtered = threads.filter(thread =>
     (!direction || (thread.received ? 'in' : 'out') === direction)
       && normalizeSearch([threadLabel(thread, language), ...thread.messages.map(m => m.text)].join(' ')).includes(normalizeSearch(query)))
+  const demos = viewerId && onPractice ? practiceInbox(viewerId, language) : []
+  const visibleDemos = direction ? [] : demos.filter(row =>
+    normalizeSearch(row.demo.member.name + ' Demo ' + row.preview).includes(normalizeSearch(query)))
   const active = explicit === null ? filtered[0] : threads.find(e => e.threadId === explicit) ?? filtered[0]
   const opened = explicit != null && active?.threadId === explicit
   const drawerOpen = drawer?.requested === activeThreadId && drawer?.thread === active?.threadId && Boolean(active)
@@ -101,7 +107,7 @@ export function ConnectedHub({ language, activeThreadId, goToDossiers, preferenc
           value={query} onChange={event => setQuery(event.target.value)} placeholder={t('Nume sau mesaj', 'Name or message')}
           aria-label={t('Caută în mesaje', 'Search messages')} /></label>
         <select value={direction} onChange={event => setDirection(event.target.value)} aria-label={t('Tipul conversației', 'Chat type')}>
-          <option value="">{t('Toate conversațiile', 'All chats')} ({threads.length})</option>
+          <option value="">{t('Toate conversațiile', 'All chats')} ({threads.length + demos.length})</option>
           <option value="in">{t('Cereri primite', 'Incoming inquiries')}</option>
           <option value="out">{t('Cereri trimise', 'Outgoing inquiries')}</option>
         </select>
@@ -112,9 +118,9 @@ export function ConnectedHub({ language, activeThreadId, goToDossiers, preferenc
       {inbox.error && <p role="alert">{t('Conversațiile nu pot fi încărcate. Verifică sesiunea și încearcă din nou.',
         'Could not load your chats. Check your session and try again.')}</p>}
       {!inbox.state && inbox.busy && <p role="status">{t('Încărcăm conversațiile…', 'Loading chats…')}</p>}
-      {inbox.state && !threads.length && <p>{t('Alege un profil listat din Descoperă și trimite un mesaj.',
+      {inbox.state && !threads.length && !visibleDemos.length && !query && !direction && <p>{t('Alege un profil listat din Descoperă și trimite un mesaj.',
         'Choose a listed profile in Discover and send a message.')}</p>}
-      {!!threads.length && !filtered.length && <p>{t('Nicio conversație cu aceste filtre.', 'No chats match these filters.')}</p>}
+      {!!(threads.length || demos.length || query) && !filtered.length && !visibleDemos.length && <p>{t('Nicio conversație cu aceste filtre.', 'No chats match these filters.')}</p>}
       {filtered.map(thread => {
         const last = thread.messages.at(-1)
         const name = threadLabel(thread, language)
@@ -127,6 +133,16 @@ export function ConnectedHub({ language, activeThreadId, goToDossiers, preferenc
           </span>
         </button>
       })}
+      {!!visibleDemos.length && <div role="group" aria-label={t('Conversații demo', 'Demo chats')} className="synq-c-demo-list">
+        <p className="synq-c-kicker">{t('Conversații demo', 'Demo chats')}</p>
+        {visibleDemos.map(({ demo, preview, status }) => <button type="button" className="thread" key={demo.profile.key} onClick={() => onPractice?.(demo)}>
+          <span className="synq-c-avatar" aria-hidden>{demo.member.name.slice(0, 2).toLocaleUpperCase()}</span>
+          <span><b>{demo.member.name}</b><small>Demo{status === 'counter'
+            ? t(' · Contraofertă', ' · Counteroffer') : status === 'accepted'
+              ? t(' · Ofertă agreată', ' · Offer accepted') : status === 'draft'
+                ? t(' · Ciornă contract', ' · Contract draft') : ''}</small>{preview && <span>{preview}</span>}</span>
+        </button>)}
+      </div>}
     </aside>
     {active && inbox.state ? <ThreadWorkspace
       key={inbox.state.viewer + ':' + active.threadId}

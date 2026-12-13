@@ -40,11 +40,11 @@ function printDraft(draft: Draft, report: (status: string) => void, errorMessage
   document.querySelectorAll('.contract-print-frame').forEach(node => node.remove())
   document.body.append(iframe)
 }
-export function ContractPreview({input,language,close,practice}: {input: DraftInput; language: ConnectedLanguage; close: () => void; practice?: { kind: ContractKind; admin: Admin }}) {
+export function ContractPreview({input,language,close,practice}: {input: DraftInput; language: ConnectedLanguage; close: () => void; practice?: { kind: ContractKind; admin: Admin; payment?: string; changes?: string; generated?: boolean; onGenerate?: () => void }}) {
   const t = (ro:string,en:string) => language === 'ro' ? ro : en
   const [kind,select] = useState<ContractKind | ''>(practice?.kind ?? '')
   const [admin, setAdmin] = useState<Admin>(practice?.admin ?? {})
-  const [preview, setPreview] = useState(false)
+  const [preview, setPreview] = useState(practice?.generated ?? false)
   const [status, report] = useState('')
   const [busy, setBusy] = useState(false)
   const stepHeading = useRef<HTMLHeadingElement>(null)
@@ -57,7 +57,11 @@ export function ContractPreview({input,language,close,practice}: {input: DraftIn
   }, [preview])
   const draft = kind && preview ? makeDraft(input, kind, admin) : null
   const agreedTerms = input.versions.find(version => version.version === input.acceptedVersion)?.terms
-  if (draft && practice) draft.title = 'DEMO · ' + draft.title
+  if (draft && practice) {
+    draft.title = 'DEMO · ' + draft.title
+    if (practice.payment) draft.sections[3].splice(2, 0, 'Etape de plată: ' + practice.payment)
+    if (practice.changes) draft.sections[2].push('Modificări și anulare: ' + practice.changes)
+  }
   const roleA = kind ? t(types[kind].roles[0], partyNames[kind][0]) : ''
   const roleB = kind ? t(types[kind].roles[1], partyNames[kind][1]) : ''
   const unresolved = [
@@ -88,6 +92,7 @@ export function ContractPreview({input,language,close,practice}: {input: DraftIn
     if (!kind) return
     report('')
     moveFocus.current = true
+    practice?.onGenerate?.()
     setPreview(true)
   }
   const word = async () => {
@@ -118,14 +123,14 @@ export function ContractPreview({input,language,close,practice}: {input: DraftIn
       {!draft ? <form className="contract-guide" onSubmit={showDraft}>
         <h3 ref={stepHeading} tabIndex={-1}>{t('1 din 2 · Date pentru ciornă', '1 of 2 · Draft details')}</h3>
         <label className="contract-kind">{t('Ce tip de colaborare este?', 'What kind of partnership is this?')}
-          <select required value={kind} onChange={event => {
+          <select required disabled={Boolean(practice)} value={kind} onChange={event => {
             const value = event.target.value
             if (!value || Object.hasOwn(types,value)) {
               select(value as ContractKind | '')
               setAdmin(last => ({ number: last.number, issued: last.issued }))
               report('')
             }
-          }} aria-describedby={admin.a || admin.b ? 'contract-kind-note' : undefined}>
+          }} aria-describedby={!practice && (admin.a || admin.b) ? 'contract-kind-note' : undefined}>
             <option value="">{t('Alege tipul colaborării', 'Choose the partnership type')}</option>
             <option value="brand-brand">Brand ↔ Brand</option>
             <option value="brand-creator">{t('Brand ↔ Creator de conținut','Brand ↔ Content creator')}</option>
@@ -134,7 +139,7 @@ export function ContractPreview({input,language,close,practice}: {input: DraftIn
             <option value="artist-festival">Artist ↔ Festival</option>
           </select>
         </label>
-        {(admin.a || admin.b) && <small id="contract-kind-note">
+        {!practice && (admin.a || admin.b) && <small id="contract-kind-note">
           {t('Dacă schimbi tipul, datele părților se vor goli.', 'Changing the type clears the party details.')}
         </small>}
         {kind && <>
@@ -153,6 +158,7 @@ export function ContractPreview({input,language,close,practice}: {input: DraftIn
         <small>{t('Poți lăsa câmpurile necompletate: rămân marcate în ciornă. Datele nu se salvează și nu se trimit către SYNQ.',
           'You can leave fields blank: the draft marks them as incomplete. Details are not saved or sent to SYNQ.')}</small>
         <div className="contract-export">
+          {practice && <small>{t('În conversație rămân doar termenii agreați, fără datele administrative completate aici.', 'Only the agreed terms stay in the demo chat, not the administrative details entered here.')}</small>}
           <button type="submit" className="btn btn--primary" disabled={!kind}><FileText size={17} aria-hidden />
             {t('Generează ciorna', 'Generate draft')}</button>
         </div>

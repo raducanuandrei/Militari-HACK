@@ -3,12 +3,15 @@ import { MessageCircle } from 'lucide-react'
 import type { PracticeIdentity } from './practicePartners'
 import type { Partner } from './matchData'
 import { pick, request, type Language } from './model'
+import { practiceHasHistory } from './practiceDeal'
 
 export function PracticeAction({ demo, lang, start }: {
   demo: PracticeIdentity; lang: Language; start: (demo: PracticeIdentity) => void
 }) {
   return <button type="button" className="sd-action sd-primary" onClick={() => start(demo)}>
-    <MessageCircle size={16} aria-hidden />{pick(lang, ['Negociază · Demo', 'Negotiate · Demo'])}
+    <MessageCircle size={16} aria-hidden />{practiceHasHistory(demo)
+      ? pick(lang, ['Continuă negocierea · Demo', 'Continue negotiation · Demo'])
+      : pick(lang, ['Negociază · Demo', 'Negotiate · Demo'])}
   </button>
 }
 

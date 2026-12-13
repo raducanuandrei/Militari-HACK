@@ -22,6 +22,8 @@
 }
 .synq-connected .connectFilters { padding: clamp(12px, 1.65vw, 23px); }
 .synq-c-kicker { color: var(--lavender); letter-spacing: .14em; font-weight: 720; font-size: .68rem; margin: 0 0 7px; }
+.synq-c-demo-list { border-top: 1px solid var(--line); margin-top: 8px; }
+.synq-c-demo-list > .synq-c-kicker { padding: 14px 16px 3px; }
 .synq-connected .connectFilters h2 { margin: 0 0 14px; }
 .synq-connected .synq-c-refresh { margin-top: 7px; font-size: 13px; }
 .synq-connected .synq-c-offline {

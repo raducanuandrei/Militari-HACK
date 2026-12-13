@@ -26,3 +26,17 @@
 @media(max-width:680px) { .sd-practice-columns { grid-template-columns:minmax(0,1fr); } .sd-practice-log { max-height:21dvh; } }
 .sd :is(.sd-slide-photo, .sd-avatar, .sd-cover) img[src$="/synq-editorial-stage.webp"],
 .sd .sd-avatar[src$="/synq-editorial-stage.webp"] {object-position:90% center;}
+.sd.sd-practice-host {display:contents}
+.sd-practice-log { grid-template-columns:minmax(0,1fr); max-height:clamp(280px,48dvh,520px); }
+.sd-practice-log > div { min-width:0; overflow-wrap:anywhere; }
+.sd-practice-log summary { padding:8px 0; cursor:pointer; font-size:13px; font-weight:650; color:var(--focus); }
+.sd-practice-log details[open] { border-top: 1px solid var(--line); margin-top:8px; }
+.sd-practice-log .sd-action {margin-top:8px;}
+.sd-practice .sd-practice-extra {display:grid; gap:3px; margin:0;}
+.sd-practice .sd-practice-extra dt {font-size:12px; color:var(--text-muted); font-weight:650;}
+.sd-practice .sd-practice-extra dd {margin:0 0 4px; white-space:pre-wrap; font-size:14px;}
+.sd-practice :is(dt,dd) {overflow-wrap:anywhere; min-width:0;}
+.sd .sd-practice select {font-size:16px; min-height:44px;}
+.sd-practice-columns form.sd-stack {grid-template-columns:minmax(0,1fr);}
+.sd-practice-columns form.sd-stack label {min-width:0;}
+@media(max-width:680px) { .sd-practice-log { max-height:clamp(180px,30dvh,300px); } }

@@ -6,6 +6,8 @@ import type { Preset } from './billing/api'
 import { ConnectedHub } from './connect/ConnectedHub'
 import { ConnectedDossiers } from './ConnectedDossiers'
 import { MemberDiscover, MemberProfile } from './discover/MemberDiscover'
+import { PracticeDialog } from './discover/PracticeDialog'
+import type { PracticeIdentity } from './discover/practicePartners'
 import { ListingInvitation } from './discover/ListingInvitation'
 import { PreferenceEditor } from './personalization/PreferenceEditor'
 import { PreferenceSummary } from './personalization/PreferenceFields'
@@ -48,6 +50,7 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const previous = useRef(route)
   const [activeThreadId, setActiveThreadId] = useState<string>()
+  const [practice, setPractice] = useState<PracticeIdentity>()
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState(false)
   const [briefOutlet, setBriefOutlet] = useState<HTMLSpanElement | null>(null)
@@ -155,11 +158,11 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
             setFilterVersion(version => version + 1)
           }} />}
         {view === 'discover' && (data || failed) && <MemberDiscover key={filterVersion + ':' + (preferences?.intent ?? '')}
-          auth lang={language} briefOutlet={briefOutlet} preferences={preferences} savePreferences={saveAsDefault} onConversation={threadId => {
+          auth lang={language} briefOutlet={briefOutlet} preferences={preferences} savePreferences={saveAsDefault} onPractice={setPractice} onConversation={threadId => {
             setActiveThreadId(threadId)
             navigate('connect')
           }} />}
-        {view === 'connect' && <ConnectedHub language={language} activeThreadId={activeThreadId} preferences={preferences} goToDossiers={() => navigate('campaigns')} />}
+        {view === 'connect' && <ConnectedHub language={language} activeThreadId={activeThreadId} preferences={preferences} viewerId={data?.viewer} onPractice={setPractice} goToDossiers={() => navigate('campaigns')} />}
         {view === 'profile' && (data || failed) && <MemberProfile auth lang={language} initialName={profile.name} initialRole={data?.preferences?.role} focusListing={route === 'profile/listing'} preferencesPanel={preferencePanel} />}
         {view === 'campaigns' && <ConnectedDossiers language={language} onOpenThread={threadId => {
           setActiveThreadId(threadId)
@@ -167,6 +170,7 @@ export function ConnectedWorkspace({ profile }: { profile: Profile }) {
         }} />}
       </main>
     </div>
+    {practice && <PracticeDialog demo={practice} viewerId={data?.viewer} lang={language} close={() => setPractice(undefined)} />}
     {profile.listingInvitationPending && <ListingInvitation lang={language} home={view === 'discover'} customize={() => navigate('profile/listing')} />}
   </div>
 }
