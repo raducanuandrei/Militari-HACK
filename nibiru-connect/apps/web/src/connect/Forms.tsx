@@ -1,10 +1,8 @@
 import { portable } from '../runtime'
 import { useState } from 'react'
 import { Modal } from '../hub/Common'
-import { download } from '../hub/model'
 import { assess, revisedSections, latest, type Thread, type Meeting } from './model'
 import { RIGHTS_LABEL, RIGHTS_ORDER, formatEur } from '../engine/pricing'
-import { proposalToMarkdown } from '../engine/proposal'
 import { api, type Hub } from './useConnect'
 import { purposes, tones, template } from './helpers'
 
@@ -239,11 +237,11 @@ export function EmailForm({
       onSubmit={async (e) => {
         e.preventDefault()
         if (
-          !draft.trim() ||
+          !h.auth || !draft.trim() ||
           !confirm(
             'Confirmi trimiterea către ' +
               recipient +
-              ' sau deschiderea aplicației de e-mail dacă SMTP nu este configurat?',
+              '?',
           )
         )
           return
@@ -251,30 +249,11 @@ export function EmailForm({
         info('')
         const text = draft.trim() + '\n\nCampanie: ' + ref
         try {
-          const result = h.auth
-            ? await api<{ status: string }>('/' + t.id + '/email', {
-                recipient,
-                subject,
-                text,
-                attach,
-                verified: true,
-                confirmed: true,
-                version: t.log.length,
-              })
-            : { status: 'mailto' }
-          if (result.status === 'mailto') {
-            if (attach) download('propunere.md', proposalToMarkdown(t.c.proposal))
-            info(
-              'Ciornă locală · trimiterea nu este confirmată.' +
-                (attach ? ' Atașează manual fișierul descărcat.' : ''),
-            )
-            location.href =
-              'mailto:' +
-              recipient +
-              '?subject=' +
-              encodeURIComponent(subject) +
-              '&body=' +
-              encodeURIComponent(text)
+          const result = await api<{ status: string }>('/' + t.id + '/email', {
+            recipient, subject, text, attach, verified: true, confirmed: true, version: t.log.length,
+          })
+          if (result.status !== 'submitted') {
+            info('Trimiterea nu este disponibilă. Nu s-a deschis nicio aplicație externă.')
           } else {
             info('Preluat de SMTP · livrare neconfirmată.')
             await h.refresh()
@@ -316,14 +295,13 @@ export function EmailForm({
         comercială
       </label>
       <small>
-        Fără SMTP, atașează manual propunerea în aplicația de e-mail.{' '}
-        {h.auth ? '' : 'Offline, această acțiune deschide aplicația reală.'}
+        {h.auth ? 'Trimiterea se face din aplicație, dacă serverul de email este activ.' : 'În demo nu se trimit emailuri.'}
       </small>
       <div className="line wrap">
         <button type="button" className="btn btn--secondary" onClick={assist}>
           Asistent AI
         </button>
-        <button disabled={busy} className="btn btn--primary">
+        <button disabled={busy || !h.auth} className="btn btn--primary">
           Confirmă trimiterea
         </button>
       </div>

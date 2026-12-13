@@ -15,7 +15,7 @@ import secrets
 import sqlite3
 from time import time
 from contextlib import contextmanager
-from typing import Literal, Protocol
+from typing import Annotated, Callable, Literal, Protocol
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
@@ -27,6 +27,7 @@ from .member_directory import Token
 PREFIX = member_connect.PREFIX + "/invitations"
 TTL = 7 * 86400
 INVITE_COOLDOWN = 72 * 60 * 60
+CatalogKey = Annotated[str, Field(pattern=r"^[a-z0-9-]{3,100}$")]
 
 
 class NotDispatched(Exception):
@@ -57,17 +58,39 @@ class Addressed(Viewer):
         return invite_identity.normalize_address(value)
 
 
+class Proposal(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    subject: str = Field(min_length=1, max_length=160, pattern=r"^[^\r\n]+$")
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class CatalogDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    requestId: Token
+    language: Literal["ro", "en"]
+    proposal: Proposal
+    expectedRecipient: str = Field(max_length=254)
+
+
+class CatalogConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirm: StrictBool
+
+
 class Draft(Addressed):
     requestId: Token
     language: Literal["ro", "en"]
-    terms: Terms
+    terms: Terms | Proposal
 
 
 class Confirmation(Addressed):
     confirm: StrictBool
 
 
-class Claim(Viewer):
+class Claim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    viewer: Token | None = None
     token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
     confirm: StrictBool
 
@@ -82,7 +105,7 @@ def _recipient_keys(address: str) -> tuple[str, str]:
 
 def _viewer(request, response, body=None):
     account, _ = member_connect._context(request, response)
-    if body is not None and body.viewer != account:
+    if body is not None and body.viewer is not None and body.viewer != account:
         raise HTTPException(409, "Check the current account.")
     return account
 
@@ -171,10 +194,17 @@ def _owner_view(db, row, enabled):
     return {"id": row["id"], "status": status, "canSend": enabled and status == "draft" and retry_at is None,
             **({"retryAt": offers._date(retry_at)} if retry_at is not None else {}),
             "expiresAt": offers._date(row["expires"]), "language": row["language"],
-            "preview": _copy(row["language"]), "terms": Terms.model_validate_json(row["terms"])}
+            "preview": _copy(row["language"]), "terms": _content(row["terms"])}
 
 
-def build_router(*, sender: Sender | None = None):
+def _content(raw):
+    import json
+    value = json.loads(raw)
+    return Proposal.model_validate(value) if "subject" in value else Terms.model_validate(value)
+
+
+def build_router(*, sender: Sender | None = None,
+                 catalog_recipient: Callable[[Request, str], str | None] | None = None):
     api = APIRouter(prefix=PREFIX, route_class=offers.PrivateOfferRoute)
 
     def enabled():
@@ -182,7 +212,6 @@ def build_router(*, sender: Sender | None = None):
         return (invite_identity.enabled() and sender is not None and sender.verified is True
                 and re.fullmatch(r"https://[A-Za-z0-9.-]+", sender.origin) is not None)
 
-    @api.post("/draft")
     def draft(body: Draft, request: Request, response: Response):
         owner = _viewer(request, response, body)
         digest, cooldown = _recipient_keys(body.recipient)
@@ -222,7 +251,7 @@ def build_router(*, sender: Sender | None = None):
                                  (viewer, row["id"], digest, int(time())))
             if updated.rowcount != 1:
                 raise _unavailable()
-            return {"id": row["id"], "status": "claimed", "terms": Terms.model_validate_json(row["terms"])}
+            return {"id": row["id"], "status": "claimed", "terms": _content(row["terms"])}
 
     @api.get("/{invitation_id}")
     def detail(invitation_id: Token, request: Request, response: Response):
@@ -234,7 +263,7 @@ def build_router(*, sender: Sender | None = None):
                 raise _unavailable()
             if row["owner"] == viewer:
                 return _owner_view(db, row, enabled())
-            return {"id": row["id"], "status": "claimed", "terms": Terms.model_validate_json(row["terms"])}
+            return {"id": row["id"], "status": "claimed", "terms": _content(row["terms"])}
 
     @api.post("/{invitation_id}/revoke")
     def revoke(invitation_id: Token, body: Viewer, request: Request, response: Response):
@@ -247,7 +276,6 @@ def build_router(*, sender: Sender | None = None):
                        (invitation_id,))
             return _owner_view(db, _owned(db, owner, invitation_id), enabled())
 
-    @api.post("/{invitation_id}/confirm")
     def confirm(invitation_id: Token, body: Confirmation, request: Request, response: Response):
         owner = _viewer(request, response, body)
         if not body.confirm:
@@ -300,6 +328,37 @@ def build_router(*, sender: Sender | None = None):
                 db.execute("""UPDATE synq_private_invites SET status=?, reserved=MAX(reserved,?)
                     WHERE id=? AND status='reserved'""", (status, time(), invitation_id))
             return _owner_view(db, _owned(db, owner, invitation_id), enabled())
+
+    if catalog_recipient is None:
+        api.post("/draft")(draft)
+        api.post("/{invitation_id}/confirm")(confirm)
+    else:
+        def resolve(request, key):
+            address = catalog_recipient(request, key)
+            if not enabled() or not address:
+                raise _unavailable()
+            return address
+
+        @api.get("/catalog/{key}/status")
+        def catalog_status(key: CatalogKey, request: Request, response: Response):
+            _viewer(request, response)
+            address = catalog_recipient(request, key) if enabled() else None
+            return {"available": bool(address), "recipient": address}
+
+        @api.post("/catalog/{key}/draft")
+        def catalog_draft(key: CatalogKey, body: CatalogDraft, request: Request, response: Response):
+            owner = _viewer(request, response)
+            address = resolve(request, key)
+            if address != body.expectedRecipient:
+                raise HTTPException(409, "Review the recipient again.")
+            return draft(Draft(viewer=owner, recipient=address, requestId=body.requestId,
+                               language=body.language, terms=body.proposal), request, response)
+
+        @api.post("/catalog/{key}/{invitation_id}/confirm")
+        def catalog_confirm(key: CatalogKey, invitation_id: Token, body: CatalogConfirmation, request: Request, response: Response):
+            owner = _viewer(request, response)
+            return confirm(invitation_id, Confirmation(viewer=owner, recipient=resolve(request, key),
+                           confirm=body.confirm), request, response)
 
     return api
 

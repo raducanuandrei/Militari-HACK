@@ -16,13 +16,6 @@ export function isInbox(value: string) {
     && /^[a-zA-Z0-9._+-]{1,64}@[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*\.[a-zA-Z]{2,63}$/.test(value)
 }
 
-export function mailto({ to, subject, message }: CollaborationDraft) {
-  const address = to.trim()
-  if ((address && !isInbox(address)) || /\p{Cc}/u.test(subject)) return null
-  return 'mailto:' + address + '?subject=' + encodeURIComponent(subject) +
-    '&body=' + encodeURIComponent(message.replace(/\r?\n/g, '\r\n'))
-}
-
 // Display names are editable. Never copy a contact, currency or multiline brief
 // embedded in one into a draft. The user can fill missing names in the editor.
 function label(value: string | undefined, lang: Language, fallback: Pair) {

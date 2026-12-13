@@ -356,7 +356,7 @@ export function Matches({ auth, lang, preferences, savePreferences, onFestivalCa
           {comparison && <ResearchComparison comparison={comparison} lang={lang} />}
           {compareRows.map(row => <MatchReport key={row.id} raw={row} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} compact />)}
         </div> : selected ? <>
-          <MatchReport onPractice={onPractice} raw={selected} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} onConversation={onConversation} />
+          <MatchReport auth={auth} onPractice={onPractice} raw={selected} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} onConversation={onConversation} />
           {mode === 'catalog' && !selected.demo && category &&
             <GroundedResearch key={queryKey + selected.id} lang={lang} enabled={grounded} payload={{ ...webQuery, partnerName: selected.name }} />}
         </> : <p className="sd-note">{t(lang, ['Alege un rezultat pentru raport și surse.', 'Select a result to see its report and sources.'])}</p>}
@@ -368,7 +368,7 @@ function MatchAvatar({ partner }: { partner: Partner }) {
   return partner.portrait ? <img className="sd-avatar" src={partner.portrait.url} alt="" referrerPolicy="no-referrer" loading="lazy" width={46} height={46}/>
     : <span className="sd-avatar" aria-hidden>{partner.name[0]}</span>
 }
-function MatchReport({ raw, lang, brief, filters, publicSender, compact, onConversation, onPractice }: { onPractice?: (demo: PracticeIdentity) => void; onConversation?: (threadId: string) => void; raw: Partner; lang: Language; brief: ArtistResearchBrief; filters: MatchFilters; publicSender?: string; compact?: boolean }) {
+function MatchReport({ auth, raw, lang, brief, filters, publicSender, compact, onConversation, onPractice }: { auth?: boolean; onPractice?: (demo: PracticeIdentity) => void; onConversation?: (threadId: string) => void; raw: Partner; lang: Language; brief: ArtistResearchBrief; filters: MatchFilters; publicSender?: string; compact?: boolean }) {
   const row = catalogDisplay(raw, lang, filters)
   if (row.grounded) return <PartnerResearch row={row} lang={lang} compact={compact} />
   if (row.demo) return <article className={compact ? 'sd-panel sd-stack' : 'sd-stack'}>
@@ -408,8 +408,8 @@ function MatchReport({ raw, lang, brief, filters, publicSender, compact, onConve
       <div className="sd-stack">{row.evidence.map(item => <a className="sd-link" href={item.url} key={item.url} target="_blank" rel="noreferrer">{item.title}<ArrowUpRight size={16} aria-hidden /></a>)}</div>
     </>}
     {!compact && <>
-      <ResearchInvitation lang={lang} hasContact={!!draft?.to} />
-      {draft && <div className="sd-manual-draft"><CollaborationEmail key={row.id + lang} lang={lang} draft={draft} /></div>}
+      {!draft && <ResearchInvitation lang={lang} />}
+      {draft && <div className="sd-manual-draft"><CollaborationEmail key={row.id + lang} lang={lang} draft={draft} catalogKey={auth && raw.catalogKey === raw.id && !raw.demo && !raw.grounded ? raw.catalogKey : undefined} /></div>}
       <DiscoverActionSlot />
     </>}
   </article>

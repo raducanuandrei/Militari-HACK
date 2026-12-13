@@ -7,9 +7,9 @@ Suma, termenii, mesajele și răspunsul rămân în SYNQ. Linkul intră în apli
 un link public pentru ofertă. Acceptarea invitației nu înseamnă acceptarea ofertei.
 
 Serviciul poate fi testat local cu un transport fals și o bază de date de test.
-Routerul nu este montat în aplicația de producție. Niciun furnizor de email, cont
+Routerul pilot este montat, cu livrarea oprită implicit. Niciun furnizor de email, cont
 personal sau adresă @SYNQ nu este conectat prin acest cod. Flagul de identitate
-nu pornește trimiterea și nu montează ruta.
+nu pornește trimiterea.
 
 ## Verificarea destinatarului în staging
 
@@ -43,3 +43,28 @@ nu pornește trimiterea și nu montează ruta.
   verificat, HTTPS, verificare pentru accesul la dosarul standard, retenție și
   limitare la volum configurate, confirmare explicită per mesaj. Testul real
   necesită aprobarea destinatarului și a textului; testele automate nu trimit mail.
+
+## Pilot din catalog, fără Gmail
+
+Căutarea nu deschide un client de mail. Când pilotul este configurat, editorul
+arată destinatarul (doar pentru citire), propunerea privată și butonul
+**Trimite invitația**. Serverul rezolvă destinatarul din catalog și confirmă că
+nu s-a schimbat după previzualizare. Expeditorul folosește un singur domeniu
+verificat; notificarea trimisă are doar text standard și linkul SYNQ. Nu trimite
+propunerea, atașamente, bugete sau adrese către AI. O invitație pe destinatar și
+expeditor la 72 h; limita persistă în baza de date. Nu există trimitere automată
+la căutare, contact în masă sau reîncercare la rezultat necunoscut.
+
+Config exclusiv server, inițial oprit:
+- `SYNQ_INVITE_MAIL_MODE=resend-pilot`, `SYNQ_INVITE_RESEND_KEY` (cheie cu
+  permisiune doar de trimitere), `SYNQ_INVITE_FROM` (adresă pe domeniul verificat
+  în Resend) și `SYNQ_INVITE_ORIGIN` (originea HTTPS exactă a deploymentului).
+- Variabilele de identitate de mai sus, plus `SYNQ_INVITE_OPERATOR_SUBJECT` și
+  `SYNQ_INVITE_APPROVED_RECIPIENTS` (obiect JSON server-side: ID de catalog →
+  adresă profesională aprobată; nu popula din rezultate Gemini).
+- Folosește o bază persistentă separată pentru staging. Înainte de activare,
+  aprobă textul și inboxul propriu de test și dezactivează trackingul de click.
+  Verifică semnarea domeniului și păstrarea fragmentului după autentificare.
+- Propunerea poate fi citită numai în SYNQ cu adresa verificată care a primit
+  invitația. Deschiderea nu acceptă oferta și nu creează automat un chat. Chatul
+  pentru partenerii On SYNQ rămâne fluxul existent.

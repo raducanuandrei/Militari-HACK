@@ -56,10 +56,10 @@ class PrivateInviteTests(unittest.TestCase):
         self.recipient = self.account("right-recipient", RECIPIENT)
         self.other = self.account("other-recipient", OTHER)
 
-    def application(self, sender):
+    def application(self, sender, **router_options):
         app = FastAPI()
         app.include_router(member_connect.router)
-        app.include_router(invitations.build_router(sender=sender))
+        app.include_router(invitations.build_router(sender=sender, **router_options))
         app.add_middleware(SessionMiddleware, secret_key="test-signing-key", https_only=True)
 
         @app.post("/fixture/{subject}")

@@ -4,6 +4,8 @@ import { Connect } from './connect/Connect'
 import { campaign } from './connect/model'
 import { ArrowLeft, Check } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { ReceivedInvitation } from './discover/ReceivedInvitation'
+import { resumeInvite, inviteRoute } from './discover/privateInvitation'
 import { ConnectedWorkspace } from './ConnectedWorkspace'
 import { Portal, type Profile } from './Portal'
 import { profiles, type Role } from './data/demo/profiles'
@@ -29,6 +31,7 @@ const STEPS: { n: Step; label: string }[] = [
 
 export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [invitationRoute, setInvitationRoute] = useState<ReturnType<typeof inviteRoute>>(null)
   const [lastRole, setLastRole] = useState<Role>()
   const [drafts, setDrafts] = useState<Partial<Record<Role, string>>>({})
   if (!profile)
@@ -36,13 +39,14 @@ export default function App() {
       <Portal
         initialRole={lastRole}
         enter={(p) => {
+          if (p.auth) setInvitationRoute(resumeInvite())
           setProfile(p)
           setLastRole(p.role)
           window.scrollTo({ top: 0 })
         }}
       />
     )
-  if (profile.auth) return <ConnectedWorkspace profile={profile} />
+  if (profile.auth) return invitationRoute ? <ReceivedInvitation route={invitationRoute} /> : <ConnectedWorkspace profile={profile} />
   return (
     <Workspace
       profile={profile}

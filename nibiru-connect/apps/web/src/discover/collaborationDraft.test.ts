@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { demoDataset } from '../data/demo/dataset'
 import { asDiscovery } from './matchData'
-import { demoDraft, mailto, matchDraft, type MatchFilters } from './collaborationDraft'
+import { demoDraft, matchDraft, type MatchFilters } from './collaborationDraft'
 
 const filters: MatchFilters = { role: 'brand', category: 'Muzică și festivaluri', genre: '', goal: 'Expunere' }
 const record = {
@@ -50,10 +50,5 @@ describe('collaboration email', () => {
       expect(demoDraft('ro', 'Brand', bad, set).message).not.toContain(bad)
     }
   })
-  it('encodes user edits without creating recipient headers or requiring an inbox', () => {
-    const draft = { to: '', subject: 'Café & team', message: 'A\nB &cc=x' }
-    expect(mailto(draft)).toBe('mailto:?subject=Caf%C3%A9%20%26%20team&body=A%0D%0AB%20%26cc%3Dx')
-    expect(mailto({ ...draft, to: 'a@example.org?bcc=x' })).toBeNull()
-    expect(mailto({ ...draft, subject: 'Hello\r\nBcc: other@example.org' })).toBeNull()
-  })
+
 })

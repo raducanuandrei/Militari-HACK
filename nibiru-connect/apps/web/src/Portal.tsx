@@ -10,6 +10,7 @@ import { LanguageSwitch } from './personalization/language'
 import { useLanguage } from './personalization/useLanguage'
 import { accountRoles, objectives, readPending, storePending, type AccountRole, type Objective, type Preferences, type Target } from './personalization/model'
 import { LandingSummary, ObjectiveChoices, OptionalFilters, PartnerChoices, RoleChoices } from './personalization/PreferenceFields'
+import { inviteRoute, resumeInvite, saveInviteForSignIn } from './discover/privateInvitation'
 import { portable } from './runtime'
 import './styles/editorial.css'
 import './portal.css'
@@ -53,6 +54,8 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
     } catch { return initialRole ?? 'Brand' }
   })
   const authFailed = new URLSearchParams(location.search).get('auth') === 'failed'
+  const [invite] = useState(() => inviteRoute(location.hash) ?? (authFailed ? resumeInvite() : null))
+  const [inviteSignInError, setInviteSignInError] = useState(false)
   const [restore] = useState(() => authFailed ? readPending() : null)
   const [role, setRole] = useState<AccountRole | ''>(restore?.role ?? '')
   const [auth, setAuth] = useState<Session>({ mode: portable ? 'demo' : 'loading', name: '' })
@@ -122,7 +125,15 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
         </div>
       </div>
       <section className="access stack" aria-labelledby="synq-entry-title">
-        {auth.mode === 'login' ? <Onboarding language={language} role={role} setRole={setRole} restore={restore} authFailed={authFailed} /> : demo ? <>
+        {auth.mode === 'login' && invite?.token ? <>
+          <h2 id="synq-entry-title">{t('Ai primit o invitație', 'You received an invitation')}</h2>
+          <p>{t('Intră în SYNQ cu adresa la care ai primit invitația.', 'Sign in to SYNQ using the email that received the invitation.')}</p>
+          {inviteSignInError && <p role="alert">{t('Permite stocarea în acest tab, apoi încearcă din nou.', 'Enable storage in this tab, then try again.')}</p>}
+          {(['login', 'signup'] as const).map(mode => <button key={mode} type="button" className="btn btn--primary" onClick={() => {
+            if (!saveInviteForSignIn(invite.token)) { setInviteSignInError(true); return }
+            location.assign('/api/v1/login?' + new URLSearchParams({ mode, lang: language }))
+          }}>{mode === 'login' ? t('Intră în cont', 'Sign in') : t('Creează cont', 'Create account')}</button>)}
+        </> : auth.mode === 'login' ? <Onboarding language={language} role={role} setRole={setRole} restore={restore} authFailed={authFailed} /> : demo ? <>
           <h2 id="synq-entry-title">{t('Alege un profil', 'Choose a profile')}</h2>
           <div className="synq-demo-language">
             <span>{pick(demoLanguage, ['Limba potrivirilor demo', 'Demo match language'])}</span>

@@ -31,6 +31,7 @@ from .discovery_live import live_available, router as live_router
 from .finance import router as finance_router
 from .gmail import forget_session as forget_gmail, router as gmail_router
 from . import invite_identity
+from .invitation_mail import router as invitation_router
 from .member_connect import router as member_connect_router
 from .offers import can_open_public_reply, router as offers_router
 from .watch import router as watch_router
@@ -272,6 +273,7 @@ app.include_router(discovery_router)
 app.include_router(live_router)
 app.include_router(finance_router)
 app.include_router(gmail_router)
+app.include_router(invitation_router)
 app.include_router(member_connect_router)
 app.include_router(offers_router)
 app.include_router(watch_router)
