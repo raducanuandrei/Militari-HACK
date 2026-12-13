@@ -1,12 +1,12 @@
 # Cum am construit SYNQ cu AI
 
-Selecție de fragmente din zilele de lucru la hackathon. Nu este exportul integral al conversației. Am păstrat doar mesajele despre proiect, fără credențiale sau discuții personale.
+Selecție de fragmente din zilele de lucru la hackathon. Formulările lui Andrei au fost editate pentru claritate, fără a schimba cerințele. Nu este exportul integral și nu include credențiale sau discuții personale.
 
-## Fragmente originale
+## Fragmente de conversație editate pentru claritate
 
 ### 1. Un festival era exemplul, nu limita produsului
 
-> **Andrei:** sper ca n ai lasat doar artist, era doar un exemplu sa intelegi
+> **Andrei:** Artiștii erau doar un exemplu. Vreau ca aplicația să funcționeze la fel de bine pentru branduri, creatori și festivaluri.
 
 > **Asistent:** Nu, n-am limitat căutarea la artiști. În SYNQ poți căuta și branduri, creatori de conținut sau festivaluri.
 
@@ -14,7 +14,7 @@ Selecție de fragmente din zilele de lucru la hackathon. Nu este exportul integr
 
 ### 2. Negocierea nu trebuia să înceapă mereu de la zero
 
-> **Andrei:** când cauți la rezultate as vrea să ti arate conturile de demo, as vrea sa ti arate un cont de demo de parca ai vb cu el deja, as vrea sa poti sa negociezi mai multe detalii- gândește te la toate detaliile posibile.
+> **Andrei:** Vreau ca profilurile demo să apară direct în rezultate. Pe unul dintre ele, conversația să fie deja începută, ca juriul să poată continua negocierea și să schimbe mai mult decât prețul.
 
 > **Asistent:** Da, demo-ul ar trebui să arate și cum continui o negociere deja începută, nu doar cum trimiți prima ofertă.
 
@@ -22,7 +22,7 @@ Selecție de fragmente din zilele de lucru la hackathon. Nu este exportul integr
 
 ### 3. Oferta și ciorna trebuiau să rămână în mesaje
 
-> **Andrei:** a si daca ai intrat in trimite mesaj- si cu conturile demo, si le trimiti propunerea de contract etc, ar trebui sa ramana acolo in mesaje
+> **Andrei:** După ce trimiți un mesaj sau propui un contract, vreau să le regăsești în conversație, inclusiv în demo.
 
 > **Asistent:** Da. Dacă trimiți mesajul sau propunerea în demo, conversația trebuie să rămână în Connect, ca s-o poți relua și după ce ieși din ea.
 
@@ -30,7 +30,7 @@ Selecție de fragmente din zilele de lucru la hackathon. Nu este exportul integr
 
 ### 4. Juriul trebuia să poată intra direct
 
-> **Andrei:** trebuie sa facem fara cont btw- asa ca scoatem autentificarea, lasam onboardingul si numele ca sa poata sa intre - scoatem auth0 ul
+> **Andrei:** Juriul trebuie să poată intra fără cont. Păstrăm onboardingul și numele afișat, dar nu cerem autentificare pentru demo.
 
 > **Asistent:** Da. Pentru demo, intri cu numele și onboardingul, fără ecranul Auth0. Conversațiile reale și datele private rămân protejate.
 
@@ -38,11 +38,19 @@ Selecție de fragmente din zilele de lucru la hackathon. Nu este exportul integr
 
 ### 5. QYS trebuia să răspundă cu AI, nu doar să aibă un buton
 
-> **Andrei:** nu, fa si ai ul sa functioneze si nu l denumi, spune ca e ai ul qys
+> **Andrei:** Vreau ca analiza AI să funcționeze în aplicație și să fie afișată sub numele QYS.
 
 > **Asistent:** În interfață îl numim **QYS**. Îl leg separat de catalog, ca să fie clar când ai un rezultat AI live, și păstrez limita comună de 1 $.
 
 **Ce am verificat:** o analiză QYS din producție a returnat cinci artiști cu surse. QYS interpretează precedentele din catalog, iar rezultatele nu confirmă tarife sau disponibilitate.
+
+### 6. Cinci bucle de îmbunătățire
+
+> **Andrei:** Facem cinci runde. După fiecare implementare, Astra reanalizează aplicația, identifică următoarea îmbunătățire și o testăm înainte să trecem mai departe.
+
+După fiecare rundă am verificat versiunea rezultată, am ales următorul punct care încurca utilizatorul, l-am schimbat și am retestat traseul. Cele cinci bucle au adus paleta aubergine/os/cer, căutarea din brief într-un click, păstrarea comparației când deschizi raportul, afișarea prețului și a pasului următor în negociere și remedierea unui ecran alb după login pe browsere mai vechi.
+
+La final, [versiunea publicată după cele cinci runde](https://github.com/raducanuandrei/Militari-HACK/commit/5d187bfaf497215e069428a4b17eacb589dceda7) trecuse **281 de teste și 8 trasee în browser**. Demo-ul fără cont și QYS au venit în iterațiile ulterioare.
 
 ## Briefuri reformulate pentru claritate
 

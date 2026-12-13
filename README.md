@@ -29,6 +29,8 @@ Demo-ul nu trimite mesaje reale, nu semnează contracte și nu procesează plă�
 
 React, TypeScript și Vite pentru interfață, FastAPI pentru backend, Turso/libSQL pentru datele persistente. Echipa a ales fluxurile și designul, iar instrumentele AI au asistat planificarea, implementarea, testarea și redactarea prezentării. QYS folosește un model AI pentru analiza precedentelor documentate.
 
+Am construit în [cinci bucle](docs/AI_BUILD_LOG.md#6-cinci-bucle-de-%C3%AEmbun%C4%83t%C4%83%C8%9Bire): analiză, implementare, testare, apoi o nouă analiză pe versiunea rezultată.
+
 - [Ghidul aplicației](nibiru-connect/docs/SYNQ-WEB.md)
 - [Folosirea AI și dependințe](nibiru-connect/docs/AI_USAGE.md)
 - [Creditele imaginilor din catalog](nibiru-connect/apps/web/public/partner-portraits/credits.html)
