@@ -9,14 +9,15 @@ import { events, ranking } from './hub/model'
 import { LanguageSwitch } from './personalization/language'
 import { useLanguage } from './personalization/useLanguage'
 import { accountRoles, objectives, readPending, storePending, type AccountRole, type Objective, type Preferences, type Target } from './personalization/model'
-import { LandingSummary, ObjectiveChoices, OptionalFilters, PartnerChoices, RoleChoices } from './personalization/PreferenceFields'
+import { LandingSummary, ObjectiveChoices, OptionalFilters, PartnerChoices, PreferenceSummary, RoleChoices } from './personalization/PreferenceFields'
 import { inviteRoute, resumeInvite, saveInviteForSignIn } from './discover/privateInvitation'
 import { portable } from './runtime'
+import { accountRoute, createGuest, guestName, guestNameLimit, markSignedTab, type Guest } from './guestSession'
 import './styles/editorial.css'
 import './portal.css'
 
-export type Profile = { role: Role; name: string; auth: boolean; demoLanguage?: Language; listingInvitationPending?: boolean }
-type Session = { mode: 'demo' | 'login' | 'user' | 'loading' | 'error'; name: string; listingInvitationPending?: boolean }
+export type Profile = { role: Role; name: string; auth: boolean; guest?: Guest; demoLanguage?: Language; listingInvitationPending?: boolean }
+type Session = { mode: 'demo' | 'guest' | 'login' | 'user' | 'loading' | 'error'; name: string; listingInvitationPending?: boolean }
 const demoIcons = [Building2, Music2, Tent]
 const hero: Record<AccountRole, { title: Pair; description: Pair }> = {
   brand: {
@@ -53,12 +54,13 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
       return initialRole ?? roles.find(role => role === previous) ?? 'Brand'
     } catch { return initialRole ?? 'Brand' }
   })
+  const [account] = useState(() => portable ? null : accountRoute())
   const authFailed = new URLSearchParams(location.search).get('auth') === 'failed'
   const [invite] = useState(() => inviteRoute(location.hash) ?? (authFailed ? resumeInvite() : null))
   const [inviteSignInError, setInviteSignInError] = useState(false)
   const [restore] = useState(() => authFailed ? readPending() : null)
   const [role, setRole] = useState<AccountRole | ''>(restore?.role ?? '')
-  const [auth, setAuth] = useState<Session>({ mode: portable ? 'demo' : 'loading', name: '' })
+  const [auth, setAuth] = useState<Session>({ mode: portable ? 'demo' : account ? 'loading' : 'guest', name: '' })
   const [about, setAbout] = useState<NavItem>()
   const [demoLanguage, setDemoLanguage] = useState<Language>(() => {
     try { return localStorage.getItem('synq:demo-match-language') === 'en' ? 'en' : 'ro' }
@@ -71,18 +73,22 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
   const activeHero = hero[demo ? demoRole.toLowerCase() as AccountRole : role || 'brand']
 
   useEffect(() => {
-    if (portable) return
+    if (!account) return
     const controller = new AbortController()
     void fetch('/api/v1/session', { credentials: 'same-origin', cache: 'no-store', signal: requestSignal(15000, controller.signal) })
       .then(async response => {
         if (!response.ok) throw new Error('Session unavailable')
         const result = await response.json() as Session
         if (!['demo', 'login', 'user'].includes(result.mode)) throw new Error('Invalid session')
-        if (!controller.signal.aborted) setAuth(result)
+        if (controller.signal.aborted) return
+        markSignedTab(result.mode === 'user')
+        setAuth(result.mode === 'login' && account === 'check' ? { mode: 'guest', name: '' } : result)
       })
-      .catch(() => { if (!controller.signal.aborted) setAuth({ mode: 'error', name: '' }) })
+      .catch(() => {
+        if (!controller.signal.aborted) setAuth({ mode: account === 'required' ? 'error' : 'guest', name: '' })
+      })
     return () => controller.abort()
-  }, [])
+  }, [account])
   useEffect(() => {
     if (auth.mode === 'user') enterAccount(auth)
   }, [auth])
@@ -95,7 +101,10 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
     partners: demo ? ranking('emv', '', 0, '').map(record => record.name).join(' · ') : '',
     help: demo
       ? t('Alege un profil demonstrativ și explorează exemplul fără parolă.', 'Choose a demo profile and explore the example without a password.')
-      : t('Crearea contului, autentificarea și resetarea parolei se fac prin Auth0.', 'Auth0 handles sign-up, sign-in and password resets.'),
+      : auth.mode === 'guest'
+        ? t('Alege un rol și un obiectiv sau sari direct la nume. Poți explora fără cont. Simulările rămân în acest tab.',
+          'Choose a role and a goal or skip to your name. Explore without an account. Simulations stay in this tab.')
+        : t('Crearea contului, autentificarea și resetarea parolei se fac prin Auth0.', 'Auth0 handles sign-up, sign-in and password resets.'),
   }
 
   return <div className="landing synq-editorial-login" data-mode={auth.mode} data-role={demo ? demoRole : role}>
@@ -125,15 +134,16 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
         </div>
       </div>
       <section className="access stack" aria-labelledby="synq-entry-title">
-        {auth.mode === 'login' && invite?.token ? <>
+        {auth.mode === 'login' && invite ? <>
           <h2 id="synq-entry-title">{t('Ai primit o invitație', 'You received an invitation')}</h2>
           <p>{t('Intră în SYNQ cu adresa la care ai primit invitația.', 'Sign in to SYNQ using the email that received the invitation.')}</p>
           {inviteSignInError && <p role="alert">{t('Permite stocarea în acest tab, apoi încearcă din nou.', 'Enable storage in this tab, then try again.')}</p>}
           {(['login', 'signup'] as const).map(mode => <button key={mode} type="button" className="btn btn--primary" onClick={() => {
-            if (!saveInviteForSignIn(invite.token)) { setInviteSignInError(true); return }
+            if (invite.token && !saveInviteForSignIn(invite.token)) { setInviteSignInError(true); return }
             location.assign('/api/v1/login?' + new URLSearchParams({ mode, lang: language }))
           }}>{mode === 'login' ? t('Intră în cont', 'Sign in') : t('Creează cont', 'Create account')}</button>)}
-        </> : auth.mode === 'login' ? <Onboarding language={language} role={role} setRole={setRole} restore={restore} authFailed={authFailed} /> : demo ? <>
+        </> : auth.mode === 'login' || auth.mode === 'guest' ? <Onboarding language={language} role={role} setRole={setRole}
+          restore={restore} authFailed={authFailed} enterGuest={auth.mode === 'guest' ? enter : undefined} /> : demo ? <>
           <h2 id="synq-entry-title">{t('Alege un profil', 'Choose a profile')}</h2>
           <div className="synq-demo-language">
             <span>{pick(demoLanguage, ['Limba potrivirilor demo', 'Demo match language'])}</span>
@@ -171,10 +181,11 @@ export function Portal({ initialRole, enter }: { initialRole?: Role; enter: (p: 
   </div>
 }
 
-function Onboarding({ language, role, setRole, restore, authFailed }: {
+function Onboarding({ language, role, setRole, restore, authFailed, enterGuest }: {
   language: Language; role: AccountRole | ''; setRole: (role: AccountRole) => void
-  restore: Preferences | null; authFailed: boolean
+  restore: Preferences | null; authFailed: boolean; enterGuest?: (profile: Profile) => void
 }) {
+  const [displayName, setDisplayName] = useState('')
   const [step, setStep] = useState<'role' | 'objective' | 'preview' | 'access'>(restore ? 'preview' : 'role')
   const [target, setTarget] = useState<Target | ''>(restore ? objectives[restore.intent].target : '')
   const [intent, setIntent] = useState<Objective | ''>(restore?.intent ?? '')
@@ -203,7 +214,7 @@ function Onboarding({ language, role, setRole, restore, authFailed }: {
     role: t('Cine ești?', 'Who are you?'),
     objective: t('Cu cine vrei să lucrezi?', 'Who do you want to work with?'),
     preview: t('Rezumatul căutării', 'Your search brief'),
-    access: t('Acces în cont', 'Account access'),
+    access: enterGuest ? t('Cum te numești?', 'What’s your name?') : t('Acces în cont', 'Account access'),
   }
   return <>
     {step !== 'access' && <p className="kicker"><span aria-hidden />
@@ -213,6 +224,7 @@ function Onboarding({ language, role, setRole, restore, authFailed }: {
     <h2 id="synq-entry-title" tabIndex={-1} ref={heading}>{titles[step]}</h2>
     {authFailed && <p role="alert">{t('Autentificarea nu s-a încheiat. Poți încerca din nou.', 'Sign-in didn’t finish. You can try again.')}</p>}
     {step === 'role' && <>
+      {enterGuest && <p className="synq-guest-note">{t('Încearcă SYNQ fără cont. Ai nevoie doar de un nume.', 'Try SYNQ without an account. All you need is a name.')}</p>}
       <RoleChoices language={language} value={role} advance change={next => {
         if (next !== role) { setRole(next); setTarget(''); setIntent(''); setCategory(''); setCity(''); setRefinementsOpen(false) }
         go('objective')
@@ -232,20 +244,36 @@ function Onboarding({ language, role, setRole, restore, authFailed }: {
         {t('Vezi rezumatul', 'Review your brief')}<ArrowRight size={20} aria-hidden />
       </button>
     </>}
-    {step === 'preview' && preferences && <LandingSummary language={language} preferences={preferences} />}
-    {(step === 'preview' || step === 'access') && <>
+    {step === 'preview' && preferences && (enterGuest
+      ? <div className="synq-landing-summary"><PreferenceSummary language={language} preferences={preferences} /></div>
+      : <LandingSummary language={language} preferences={preferences} />)}
+    {(step === 'preview' || step === 'access') && (enterGuest ? <form className="synq-optional synq-guest" onSubmit={event => {
+      event.preventDefault()
+      if (guestName(displayName)) enterGuest(createGuest(displayName, role || 'brand', step === 'preview' ? preferences : null))
+    }}>
+      <label>{t('Nume afișat', 'Display name')}
+        <input required autoComplete="nickname" maxLength={guestNameLimit} value={displayName}
+          placeholder={t('Numele tău sau al echipei', 'Your name or team name')}
+          onChange={event => setDisplayName(event.target.value)} />
+      </label>
+      <p className="synq-guest-note">{t('Conversațiile demo rămân în acest tab. Nu se trimit mesaje reale.',
+        'Demo chats stay in this tab. No real messages are sent.')}</p>
+      <button type="submit" className="btn btn--primary" disabled={!guestName(displayName)}>
+        {t('Intră în SYNQ', 'Enter SYNQ')}<ArrowRight size={20} aria-hidden />
+      </button>
+    </form> : <>
       {step === 'access' && <p className="note"><ShieldCheck size={17} aria-hidden />
         {t('Vei intra în Discover. Poți alege un obiectiv oricând.', 'You’ll open Discover. You can choose a goal at any time.')}</p>}
       <button type="button" className="btn btn--primary" onClick={() => authenticate('signup')}>
         {t('Creează cont', 'Create account')}<ArrowRight size={20} aria-hidden />
       </button>
-    </>}
+    </>)}
     <div className="synq-auth-actions">
       {step === 'objective' && <button type="button" onClick={() => go('role')}>{t('Înapoi', 'Back')}</button>}
       {step === 'preview' && <button type="button" onClick={() => go('objective')}>{t('Editează', 'Edit')}</button>}
       {step === 'access' ? <button type="button" onClick={() => go('role')}>{t('Personalizează', 'Personalize')}</button>
-        : <button type="button" onClick={() => go('access')}>{t('Sari peste', 'Skip')}</button>}
-      <button type="button" onClick={() => authenticate('login')}>{t('Am deja cont', 'I already have an account')}</button>
+        : (!enterGuest || step !== 'preview') && <button type="button" onClick={() => go('access')}>{t('Sari peste', 'Skip')}</button>}
+      {!enterGuest && <button type="button" onClick={() => authenticate('login')}>{t('Am deja cont', 'I already have an account')}</button>}
     </div>
   </>
 }

@@ -14,6 +14,7 @@ from .discovery_grounded_cards import CardBusinessContact, CardPortrait
 from .discovery_web import _host, discover_web
 
 router = APIRouter(prefix="/api/v1/partners", tags=["parteneri"])
+PUBLIC_CATALOG_PATH = "/api/v1/partners/public-catalog"
 TargetKind = Literal["brand", "artist", "creator"]
 ArtistType = Literal["", "solo", "band", "dj", "comedian"]
 Market = Literal["RO", "GB", "US", "FR", "DE", "NL", "ES", "IT", "BE"]
@@ -68,6 +69,17 @@ class ResearchBrief(EventBrief):
     language: Literal["ro", "en"] = "ro"
     requesterRole: Literal["brand", "artist", "creator", "festival"] | None = None
     structured: bool = Field(default=False, strict=True)
+
+
+class PublicCatalogFilters(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    category: str = Field(default="Oricare", max_length=80)
+    goal: str = Field(default="", max_length=120)
+    city: str = Field(default="", max_length=100)
+    targetKind: TargetKind = "brand"
+    genres: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(default_factory=list, max_length=8)
+    artistType: ArtistType = ""
+    excludeIds: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=100)
 
 
 class Evidence(BaseModel):
@@ -336,6 +348,23 @@ PUBLIC_GOALS = {
     "finance": "parteneriat cu buget",
     "goods": "parteneriat în produse sau servicii",
 }
+
+
+@router.post("/public-catalog", response_model=DiscoveryResult)
+def public_catalog(filters: PublicCatalogFilters, request: Request, response: Response) -> DiscoveryResult:
+    """Public, bundled precedents only, with no identity, provider or private-data access."""
+    origin = request.headers.get("origin")
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin" or (
+        origin and origin != str(request.base_url).rstrip("/")
+    ):
+        raise HTTPException(403, "Cerere din altă origine.")
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Format JSON necesar.")
+    response.headers["Cache-Control"] = "no-store"
+    brief = EventBrief(title="SYNQ", **filters.model_dump())
+    rows = [row.model_copy(update={"approvedCollaborationEmail": None, "contactUrl": None})
+            for row in catalog_partners(brief, limit=11)]
+    return DiscoveryResult(partners=rows[:5], reserve=rows[5:10], hasMore=len(rows) > 10)
 
 
 @router.post("/discover", response_model=DiscoveryResult)

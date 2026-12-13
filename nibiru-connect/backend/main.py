@@ -25,7 +25,7 @@ from .account_profile import (
 )
 from .billing import WEBHOOK_PATH, router as billing_router, webhook_router as stripe_webhook_router
 from .contracts import router as contracts_router
-from .discovery import router as discovery_router
+from .discovery import PUBLIC_CATALOG_PATH, router as discovery_router
 from .discovery_gemini import grounded_available
 from .discovery_live import live_available, router as live_router
 from .finance import router as finance_router
@@ -53,7 +53,9 @@ if not demo:
 @app.middleware("http")
 async def access(request: Request, call_next):
     path = request.url.path
-    public_api = can_open_public_reply(request.method, path) or (request.method == "POST" and path == WEBHOOK_PATH)
+    public_api = can_open_public_reply(request.method, path) or (
+        request.method == "POST" and path in {WEBHOOK_PATH, PUBLIC_CATALOG_PATH}
+    )
     if not demo and not public_api and path.startswith(("/api/", "/media/")) and path not in {
         api + "/session", api + "/login", api + "/callback"
     } and not request.session.get("sub"):

@@ -33,7 +33,7 @@ async function open(browser, role, viewport) {
   page.setDefaultTimeout(7500);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(origin);
+  await page.goto(origin + '/?account=1');
   const button = name => page.getByRole('button', { name, exact: true });
   return { context, page, button, signIns, searches, errors };
 }

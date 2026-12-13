@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from backend import discovery_web
-from backend.discovery import EventBrief, catalog_partners, router
+from backend.discovery import EventBrief, PUBLIC_CATALOG_PATH, catalog_partners, router
 from backend.discovery_catalog import CATALOG
 
 
@@ -25,6 +25,26 @@ def evidence_line(brand, domain, linked=None, offset=0, stop=0, *, observation=N
 
 
 class DiscoveryCoreTest(unittest.TestCase):
+    def test_public_catalog_is_bounded_and_never_exposes_booking_details_or_calls_a_provider(self):
+        app = FastAPI()
+        app.include_router(router)
+        client = TestClient(app, base_url="https://synq.test")
+        query = {"category": "Oricare", "targetKind": "brand"}
+        entry = replace(CATALOG[0], collaboration_email="staff@example.org", allow_collaboration_email=True)
+        with patch("backend.discovery.CATALOG", (entry, *CATALOG[1:])), patch("backend.discovery.discover_web", new_callable=AsyncMock) as live:
+            response = client.post(PUBLIC_CATALOG_PATH, json=query)
+            self.assertEqual(response.status_code, 200)
+            result = response.json()
+            rows = result["partners"] + result["reserve"]
+            self.assertEqual(result["mode"], "catalog")
+            self.assertTrue(rows)
+            self.assertLessEqual(len(rows), 10)
+            self.assertTrue(all(row["evidence"] and row["approvedCollaborationEmail"] is None and row["contactUrl"] is None for row in rows))
+            self.assertNotIn("staff@example.org", response.text)
+            self.assertEqual(client.post(PUBLIC_CATALOG_PATH, json={**query, "webResearch": True}).status_code, 422)
+            self.assertEqual(client.post(PUBLIC_CATALOG_PATH, json=query, headers={"Origin": "https://other.test"}).status_code, 403)
+            live.assert_not_awaited()
+
     def test_only_a_reviewed_inbox_with_explicit_permission_is_returned(self):
         brief = EventBrief(title="Eveniment", category="Sport și fitness")
         for approved, email, expected in (

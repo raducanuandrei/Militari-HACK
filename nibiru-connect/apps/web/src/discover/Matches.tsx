@@ -34,13 +34,14 @@ const markets = {
 } satisfies Record<string, Pair>
 type Market = keyof typeof markets
 type Mode = 'catalog' | 'live'
-type Failure = 'quota' | 'denied' | 'invalid' | 'missing' | 'unavailable'
+type Failure = 'quota' | 'denied' | 'invalid' | 'missing' | 'unavailable' | 'samples'
 const copy: Record<Failure, Pair> = {
   quota: ['Limita de căutări online a fost atinsă. Încearcă mai târziu sau folosește catalogul.', 'Online search limit reached. Try later or use the catalog.'],
   denied: ['Contul nu poate face această căutare.', 'This account cannot run this search.'],
   invalid: ['Verifică opțiunile din formular.', 'Check the options in the form.'],
   missing: ['Căutarea nu a fost confirmată. Încearcă din nou.', 'We couldn’t complete the search. Try again.'],
   unavailable: ['Căutarea online nu e activă pentru acest cont. Catalogul rămâne disponibil.', 'Online search isn’t enabled for this account. The catalog is still available.'],
+  samples: ['Nu am putut încărca lista din catalog. Vezi doar profilurile Demo.', 'The catalog could not be loaded. Only demo profiles are shown.'],
 }
 // An account that skipped onboarding can still search. These are non-personalized, role-specific starting points.
 const baseGoals: Record<Target, [goal: string, label: Pair][]> = {
@@ -52,6 +53,7 @@ const baseGoals: Record<Target, [goal: string, label: Pair][]> = {
 const t = pick
 
 type MatchesProps = {
+  guest?: boolean
   onPractice: (demo: PracticeIdentity) => void
   briefOutlet?: HTMLElement | null
   onConversation?: (threadId: string) => void
@@ -59,23 +61,37 @@ type MatchesProps = {
   onFestivalCatalog: (category: string, city: string, intent: FestivalIntent) => void
 }
 
+// Guest search only uses the public, read-only catalog. Keep session cookies,
+// profile names, practice messages and any provider credentials out of it.
+async function guestCatalog(filters: object, signal: AbortSignal): Promise<unknown> {
+  const response = await fetch('/api/v1/partners/public-catalog', {
+    method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(filters),
+  })
+  if (!response.ok) throw new Error(String(response.status))
+  return response.json()
+}
+
 export function Matches(props: MatchesProps) {
+  const auth = props.auth && !props.guest
   const [profile, setProfile] = useState<PrivateProfile | null>()
   useEffect(() => {
-    if (!props.auth || props.preferences) return
+    if (!auth || props.preferences) return
     const controller = new AbortController()
     void request<ProfileData>('account-profile', undefined, controller.signal).then(result => {
       if (!controller.signal.aborted) setProfile(result.profile)
     }).catch(() => { if (!controller.signal.aborted) setProfile(null) })
     return () => controller.abort()
-  }, [props.auth, props.preferences])
-  if (props.auth && !props.preferences && profile === undefined)
+  }, [auth, props.preferences])
+  if (auth && !props.preferences && profile === undefined)
     return <p role="status">{t(props.lang, ['Se încarcă preferințele de căutare…', 'Loading search preferences…'])}</p>
-  return <MatchFiltersPanel {...props} profile={profile} />
+  return <MatchFiltersPanel {...props} auth={auth} profile={auth ? profile : undefined} />
 }
 
-function MatchFiltersPanel({ auth, lang, preferences, savePreferences, onFestivalCatalog, onConversation, onPractice, briefOutlet, profile }:
+function MatchFiltersPanel({ auth, guest = false, lang, preferences, savePreferences, onFestivalCatalog, onConversation, onPractice, briefOutlet, profile }:
   MatchesProps & { profile?: PrivateProfile | null }) {
+  const canBrowse = auth || guest
   const objective = preferences && objectives[preferences.intent]
   const [mode, setMode] = useState<Mode>('catalog')
   const defaultTarget = profile?.role === 'creator' || profile?.role === 'artist' ? 'brand' : 'artist'
@@ -141,7 +157,7 @@ function MatchFiltersPanel({ auth, lang, preferences, savePreferences, onFestiva
   const queryKey = JSON.stringify([webQuery, intent, mode, city])
   const comparison = role === 'artist' && comparing && !compareRows.some(row => row.demo || row.grounded) ? compareArtistResearch(compareRows, researchBrief, lang) : null
   useEffect(() => {
-    if (!auth) return
+    if (!auth) return () => active.current?.abort()
     const controller = new AbortController()
     void request<Directory>('connect/directory', undefined, controller.signal).then(result => {
       if (!controller.signal.aborted) setPublicSender(result.member?.name)
@@ -208,7 +224,7 @@ function MatchFiltersPanel({ auth, lang, preferences, savePreferences, onFestiva
     void search()
   }
   async function search(append = false, google = false) {
-    if (!auth || !goal || active.current) return
+    if (!canBrowse || (!auth && (mode !== 'catalog' || google)) || !goal || active.current) return
     if (festivalTarget) {
       onFestivalCatalog(category, city.trim(), asFestivalIntent(intent) ?? (goal === goals[3][0] ? 'catalog_production' : 'catalog_visibility'))
       return
@@ -234,22 +250,31 @@ function MatchFiltersPanel({ auth, lang, preferences, savePreferences, onFestiva
         setWebResult({ lang, result, cards: partners })
         return
       }
-      const sourceData = asDiscovery(await request(mode === 'live' ? 'live' : 'discover', {
-        title: 'SYNQ', category: category || 'Oricare', goal, targetKind: role, genres: genre ? [genre] : [],
+      const searchFilters = {
+        category: category || 'Oricare', goal, targetKind: role, genres: genre ? [genre] : [],
         artistType: role === 'artist' ? artistType : '', city: mode === 'catalog' ? city.trim() : '',
-        market: mode === 'live' ? market : 'RO', webResearch: mode === 'live',
         ...(previousCatalog ? { excludeIds: previousCatalog.map(row => row.id) } : {}),
-      }, controller.signal), existing)
+      }
+      const sourceData = asDiscovery(guest
+        ? await guestCatalog(searchFilters, controller.signal)
+        : await request(mode === 'live' ? 'live' : 'discover', {
+          ...searchFilters, title: 'SYNQ', market: mode === 'live' ? market : 'RO', webResearch: mode === 'live',
+        }, controller.signal), existing)
       if (sourceData.mode !== mode) throw new Error('Unexpected search mode')
       const batch = [...sourceData.partners, ...sourceData.reserve]
       const merged = existing || mode !== 'catalog' ? [...(existing ?? []), ...batch]
-        : testOrigin() ? (auth ? await withDemo(batch, target, lang, controller.signal) : batch)
+        : !guest && testOrigin() ? (auth ? await withDemo(batch, target, lang, controller.signal) : batch)
         : includePractice(batch, target, lang, requesterRole || undefined, artistType, genre)
       if (active.current === controller) {
         setRows(merged)
         setHasMore(batch.length > 0 && (previousCatalog?.length ?? 0) + batch.length <= 100 && sourceData.hasMore)
       }
     } catch (failure) {
+      if (guest && !append && active.current === controller) {
+        setRows(includePractice([], target, lang, requesterRole || undefined, artistType, genre))
+        setError('samples')
+        return
+      }
       const status = failure instanceof Error ? failure.message : ''
       if (active.current === controller) setError(status === '429' ? 'quota' : status === '401' || status === '403' ? 'denied'
         : status === '422' ? 'invalid' : status === '503' && mode === 'live' ? 'unavailable' : 'missing')
@@ -277,14 +302,14 @@ function MatchFiltersPanel({ auth, lang, preferences, savePreferences, onFestiva
           </label>
   </div>
   return <section aria-label={t(lang, ['Potriviri', 'Matches'])}>
-    {briefOutlet && auth && mode === 'catalog' && !festivalTarget && preferences && preferences.intent === intent
+    {briefOutlet && canBrowse && mode === 'catalog' && !festivalTarget && preferences && preferences.intent === intent
       && target === objective?.target && category === preferences.category && city.trim() === preferences.city && !artistType && !genre
       && <CatalogShortcut outlet={briefOutlet} language={lang} target={target} results={results}
         submitted={!!rows} pending={pending} start={() => void search()} />}
-    <div className="sd-modes" aria-label={t(lang, ['Mod de căutare', 'Search mode'])}>
+    {!guest && <div className="sd-modes" aria-label={t(lang, ['Mod de căutare', 'Search mode'])}>
       {(['catalog', 'live'] as Mode[]).map(value => <button key={value} type="button" aria-pressed={mode === value} onClick={() => { if (mode !== value) { clear(); setMode(value) } }}>
         {value === 'catalog' ? t(lang, ['Catalog local', 'Local catalog']) : t(lang, ['Căutare online', 'Online search'])}</button>)}
-    </div>
+    </div>}
     <div className={'sd-grid' + (reportBelow ? ' sd-grid-research' : '')}>
       <aside className="sd-panel sd-filters">
         <h2>{t(lang, ['Filtre pentru potriviri', 'Match filters'])}</h2>
@@ -334,7 +359,7 @@ function MatchFiltersPanel({ auth, lang, preferences, savePreferences, onFestiva
               <Globe size={16} aria-hidden />{t(lang, ['Caută parteneri prin Google Search', 'Find partners with Google Search'])}
             </button>
           </>}
-          {(!grounded || mode !== 'live' || online || festivalTarget) && <button type="submit" className={'sd-action' + (mode === 'live' && grounded && !festivalTarget ? '' : ' sd-primary')} disabled={pending || !auth || !goal || (!festivalTarget && mode === 'live' && (online !== true || !category))}><Search size={16} aria-hidden />{t(lang, festivalTarget ? ['Caută în catalogul de festivaluri', 'Search the festival catalog'] : mode === 'live' && grounded ? ['Caută pe Wikidata', 'Find on Wikidata'] : ['Caută potriviri', 'Find matches'])}</button>}
+          {(!grounded || mode !== 'live' || online || festivalTarget) && <button type="submit" className={'sd-action' + (mode === 'live' && grounded && !festivalTarget ? '' : ' sd-primary')} disabled={pending || !canBrowse || !goal || (!festivalTarget && mode === 'live' && (online !== true || !category))}><Search size={16} aria-hidden />{t(lang, festivalTarget ? ['Caută în catalogul de festivaluri', 'Search the festival catalog'] : mode === 'live' && grounded ? ['Caută pe Wikidata', 'Find on Wikidata'] : ['Caută potriviri', 'Find matches'])}</button>}
         </form>
         {mode === 'catalog' && preferences && savePreferences && objective?.target === target && preferences.intent === intent
           && <SaveFilterDefaults language={lang} initial={preferences} category={category} city={city} save={savePreferences} />}
@@ -351,11 +376,11 @@ function MatchFiltersPanel({ auth, lang, preferences, savePreferences, onFestiva
         </div>
         {mode === 'live' && !festivalTarget && online === false && !grounded && <p role="status">{t(lang, copy.unavailable)}</p>}
         {mode === 'live' && !festivalTarget && auth && online === undefined && <p role="status">{t(lang, ['Verificăm accesul la căutarea online…', 'Checking online search access…'])}</p>}
-        {!auth && <p>{t(lang, ['Intră în cont pentru a căuta.', 'Sign in to search.'])}</p>}
+        {!canBrowse && <p>{t(lang, ['Intră în cont pentru a căuta.', 'Sign in to search.'])}</p>}
         {pending && !rows && <div className="sd-slide-loading" aria-hidden />}
         {pending && <p role="status">{t(lang, ['Se caută potriviri…', 'Finding matches…'])}</p>}
         {error && <p role="alert">{t(lang, copy[error])}</p>}
-        {!rows && !pending && !error && mode === 'catalog' && auth && <p className="sd-note">{t(lang, goal ? ['Pornește căutarea cu opțiunile de mai sus.', 'Start the search with the options above.'] : ['Alege un obiectiv ca să cauți în catalog.', 'Choose a goal to search the catalog.'])}</p>}
+        {!rows && !pending && !error && mode === 'catalog' && canBrowse && <p className="sd-note">{t(lang, goal ? ['Pornește căutarea cu opțiunile de mai sus.', 'Start the search with the options above.'] : ['Alege un obiectiv ca să cauți în catalog.', 'Choose a goal to search the catalog.'])}</p>}
         {webResult && !web && <p role="status">{t(lang, ['Caută din nou pentru un raport în română.', 'Search again for an English report.'])}</p>}
         {web && <ResearchSources result={web.result} cards={!!web.cards?.length} />}
         {!web && rows?.length === 0 && <p role="status">{t(lang, ['Nu am găsit potriviri cu aceste filtre.', 'No matches for these filters.'])}</p>}
@@ -394,7 +419,7 @@ function MatchFiltersPanel({ auth, lang, preferences, savePreferences, onFestiva
           {compareRows.map(row => <MatchReport key={row.id} raw={row} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} compact />)}
         </div> : selected ? <>
           <MatchReport auth={auth} onPractice={onPractice} raw={selected} lang={lang} brief={researchBrief} filters={filters} publicSender={publicSender} onConversation={onConversation} />
-          {mode === 'catalog' && !selected.demo && category &&
+          {!guest && mode === 'catalog' && !selected.demo && category &&
             <GroundedResearch key={queryKey + selected.id} lang={lang} enabled={grounded} payload={{ ...webQuery, partnerName: selected.name }} />}
         </> : <p className="sd-note">{t(lang, ['Alege un rezultat pentru raport și surse.', 'Select a result to see its report and sources.'])}</p>}
       </aside>

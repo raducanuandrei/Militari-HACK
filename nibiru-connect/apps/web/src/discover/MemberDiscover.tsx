@@ -21,18 +21,19 @@ import { accountRoles, cityLimit, messageStarter, objectives, type AccountRole, 
 import './discover.css'
 
 type Shared = { auth: boolean; lang: Language }
-type DiscoverProps = Shared & { onPractice: (demo: PracticeIdentity) => void; briefOutlet?: HTMLElement | null; onConversation: (threadId: string) => void; onProfile?: () => void; preferences?: Preferences | null; savePreferences?: (value: Preferences) => Promise<void> }
+type DiscoverProps = Shared & { guest?: boolean; onPractice: (demo: PracticeIdentity) => void; briefOutlet?: HTMLElement | null; onConversation: (threadId: string) => void; onProfile?: () => void; preferences?: Preferences | null; savePreferences?: (value: Preferences) => Promise<void> }
 const t = pick
 const names = Object.keys(roles) as MemberRole[]
 const clean = (name: string) => name.trim().replace(/\s+/gu, ' ')
 const displayCode = (id: string) => '#' + id.slice(-8)
 
 export function MemberDiscover(props: DiscoverProps) {
-  return <Discover key={String(props.auth)} {...props} />
+  return <Discover key={props.guest ? 'guest' : String(props.auth)} {...props} auth={props.auth && !props.guest} />
 }
-function Discover({ auth, lang, onPractice, briefOutlet, onConversation, onProfile, preferences, savePreferences }: DiscoverProps) {
+function Discover({ auth, guest = false, lang, onPractice, briefOutlet, onConversation, onProfile, preferences, savePreferences }: DiscoverProps) {
+  const canBrowse = auth || guest
   const wantsFestivals = preferences && objectives[preferences.intent].target === 'festival'
-  const [mode, setMode] = useState<'catalog' | 'members' | 'matches'>(() => wantsFestivals || !auth ? 'catalog' : preferences ? 'matches' : 'members')
+  const [mode, setMode] = useState<'catalog' | 'members' | 'matches'>(() => wantsFestivals || !canBrowse ? 'catalog' : preferences ? 'matches' : 'members')
   const [role, setRole] = useState<AccountRole | ''>(wantsFestivals ? 'festival' : '')
   const [city, setCity] = useState(wantsFestivals ? preferences.city : '')
   const [industry, setIndustry] = useState(wantsFestivals ? preferences.category : '')
@@ -88,8 +89,8 @@ function Discover({ auth, lang, onPractice, briefOutlet, onConversation, onProfi
     && normalize(entry.name + ' ' + entry.category.join(' ')).includes(normalize(query)))
   // These profiles stay outside memberDirectory, even on an exact name match.
   // Local simulations can never become routable Connect accounts or messages.
-  const showSamples = mode === 'members' ? auth : mode === 'catalog' && (!searchingFestivals || catalogSubmitted)
-  const samples = testOrigin() ? (demoFestival ? [demoFestival] : [])
+  const showSamples = mode === 'members' ? canBrowse : mode === 'catalog' && (!searchingFestivals || catalogSubmitted)
+  const samples = !guest && testOrigin() ? (demoFestival ? [demoFestival] : [])
     : showSamples ? practicePartners(lang, role, clean(query), preferences?.role) : []
   const selectedSample = samples.find(item => item.id === selection)
     ?? (!selection && !records?.length ? samples[0] : undefined)
@@ -123,9 +124,14 @@ function Discover({ auth, lang, onPractice, briefOutlet, onConversation, onProfi
     drawerSource.current?.focus()
   }
   function clearComparison() { setCompare([]); closeDrawer() }
+  function showResults() {
+    results.current?.focus({ preventScroll: true })
+    results.current?.scrollIntoView({ block: 'start' })
+  }
   async function search(event: FormEvent) {
     event.preventDefault()
-    if (searchingFestivals && auth) { setCatalogSubmitted(true); return }
+    if (searchingFestivals && canBrowse) { setCatalogSubmitted(true); return }
+    if (guest) { showResults(); return }
     if (mode === 'members' && role === 'festival' && auth) {
       openFestivalCatalog(industry, city)
       setQuery(query.trim())
@@ -151,29 +157,31 @@ function Discover({ auth, lang, onPractice, briefOutlet, onConversation, onProfi
     <header className="sd-heading"><div>
       <span className="sd-overline">{t(lang, ['REȚEAUA SYNQ', 'SYNQ NETWORK'])}</span>
       <h1>{t(lang, ['Descoperă parteneri', 'Discover partners'])}</h1>
-      <p>{t(lang, ['Găsește un membru sau documentează o colaborare înainte să deschizi discuția.', 'Find a member or explore documented precedents before you start a conversation.'])}</p>
+      <p>{t(lang, guest
+        ? ['Compară parteneri din catalog și încearcă o negociere cu un profil Demo.', 'Compare catalog partners and try a negotiation with a demo profile.']
+        : ['Găsește un membru sau documentează o colaborare înainte să deschizi discuția.', 'Find a member or explore documented precedents before you start a conversation.'])}</p>
     </div>{onProfile && auth && <button className="sd-action" onClick={onProfile}><UserRound size={17} />{t(lang, ['Profilul meu', 'My profile'])}</button>}</header>
     <div className="sd-modes" aria-label={t(lang, ['Sursa rezultatelor', 'Results source'])}>
       {(['members', 'matches', 'catalog'] as const).map(value => <button key={value} aria-pressed={mode === value} onClick={() => { if (value !== mode) { reset(); setFestivalOverride(undefined); setMode(value); setQuery(''); setRole(value === 'catalog' && wantsFestivals ? 'festival' : '') } }}>
         {value === 'members' ? t(lang, ['Membri SYNQ', 'SYNQ members']) : value === 'matches' ? t(lang, ['Potriviri', 'Matches']) : t(lang, ['Catalog documentat', 'Documented catalog'])}</button>)}
     </div>
-    {briefOutlet && auth && searchingFestivals && wantsFestivals && !query && activeFestivalIntent === savedFestivalIntent
+    {briefOutlet && canBrowse && searchingFestivals && wantsFestivals && !query && activeFestivalIntent === savedFestivalIntent
       && industry === preferences.category && city.trim() === preferences.city
       && <CatalogShortcut outlet={briefOutlet} language={lang} target="festival" results={results}
         submitted={catalogSubmitted} start={() => setCatalogSubmitted(true)} />}
-    {mode === 'matches' ? <Matches onPractice={onPractice} briefOutlet={briefOutlet} onConversation={onConversation} auth={auth} lang={lang} preferences={preferences} savePreferences={savePreferences} onFestivalCatalog={openFestivalCatalog} /> : <div className="sd-grid">
+    {mode === 'matches' ? <Matches guest={guest} onPractice={onPractice} briefOutlet={briefOutlet} onConversation={onConversation} auth={auth} lang={lang} preferences={preferences} savePreferences={savePreferences} onFestivalCatalog={openFestivalCatalog} /> : <div className="sd-grid">
       <aside className="sd-panel sd-filters">
         <h2><SlidersHorizontal size={17} aria-hidden />{t(lang, ['Filtre', 'Filters'])}</h2>
         <form className="sd-stack" onSubmit={search}>
           <label>{role === 'festival' ? t(lang, ['Numele festivalului', 'Festival name']) : t(lang, ['Nume sau alias', 'Name or alias'])}
-            <input type="search" value={query} disabled={mode === 'members' && !auth} maxLength={70} onChange={event => { reset(); setQuery(event.target.value) }}
-              placeholder={role === 'festival' ? 'Electric Castle' : t(lang, ['Ex. numele artistului', 'E.g. an artist’s name'])} /></label>
+            <input type="search" value={query} disabled={mode === 'members' && !canBrowse} maxLength={70} onChange={event => { reset(); setQuery(event.target.value) }}
+              placeholder={guest && mode === 'members' ? t(lang, ['Nume sau serviciu Demo', 'Demo name or service']) : role === 'festival' ? 'Electric Castle' : t(lang, ['Ex. numele artistului', 'E.g. an artist’s name'])} /></label>
           <label>{t(lang, ['Rolul partenerului', 'Partner role'])}
             <select aria-label={t(lang, ['Rolul partenerului', 'Partner role'])} value={role} onChange={event => { reset(); setFestivalOverride(undefined); setRole(event.target.value as AccountRole | '') }}>
               <option value="">{t(lang, ['Toate rolurile', 'All roles'])}</option>
               {names.map(value => <option key={value} value={value}>{t(lang, roles[value])}</option>)}
-              {auth && <option value="festival">{t(lang, ['Festival (catalog)', 'Festival (catalog)'])}</option>}</select></label>
-          {mode === 'members' && role === 'festival' && <p className="sd-note">{t(lang, ['Festivalurile sunt în catalogul documentat, nu în lista de membri.', 'Festivals are in the documented catalog, not in the member directory.'])}</p>}
+              {canBrowse && <option value="festival">{guest && mode === 'members' ? 'Festival' : t(lang, ['Festival (catalog)', 'Festival (catalog)'])}</option>}</select></label>
+          {auth && mode === 'members' && role === 'festival' && <p className="sd-note">{t(lang, ['Festivalurile sunt în catalogul documentat, nu în lista de membri.', 'Festivals are in the documented catalog, not in the member directory.'])}</p>}
           {searchingFestivals && <>
             <label>{t(lang, ['Nișă', 'Industry'])}<select value={industry} onChange={event => { reset(); setIndustry(event.target.value) }}>
               <option value="">{t(lang, ['Oricare', 'Any'])}</option>
@@ -181,35 +189,36 @@ function Discover({ auth, lang, onPractice, briefOutlet, onConversation, onProfi
             </select></label>
             <label>{t(lang, ['Oraș preferat', 'Preferred city'])}<input maxLength={cityLimit} value={city}
               onChange={event => { reset(); setCity(event.target.value) }} /></label>
-            <button type="submit" className="sd-action sd-primary" disabled={!auth}>
+            <button type="submit" className="sd-action sd-primary" disabled={!canBrowse}>
               <Search size={16} aria-hidden />{t(lang, ['Caută festivaluri', 'Find festivals'])}
             </button>
           </>}
-          {mode === 'members' && (demoOnly && !clean(query) && role !== 'festival'
-            ? <button className="sd-action sd-primary" type="button" onClick={() => {
-              results.current?.focus({ preventScroll: true })
-              results.current?.scrollIntoView({ block: 'start' })
-            }}>
+          {mode === 'members' && (demoOnly && (guest || !clean(query) && role !== 'festival')
+            ? <button className="sd-action sd-primary" type="button" onClick={showResults}>
               <ArrowDown size={16} aria-hidden />{t(lang, samples.length === 1
                 ? ['Vezi profilul Demo', 'See demo profile']
                 : [`Vezi ${samples.length} profiluri Demo`, `See ${samples.length} demo profiles`])}
             </button>
-            : <button className="sd-action sd-primary" type="submit" disabled={!auth || busy || (role !== 'festival' && clean(query).length < 2)}>
+            : guest ? <button type="button" className="sd-action" onClick={() => { reset(); setQuery('') }}>
+              {t(lang, ['Șterge căutarea', 'Clear search'])}
+            </button> : <button className="sd-action sd-primary" type="submit" disabled={!auth || busy || (role !== 'festival' && clean(query).length < 2)}>
               <Search size={16} aria-hidden />{busy ? t(lang, ['Se caută…', 'Searching…']) : t(lang, role === 'festival' ? ['Caută în catalogul de festivaluri', 'Search the festival catalog'] : ['Caută după nume', 'Search by name'])}
             </button>)}
         </form>
         {searchingFestivals && savedFestivalIntent && activeFestivalIntent === savedFestivalIntent && preferences && savePreferences
           && <SaveFilterDefaults language={lang} initial={preferences} category={industry} city={city} save={savePreferences} />}
         <p className="sd-note">{mode === 'members'
-          ? t(lang, ['Pentru listările publicate, caută după cel puțin două litere. Numele afișat nu certifică identitatea.', 'Enter at least two letters to search opt-in listings. Display names do not verify identity.'])
+          ? t(lang, guest ? ['În demo cauți doar printre profiluri fictive.', 'In this demo, search is limited to fictional profiles.']
+            : ['Pentru listările publicate, caută după cel puțin două litere. Numele afișat nu certifică identitatea.', 'Enter at least two letters to search opt-in listings. Display names do not verify identity.'])
           : t(lang, ['Exemplele documentate nu confirmă disponibilitatea. Profilurile Demo sunt fictive și permit negocierea de test.', 'Past work does not confirm availability. Demo profiles are fictional and support practice negotiations.'])}</p>
       </aside>
       <section ref={results} tabIndex={-1} className="sd-panel sd-results" aria-label={t(lang, ['Rezultate', 'Results'])}>
         <div className="sd-title-line"><h2>{t(lang, demoOnly ? ['Profiluri Demo', 'Demo profiles'] : ['Rezultate', 'Results'])}</h2>
           <span className="sd-tag">{mode === 'catalog' ? searchingFestivals && !catalogSubmitted ? '–' : resultCount
-            : demoOnly ? samples.length : records?.length ?? '–'}</span></div>
+            : demoOnly || guest ? samples.length : records?.length ?? '–'}</span></div>
         {mode === 'members' ? <>
-          {!auth && <Empty icon={<UserRound />} title={t(lang, ['Intră în cont pentru a găsi membri', 'Sign in to find members'])} />}
+          {!canBrowse && <Empty icon={<UserRound />} title={t(lang, ['Intră în cont pentru a găsi membri', 'Sign in to find members'])} />}
+          {guest && !samples.length && <p role="status">{t(lang, ['Niciun profil Demo nu corespunde căutării.', 'No demo profile matches your search.'])}</p>}
           {auth && role !== 'festival' && !samples.length && !records && !busy && !error && <Empty icon={<Search />} title={t(lang, ['Caută un partener după nume', 'Search for a partner by name'])} body={t(lang, ['Scrie cel puțin două litere pentru a vedea listările autentificate.', 'Enter at least two letters to see listings from signed-in members.'])} />}
           {busy && <p role="status">{t(lang, ['Se caută membri…', 'Searching for members…'])}</p>}
           {error && <p role="alert">{error}</p>}

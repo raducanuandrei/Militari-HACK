@@ -482,3 +482,11 @@ small {
   font-size: .82rem;
   color: var(--text-muted);
 }
+.synq-editorial-login .synq-guest { gap: 14px; min-width: 0; }
+.synq-editorial-login .synq-guest input { font-size: 16px; }
+.synq-editorial-login .synq-guest-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: .9rem;
+  line-height: 1.45;
+}

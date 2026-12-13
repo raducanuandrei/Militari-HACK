@@ -20,6 +20,8 @@
 .synq-rail-account { margin-top: auto; padding: 16px 10px 0; border-top: 1px solid var(--line); display: grid; gap: 2px; min-width: 0; }
 .synq-rail-account span { overflow-wrap: anywhere; font-weight: 650; }
 .synq-rail-account a { display: inline-flex; align-items: center; min-height: 44px; justify-self: start; color: var(--text-muted); font-size: .85rem; }
+.synq-rail-account .synq-guest-leave { justify-self: start; min-height: 44px; padding: 5px 0; border: 0; color: var(--text-muted); background: transparent; font-size: .85rem; flex-shrink: 0; cursor: pointer; }
+.synq-workspace-main > .synq-guest-threads { min-height: auto; }
 .synq-content { min-width: 0; }
 .synq-masthead { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 15px clamp(14px, 2vw, 32px); border-bottom: 1px solid var(--line); }
 .synq-masthead p { margin-bottom: 2px; color: var(--text-muted); font: 500 .6875rem/1.2 var(--caption); letter-spacing: .11em; text-transform: uppercase; }

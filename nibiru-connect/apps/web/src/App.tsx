@@ -8,6 +8,7 @@ import { ReceivedInvitation } from './discover/ReceivedInvitation'
 import { resumeInvite, inviteRoute } from './discover/privateInvitation'
 import { ConnectedWorkspace } from './ConnectedWorkspace'
 import { Portal, type Profile } from './Portal'
+import { editGuest, rememberGuest, restoreGuest } from './guestSession'
 import { profiles, type Role } from './data/demo/profiles'
 import { Header } from './hub/Header'
 import { Rank } from './hub/Rank'
@@ -30,7 +31,7 @@ const STEPS: { n: Step; label: string }[] = [
 ]
 
 export default function App() {
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(restoreGuest)
   const [invitationRoute, setInvitationRoute] = useState<ReturnType<typeof inviteRoute>>(null)
   const [lastRole, setLastRole] = useState<Role>()
   const [drafts, setDrafts] = useState<Partial<Record<Role, string>>>({})
@@ -46,6 +47,14 @@ export default function App() {
         }}
       />
     )
+  if (profile.guest) return <ConnectedWorkspace profile={profile}
+    onSaveGuestPreferences={preferences => setProfile(editGuest(profile, preferences))}
+    onLeaveGuest={() => {
+      rememberGuest(null)
+      history.replaceState(history.state, '', location.pathname + location.search)
+      setProfile(null)
+      window.scrollTo({ top: 0 })
+    }} />
   if (profile.auth) return invitationRoute ? <ReceivedInvitation route={invitationRoute} /> : <ConnectedWorkspace profile={profile} />
   return (
     <Workspace

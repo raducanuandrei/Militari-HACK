@@ -2,7 +2,15 @@
 
 **Bază Git:** Radu, `feature/connect-hub-isolated`, `24d7af1`. Aplicația integrată este în `nibiru-connect/`. Donor pentru profiluri, acces și module: `release/synq-v1`. Nu porni și vechiul `nibiru-sync/` pentru acest test. `NibiruSync.html` rămâne demo-ul arhivat, nu este buildul autentificat.
 
-## Login și Discover
+## Demo public fără cont
+
+[Deschide demo-ul SYNQ](https://nibiru-sync-preview.vercel.app/?demo=1#discover). Alege un rol, un partener și un obiectiv sau sari peste configurare. Introdu un nume afișat și intră fără autentificare. În Potriviri, rulează căutarea în catalog; poți porni și din **Connect → Mira Stelar** pentru conversația demonstrativă deja începută.
+
+Profilurile fictive sunt marcate **Demo**. Conversațiile, ofertele și ciornele demonstrative se păstrează în aceeași filă, inclusiv după refresh; nu se sincronizează cu nicio bază de date și nu generează e-mailuri, semnături sau plăți. Catalogul public și profilurile demo nu sunt rezultate Gemini live.
+
+## Conturi private și Discover
+
+Accesul separat la [contul existent](https://nibiru-sync-preview.vercel.app/?account=1#discover) continuă să folosească Auth0 pentru mesajele reale, listările și datele private. Nu dezactiva verificările serverului ca să deschizi demo-ul public.
 
 Pe web, utilizatorul alege rolul, obiectivul și, opțional, nișa și orașul. Rezumatul arată destinația din Discover. După autentificare poate porni căutarea din Potriviri sau din catalogul de festivaluri. Orașul preferat influențează ordinea precedentelor documentate. Preferințele se pot modifica în Discover și Profil. Pentru un cont cu preferințe deja salvate, autentificarea le păstrează.
 
@@ -57,6 +65,8 @@ Ciorna se salvează în baza de date privată a contului, independent de profil 
 ### Test automat cu browser local
 
 Testul `qa/browser-flow.example.cjs` cere Chromium, pachetul `playwright-core` și o instanță locală pornită cu `qa/test-server.py`. Fixture-ul generează sesiuni fictive, pornește numai pe loopback și nu contactează furnizori externi. Folosește `SYNQ_TEST_ORIGIN=https://127.0.0.1:38714`, un director temporar gol în `SYNQ_TEST_SESSION_DIR`, o pereche TLS strict locală în `SYNQ_TEST_TLS_KEY` și `SYNQ_TEST_TLS_CERT`, plus `CHROMIUM` către executabil. Rulează buildul web, pornește fixture-ul, apoi rulează testul într-un director temporar pentru capturi. Rulează și `qa/onboarding-flow.example.cjs` pentru traseele RO/EN, preferințe și catalogul de festivaluri. Nu folosi fixture-ul pe un server accesibil de pe internet.
+
+`node qa/guest-workspace.example.cjs` verifică separat onboardingul public fără Auth0, căutarea în catalog, negocierea și revenirea la ciornă după refresh, fără cereri către API-urile private.
 
 `node qa/listing-and-matches.example.cjs` folosește aceeași configurare, dar verifică invitația pentru conturi noi prin două sesiuni fictive suplimentare, ciorna de listare în Profil și faptul că nu apare în căutarea altui cont. Verifică și justificările și ciornele editabile de e-mail din Potriviri în RO pe 390 px și în EN pe desktop. Testul nu inițiază trimiterea vreunui mesaj.
 
