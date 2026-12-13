@@ -133,7 +133,8 @@ def make_result(brief: Brief, rows, choices: Choices) -> ResearchResult:
         row = rows[item.ref - 1]
         url = row.evidence[0].url
         try:
-            why, limit, question = map(_public_copy, (item.why, item.tradeOff, item.question))
+            why, question = map(_public_copy, (item.why, item.question))
+            limit = documented_limit(brief, row)
             try:
                 basis = _public_copy(row.evidence[0].detail[:305])
             except ValueError:
@@ -161,6 +162,44 @@ def make_result(brief: Brief, rows, choices: Choices) -> ResearchResult:
               "QYS a analizat exemple documentate. Recomandările sunt ipoteze, nu confirmări de disponibilitate.")
     return ResearchResult(answer=answer, sources=list(sources.values()), suggestionsHtml="", cards=cards)
 
+
+def documented_limit(brief: Brief, row) -> str:
+    """Use evidence gaps, not model guesses about a person's costs or reputation."""
+    ro = brief.language == "ro"
+    if brief.targetKind == "brand":
+        return ("Precedentul nu confirmă bugetul, publicul disponibil sau interesul pentru o activare nouă." if ro
+                else "This precedent does not confirm budget, audience access or interest in a new activation.")
+    if brief.targetKind == "creator":
+        return ("Verifică formatul, rundele de revizii și drepturile de reutilizare pentru campania ta." if ro
+                else "Check the format, revision rounds and usage rights for this campaign.")
+    if row.artistType == "dj":
+        return ("Verifică durata setului, echipamentul și proba de sunet. Tariful nu e confirmat." if ro
+                else "Check set length, equipment and soundcheck. The fee is unconfirmed.")
+    if row.artistType == "band":
+        return ("Verifică numărul de persoane în turneu, proba de sunet și disponibilitatea." if ro
+                else "Check the touring party size, soundcheck and availability.")
+    return ("Precedentul nu confirmă tariful, disponibilitatea sau dreptul de a folosi imagini din concert." if ro
+            else "This precedent does not confirm the fee, availability or rights to concert footage.")
+
+
+def with_documented_limits(result: ResearchResult, brief: Brief, rows) -> ResearchResult:
+    # Older saved QYS analyses may contain a speculative limitation. Reuse the
+    # paid ranking and recommendation, but rebuild the limitation from public fields.
+    indexed = {row.name: row for row in rows}
+    for card in result.cards or []:
+        row = indexed.get(card.name)
+        if row is None:
+            continue
+        limit = documented_limit(brief, row)
+        prior_limits = set(card.cons)
+        card.cons = [limit]
+        card.report.criteria = [item if item.status == "supports" else item.model_copy(update={"detail": limit})
+                                for item in card.report.criteria]
+        card.evidence = [item.model_copy(update={"detail": limit}) if item.detail in prior_limits else item
+                         for item in card.evidence]
+    return result
+
+
 @router.post(QYS_PATH, response_model=ResearchResult)
 async def qys(brief: Brief, request: Request, response: Response) -> ResearchResult:
     response.headers["Cache-Control"] = "no-store"
@@ -181,7 +220,7 @@ async def qys(brief: Brief, request: Request, response: Response) -> ResearchRes
     try:
         cached = await run_in_threadpool(qys_quota.get_cached, cache_key)
         if cached is not None:
-            return ResearchResult.model_validate_json(cached)
+            return with_documented_limits(ResearchResult.model_validate_json(cached), brief, rows)
         if not await run_in_threadpool(qys_quota.reserve):
             raise HTTPException(429, "Limita comună QYS a fost atinsă. Catalogul rămâne disponibil.")
     except (qys_quota.QuotaUnavailable, ValidationError):

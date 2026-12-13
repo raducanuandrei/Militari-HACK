@@ -39,6 +39,7 @@ class QysTest(unittest.TestCase):
             self.assertEqual(len(report["cards"]), 1)
             self.assertTrue(report["cards"][0]["id"].startswith("grounded-"))
             self.assertTrue(report["sources"][0]["url"].startswith("https://"))
+            self.assertNotEqual(report["cards"][0]["cons"], [CHOICES.items[0].tradeOff])
             payload, = infer.call_args.args
             self.assertNotIn("tools", payload)
             self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 2048)
